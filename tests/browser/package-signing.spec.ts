@@ -223,5 +223,8 @@ test('saves an uploaded handwritten signature to its exact package member', asyn
   await workspace.getByRole('button',{name:'Save handwritten revision to package'}).click();
   await expect(workspace).toBeHidden();
   await packageSection(dialog,'Documents');
-  await expect(dialog.getByText('Handwritten · original PDF',{exact:true}).first()).toBeVisible();
+  const document = dialog.getByRole('navigation', { name: 'Package documents', exact: true });
+  const mobile = dialog.getByRole('combobox', { name: 'Document to inspect', exact: true });
+  if (await mobile.isVisible()) await expect(mobile.locator('option:checked')).toContainText('Handwritten · original PDF');
+  else await expect(document.getByText('Handwritten · original PDF', { exact: true })).toBeVisible();
 });

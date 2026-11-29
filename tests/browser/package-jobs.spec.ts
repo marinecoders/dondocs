@@ -32,6 +32,8 @@ async function fixture() {
 }
 async function jobsPanel(dialog: Locator) {
   await packageSection(dialog, 'Delivery');
+  const other = dialog.locator('details:not([open]) > summary').getByText('Other export options', { exact: true });
+  if (await other.isVisible()) await other.click();
   const summary = dialog.locator('summary').filter({ hasText: /^Resumable PDF assembly$/ });
   await expect(summary).toBeVisible();
   if (await summary.locator('..').getAttribute('open') === null) await summary.click();

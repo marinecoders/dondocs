@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import { utils, write } from 'xlsx';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 import { instructionWordSource } from '../_helpers/publicationWordQualification';
 
 test.use({ serviceWorkers: 'block' });
@@ -67,31 +68,9 @@ async function preparePdfExport(page: Page) {
 }
 
 async function expectPdfExport(page: Page, projectName: string, exportPdf: () => Promise<void>, filename: RegExp, expectedText: string[] = []) {
-  if (projectName === 'mobile-chrome-ios') {
-    const pending = page.waitForEvent('popup');
-    await exportPdf();
-    const popup = await pending;
-    try {
-      const frame = popup.locator('iframe');
-      await expect(frame).toHaveAttribute('src', /^data:application\/pdf;base64,/, { timeout: 30_000 });
-      await expectPdf(Buffer.from((await frame.getAttribute('src'))!.split(',')[1], 'base64'), expectedText);
-      const saving = popup.waitForEvent('download');
-      await popup.getByRole('link', { name: 'Download PDF', exact: true }).click();
-      const download = await saving;
-      expect(download.suggestedFilename()).toMatch(filename);
-      const bytes = await downloadBytes(download);
-      await expectPdf(bytes, expectedText);
-      return bytes;
-    } finally { await popup.close(); }
-  } else {
-    const pending = page.waitForEvent('download');
-    await exportPdf();
-    const download = await pending;
-    expect(download.suggestedFilename()).toMatch(filename);
-    const bytes = await downloadBytes(download);
-    await expectPdf(bytes, expectedText);
-    return bytes;
-  }
+  const bytes = await downloadBrowserPdf(page, projectName, exportPdf, filename);
+  await expectPdf(bytes, expectedText);
+  return bytes;
 }
 
 async function expectWord(download: Download) {
@@ -344,8 +323,10 @@ test('built-in form downloads a readable PDF and hides inapplicable Word exports
   const exportPdf = await preparePdfExport(page);
   const bytes = await expectPdfExport(page, testInfo.project.name, exportPdf, /^NAVMC-10274-.*\.pdf$/);
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
-  expect(document.getCreator()).toBe('DonDocs');
-  expect(document.getProducer()).toBe('DonDocs (pdf-lib)');
+  const official = await PDFDocument.load(await readFile('public/templates/NAVMC10274 - Administrative Action/2020-07/original.pdf'), { updateMetadata: false });
+  expect(document.getCreator()).toBe(official.getCreator());
+  expect(document.getProducer()).toBe(official.getProducer());
+  expect(document.getPageCount()).toBe(3);
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10_000 });
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Download Word (.docx)', exact: true })).toHaveCount(0);

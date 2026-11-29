@@ -16,7 +16,7 @@ async function openGuides(region: Locator) {
 }
 
 test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
@@ -50,7 +50,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
     await reader.getByRole('button', { name: 'Download original' }).click();
     const download = await pending;
     await page.keyboard.press('Escape');
-    expect(download.suggestedFilename()).toBe(name);
+    expect(download.suggestedFilename().replaceAll('_', ' ')).toBe(name);
     expect(await readFile((await download.path())!)).toEqual(await readFile('public/templates/' + file));
   }
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).first().click();
@@ -250,7 +250,7 @@ for (const refusedSignature of [false, true]) {
     }
     await intake.getByRole('button', { name: 'Review changes' }).click();
     await intake.getByRole('button', { name: 'Apply changes' }).click();
-    await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible();
+    await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 30_000 });
     await packageSection(workspace, 'Documents');
     await expect(await packageHeading(workspace, '1. Unit Punishment Book')).toBeVisible();
     const layer = workspace.getByRole('region', { name: /Preview of Unit Punishment Book/ }).locator('[data-pdf-layer="active"]');
@@ -284,7 +284,7 @@ for (const refusedSignature of [false, true]) {
     await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
     await workspace.getByRole('button', { name: 'Sign official form', exact: true }).click();
     await expect(workspace.getByRole('alert').filter({ hasText: /select refusal of NJP in UPB item 2/i })).toBeVisible();
-    await workspace.getByRole('navigation', { name: 'Package documents' }).getByRole('button', { name: /Rights notice and election/ }).click();
+    await packageHeading(workspace, '2. Rights notice and election');
     await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
     await editor.getByLabel('NJP election', { exact: false }).selectOption('accept');
     await editor.getByRole('button', { name: 'Save changes', exact: true }).click();

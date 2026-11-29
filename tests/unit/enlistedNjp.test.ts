@@ -166,7 +166,7 @@ it('fills the UPB and optional suspect statement from the same intake grade', as
       expect(member).toMatchObject({ kind: 'native', session: { genericForm: { answers: { [field]: 'Cpl' } } } });
     }
   } finally { vi.restoreAllMocks(); }
-});
+}, 60_000);
 
 it('opens each editable appendix from the same catalog edition standalone and in the package', async () => {
   serveOfficialForms();

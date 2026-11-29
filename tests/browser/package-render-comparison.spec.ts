@@ -69,6 +69,7 @@ for (const theme of ["light", "dark", "classic"]) test(`v1.3.98 saved inputs re-
   for (const metric of ["Extracted text", "Text layout", "Page geometry", "Member boundaries and numbering"])
     await expect(result.locator("dt").filter({ hasText: new RegExp(`^${metric}$`) }).locator("+ dd")).toHaveText("Match");
   await expect(result).toContainText("do not establish visual equivalence");
+  const observedComparison = await result.innerText();
   const transferred = await download(page, "Export editable package", "Download editable package"), packet = JSON.parse(transferred.toString("utf8"));
   const revision = packet.package.revisions[0];
   expect(revision.id).toBe(receipt.revisionId);
@@ -78,7 +79,7 @@ for (const theme of ["light", "dark", "classic"]) test(`v1.3.98 saved inputs re-
   expect(sha(resource(packet, originalAsset.id))).toBe(receipt.originalSha256);
   expect(revision.outputs[1].provenance.inputSha256).toMatch(/^[a-f0-9]{64}$/);
   expect(revision.outputs[1].provenance.applicationVersion).not.toBe("1.3.98");
-  await info.attach("cross-release-receipt", { body: JSON.stringify({ baseline: receipt.sourceHead, currentVersion: revision.outputs[1].provenance.applicationVersion, beforeSha: oldOutput.asset.sha256, afterSha: revision.outputs[1].asset.sha256, observed: await result.innerText() }, null, 2), contentType: "application/json" });
+  await info.attach("cross-release-receipt", { body: JSON.stringify({ baseline: receipt.sourceHead, currentVersion: revision.outputs[1].provenance.applicationVersion, beforeSha: oldOutput.asset.sha256, afterSha: revision.outputs[1].asset.sha256, observed: observedComparison }, null, 2), contentType: "application/json" });
   await page.reload();
   modal = await packages(page);
   await choosePackageById(modal, packet.package.id);

@@ -165,6 +165,10 @@ describe('PDF viewer × real compiled documents', () => {
       join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'lib', 'pdf.worker.min.mjs')
     );
     expect(pdfjsVersion).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(vendored.equals(workerBytes)).toBe(true);
+    const adapter = 'DonDocsNeedsAppearances:e.acroForm?e.acroForm.has("NeedAppearances")&&e.acroForm.get("NeedAppearances")!==false:null,';
+    const [before, after, ...duplicates] = vendored.toString('utf8').split(adapter);
+    expect(after).toBeDefined();
+    expect(duplicates).toHaveLength(0);
+    expect(Buffer.from(before + after).equals(workerBytes)).toBe(true);
   });
 });
