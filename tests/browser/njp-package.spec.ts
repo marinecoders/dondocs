@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import type { PackageDeliveryManifest } from '@/lib/packageDeliveryBundle';
+import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 import { receiveSignedAppealForms, sha256 } from './_helpers/njpSignedForms';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PDFDocument } from 'pdf-lib';
@@ -15,7 +16,7 @@ async function openGuides(region: Locator) {
   if (await collapsed.count()) await collapsed.click();
 }
 
-test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }) => {
+test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }, info) => {
   test.setTimeout(240_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
@@ -46,12 +47,10 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   for (const [name, file] of files) {
     await blanks.getByRole('button', { name, exact: true }).click();
     const reader = page.getByRole('dialog', { name, exact: true });
-    const pending = page.waitForEvent('download');
-    await reader.getByRole('button', { name: 'Download original' }).click();
-    const download = await pending;
+    const filename = new RegExp('^' + name.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&').replaceAll(' ', '[ _]') + '$');
+    const original = await downloadBrowserPdf(page, info.project.name, () => reader.getByRole('button', { name: 'Download original' }).click(), filename);
     await page.keyboard.press('Escape');
-    expect(download.suggestedFilename().replaceAll('_', ' ')).toBe(name);
-    expect(await readFile((await download.path())!)).toEqual(await readFile('public/templates/' + file));
+    expect(original).toEqual(await readFile('public/templates/' + file));
   }
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).first().click();
   const initial = page.getByRole('dialog', { name: 'Nonjudicial punishment (NJP)', exact: true });

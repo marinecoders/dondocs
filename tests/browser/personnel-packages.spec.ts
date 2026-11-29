@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
+import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 import type { PackageDeliveryManifest } from '@/lib/packageDeliveryBundle';
 import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading, packageSection, packageTool } from './_helpers/packageWorkspace';
 
@@ -15,15 +16,13 @@ async function startPackage(page: Page, name: string) {
   return workspace;
 }
 
-test('starts a dependency application with the official blank and a slot for the signed return', async ({ page }) => {
+test('starts a dependency application with the official blank and a slot for the signed return', async ({ page }, info) => {
   const workspace = await startPackage(page, 'dependency application');
-  const download = page.waitForEvent('download');
-  await workspace.getByRole('list', { name: 'Document requirements' }).getByRole('listitem').filter({ hasText: 'NAVMC 10922' }).getByRole('button', { name: 'Download blank', exact: true }).click();
-  const blank = await download;
-  expect(blank.suggestedFilename()).toBe('NAVMC 10922 - Dependency Application.pdf');
+  const blankButton = workspace.getByRole('list', { name: 'Document requirements' }).getByRole('listitem').filter({ hasText: 'NAVMC 10922' }).getByRole('button', { name: 'Download blank', exact: true });
+  const blank = await downloadBrowserPdf(page, info.project.name, () => blankButton.click(), /^NAVMC[ _]10922[ _]-[ _]Dependency[ _]Application\.pdf$/);
   const slot = workspace.getByRole('listitem').filter({ hasText: 'Completed and signed NAVMC 10922' });
   const input = slot.getByLabel('Attach completed original for Completed and signed NAVMC 10922');
-  await input.setInputFiles({ name: 'official-blank.pdf', mimeType: 'application/pdf', buffer: await readFile((await blank.path())!) });
+  await input.setInputFiles({ name: 'official-blank.pdf', mimeType: 'application/pdf', buffer: blank });
   await expect(workspace.getByRole('alert').filter({ hasText: 'This is the blank form' })).toBeVisible();
   await workspace.getByRole('button', { name: 'What changed?', exact: true }).click();
   await expect(workspace.getByRole('region', { name: 'Action intake' }).getByLabel('What changed?', { exact: true })).toBeVisible();
