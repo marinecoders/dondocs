@@ -69,13 +69,13 @@ export async function newBlankPackage(dialog: Locator, name: string) {
   await expect(dialog.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
 }
 
-export async function importPackage(dialog: Locator, file: Parameters<Locator['setInputFiles']>[0]) {
+export async function importPackage(dialog: Locator, file: Parameters<Locator['setInputFiles']>[0], timeout = 30_000) {
   await newPackage(dialog);
   await expandPackageTools(dialog);
   const input = dialog.getByLabel('Import editable package', { exact: true });
   await expect(input).toBeEnabled();
   await input.setInputFiles(file);
-  await expect(dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).or(dialog.page().getByRole('dialog', { name: 'Open shared document', exact: true }))).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).or(dialog.page().getByRole('dialog', { name: 'Open shared document', exact: true }))).toBeVisible({ timeout });
 }
 
 export async function packageVersion(dialog: Locator, id?: string) {
@@ -136,7 +136,7 @@ export async function blockedPackagePdf(dialog: Locator) {
   return action;
 }
 
-export async function preparePackageExport(dialog: Locator, mode: 'pdf' | 'editable' | 'saved' | 'preview') {
+export async function preparePackageExport(dialog: Locator, mode: 'pdf' | 'editable' | 'saved' | 'preview', expandTools = true) {
   await packageSection(dialog, 'Delivery');
   const back = dialog.getByRole('button', { name: 'Back to export options', exact: true });
   if (await back.isVisible()) await back.click();
@@ -146,18 +146,22 @@ export async function preparePackageExport(dialog: Locator, mode: 'pdf' | 'edita
     await dialog.getByRole('button', { name: mode === 'pdf' ? 'Read or print a PDF' : 'Continue editing', exact: true }).click();
     await dialog.getByRole('button', { name: mode === 'pdf' ? 'Prepare PDF' : 'Prepare editable package', exact: true }).click();
   } else {
-    await expandPackageTools(dialog);
+    if (expandTools) await expandPackageTools(dialog);
+    else {
+      const saved = dialog.locator('details:not([open]) > summary').filter({ hasText: /^Saved files$/ });
+      if (await saved.isVisible()) await saved.click();
+    }
     await dialog.getByRole('button', { name: mode === 'saved' ? 'Download retained PDF' : 'Preview retained PDF', exact: true }).click();
   }
   await expect(dialog).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
   await expect(dialog.getByRole('button', { name: 'Cancel export', exact: true })).toBeVisible();
-  await expandPackageTools(dialog);
+  if (expandTools) await expandPackageTools(dialog);
 }
 
-export async function downloadPackageExport(page: Page, dialog: Locator, prepare: string, deliver: string) {
+export async function downloadPackageExport(page: Page, dialog: Locator, prepare: string, deliver: string, expandTools = true) {
   const selected = dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).locator('[aria-current="location"]');
   const section = await selected.innerText() as 'Overview' | 'Documents' | 'Review' | 'Delivery';
-  await prepareExportByLabel(dialog, prepare);
+  await prepareExportByLabel(dialog, prepare, expandTools);
   const action = dialog.getByRole('button', { name: deliver, exact: true });
   await expect(action).toBeEnabled();
   const pending = page.waitForEvent('download', { timeout: 90_000 });
@@ -165,16 +169,16 @@ export async function downloadPackageExport(page: Page, dialog: Locator, prepare
   const file = await pending;
   expect(await file.failure()).toBeNull();
   const bytes = await readFile((await file.path())!);
-  await packageSection(dialog, section, true);
+  await packageSection(dialog, section, expandTools);
   return bytes;
 }
 
-export async function prepareExportByLabel(dialog: Locator, label: string) {
+export async function prepareExportByLabel(dialog: Locator, label: string, expandTools = true) {
   const modes = { 'Check readiness and assemble': 'pdf', 'Export editable package': 'editable',
     'Download retained PDF': 'saved', 'Preview retained PDF': 'preview' } as const;
-  if (label in modes) await preparePackageExport(dialog, modes[label as keyof typeof modes]);
+  if (label in modes) await preparePackageExport(dialog, modes[label as keyof typeof modes], expandTools);
   else {
-    await packageSection(dialog, 'Delivery', true);
+    await packageSection(dialog, 'Delivery', expandTools);
     await dialog.getByRole('button', { name: label, exact: true }).click();
   }
 }

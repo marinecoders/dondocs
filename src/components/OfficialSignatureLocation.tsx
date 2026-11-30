@@ -87,19 +87,31 @@ function SignatureLocations({ record, choice, onChoice, inspectedFields, require
 function SignaturePages({ data, slot, sizes }: { data: string; slot: Slot; sizes: number[][] }) {
   const [page, setPage] = useState(slot.page);
   const [ready, setReady] = useState(false);
+  const [paneWidth, setPaneWidth] = useState(0);
   const pane = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLSpanElement>(null);
   const [left, top, width, height] = slot.box;
+  const scale = paneWidth > 4 ? Math.min(1, (paneWidth - 4) / width) : 1;
+  useLayoutEffect(() => {
+    const viewport = pane.current;
+    if (!viewport) return;
+    const measure = () => setPaneWidth(viewport.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
   useLayoutEffect(() => {
     if (!ready || !pane.current || !highlight.current) return;
     const viewport = pane.current;
     const frame = viewport.getBoundingClientRect(), mark = highlight.current.getBoundingClientRect();
-    // Scroll just the PDF pane. Selecting a field keeps keyboard focus and the dialog in place.
+    // Bring the field into the PDF pane, then reveal it if the dialog clips the pane.
     if (mark.top < frame.top || mark.bottom > frame.bottom)
       viewport.scrollTop += (mark.top + mark.bottom - frame.top - frame.bottom) / 2;
     if (mark.left < frame.left || mark.right > frame.right)
       viewport.scrollLeft += (mark.left + mark.right - frame.left - frame.right) / 2;
-  }, [ready, page]);
+    highlight.current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [ready, page, scale]);
   return <>
     <div className="flex flex-wrap items-center gap-3 text-sm">
       <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous page</Button>
@@ -107,8 +119,8 @@ function SignaturePages({ data, slot, sizes }: { data: string; slot: Slot; sizes
       <Button size="sm" variant="outline" disabled={page + 1 === sizes.length} onClick={() => setPage(page + 1)}>Next page</Button>
     </div>
     <div ref={pane} role="region" tabIndex={0} aria-label="Signature location preview" className="max-h-[45dvh] overflow-auto rounded border md:max-h-[55dvh]">
-      <SigningPdfPreview data={data} page={page} width={sizes[page][0]} height={sizes[page][1]} onReadiness={setReady}>
-        {ready && page === slot.page && <span aria-hidden ref={highlight} className="pointer-events-none absolute border-2 border-primary bg-primary/10" style={{ left, top, width, height }} />}
+      <SigningPdfPreview data={data} page={page} width={sizes[page][0] * scale} height={sizes[page][1] * scale} onReadiness={setReady}>
+        {ready && page === slot.page && <span aria-hidden ref={highlight} className="pointer-events-none absolute border-2 border-primary bg-primary/10" style={{ left: left * scale, top: top * scale, width: width * scale, height: height * scale }} />}
       </SigningPdfPreview>
     </div>
   </>;

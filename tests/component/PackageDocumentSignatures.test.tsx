@@ -62,12 +62,12 @@ it('keeps a manually accepted content difference distinct from signature verific
   expect(screen.queryByText(/Signed · trusted chain/)).toBeNull();
 });
 
-it('uses the catalog label when two active signer roles conflict on the same field', () => {
+it('uses the default field label when two active signer roles conflict on the same field', () => {
   const rule = base.requirements!.items[0];
   if (rule.kind !== 'document') throw new Error('Expected a document');
   const alternate = { ...rule, id: 'second', completion: { signatureFields: ['Witness'], signatureLabels: { Witness: 'Alternate officer' } } };
   const fieldLabels = (rules: typeof base.requirements) => activePackageSignatureLabels(rules, member('a'.repeat(64))).get('Witness');
-  expect(fieldLabels({ version: 1, items: [rule, alternate] })).toBeUndefined();
-  expect(fieldLabels({ version: 1, items: [alternate, rule] })).toBeUndefined();
+  expect(fieldLabels({ version: 1, items: [rule, alternate] })).toBe('Witness');
+  expect(fieldLabels({ version: 1, items: [alternate, rule] })).toBe('Witness');
   expect(fieldLabels({ version: 1, items: [rule, { ...alternate, condition: 'inactive' }] })).toBe('Duty officer');
 });

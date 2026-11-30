@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { choosePackage, newBlankPackage, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
+import { choosePackage, newBlankPackage, openAddDocuments, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
@@ -11,6 +11,8 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await newBlankPackage(workspace, 'Identity sharing');
   await packageSection(workspace, 'Documents');
   for (const [index, label] of ['Page 11', 'Unit Punishment Book', 'Unit Punishment Book'].entries()) {
+    await openAddDocuments(workspace);
+    await workspace.getByRole('searchbox', { name: 'Search documents to add' }).fill(label);
     await workspace.getByRole('button', { name: 'Add ' + label, exact: true }).click();
     await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1);
   }
@@ -51,10 +53,10 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await expect(editor.getByLabel('First Name', { exact: true })).toHaveValue('Ana Maria');
   await expect(editor.getByLabel('Middle Name', { exact: true })).toHaveValue('Jo');
   await expect(editor.getByLabel('EDIPI', { exact: true })).toHaveValue('0012345678');
-  await picker.selectOption({ label: '3. Unit Punishment Book' });
+  await picker.selectOption({ label: '3. Unit Punishment Book · Copy 2' });
   const accused = editor.getByLabel('18 Accused full name', { exact: true });
   await expect(accused).toHaveValue('');
-  await picker.selectOption({ label: '2. Unit Punishment Book' });
+  await picker.selectOption({ label: '2. Unit Punishment Book · Copy 1' });
   await expect(accused).toHaveValue('De La Cruz, Ana Maria Jo');
   await expect(editor.getByLabel('20 Accused EDIPI', { exact: true })).toHaveValue('0012345678');
   await expect(editor.locator('#pkg-answer-8b_njp_authority_edipi')).toHaveValue('');
@@ -73,7 +75,7 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await expect(details.getByText('Package changes saved as a new revision.')).toBeVisible();
   await packageSection(workspace, 'Documents');
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
-  await picker.selectOption({ label: '2. Unit Punishment Book' });
+  await picker.selectOption({ label: '2. Unit Punishment Book · Copy 1' });
   await expect(accused).toHaveValue('Local spelling');
   await picker.selectOption({ label: '1. Page 11' });
   await expect(editor.getByLabel('Middle Name', { exact: true })).toHaveValue('');

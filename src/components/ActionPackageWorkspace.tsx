@@ -1126,10 +1126,10 @@ function PackageDialog({
                 <header className="mb-8">
                   {!creating && <p className="mb-2 text-xs text-muted-foreground">{openedReview ? 'Review copy' : revision?.templateState ? 'Action package' : 'Package'}</p>}
                   <h1 className="break-words text-2xl font-semibold tracking-tight">{creating ? 'New package' : record?.name}</h1>
-                  {editable && record && !creating && <details key={record.id} className="mt-1" onToggle={event => {
-                    if (event.currentTarget.open) setName(record.name);
-                  }}>
-                    <summary className="w-fit cursor-pointer text-xs text-muted-foreground">Rename package</summary>
+                  {editable && record && !creating && <details key={record.id} className="mt-1">
+                    <summary className="w-fit cursor-pointer text-xs text-muted-foreground" onClick={event => {
+                      if (!event.currentTarget.closest('details')?.open) setName(record.name);
+                    }}>Rename package</summary>
                     <form className="mt-2 flex max-w-lg items-end gap-2" onSubmit={event => {
                       event.preventDefault();
                       if (!validName || busy || pendingPackageEdits) return;
@@ -1881,7 +1881,8 @@ function PackageDialog({
                   update(next);
                 })} /></div></details>
                   </fieldset>
-                  <fieldset hidden={workspaceSection !== 'delivery'} disabled={busy || pendingPackageEdits && !signingDirty && !assemblyDirty} className="package-workspace-page space-y-7">
+                  <section hidden={workspaceSection !== 'delivery'} className="package-workspace-page space-y-7">
+                  <fieldset disabled={busy || pendingPackageEdits && !signingDirty && !assemblyDirty} className="min-w-0 space-y-7">
                     <h2 className="text-base font-medium">Export</h2>
                     <div ref={deliveryRef} tabIndex={-1} className="outline-none">{pdfUrl || prepared ? <Button variant="link" className="h-auto p-0" disabled={busy} onClick={cancelExport}><ArrowLeft aria-hidden="true" className="size-4" />Back to export options</Button> : <PackageExportOptions onReviewCopy={openedReview || !record.archived && !record.reviewRounds?.some(round => round.ownerPackageId === undefined) ? () => {
                       navigate('review');
@@ -2032,7 +2033,9 @@ function PackageDialog({
                   ))}
                 </div>
               ))}</fieldset></details>
-                    <details><summary className="cursor-pointer text-sm font-medium">Other export options</summary><div className="mt-5 space-y-5">{readRecord && revision && <details className="min-w-0 rounded border p-2 sm:p-3">
+                  </fieldset>
+                    <details><summary className="cursor-pointer text-sm font-medium">Other export options</summary><div className="mt-5 space-y-5">
+                    <fieldset disabled={busy || pendingPackageEdits && !signingDirty && !assemblyDirty} className="min-w-0 space-y-5">{readRecord && revision && <details className="min-w-0 rounded border p-2 sm:p-3">
           <summary className="cursor-pointer text-sm font-medium">Assembly layout{assemblyDirty ? " · unsaved settings" : ""}</summary>
           <div tabIndex={-1} data-package-panel="assembly" className="min-w-0 pt-3"><Suspense fallback={<p role="status">Opening assembly settings…</p>}>
             <PackageAssemblyPanel record={readRecord} revision={revision} disabled={!editable || typedDirty || intakeDirty || informationDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || evidenceDirty || scanDirty || templateDirty || upgradeDirty || rosterDirty}
@@ -2070,12 +2073,13 @@ function PackageDialog({
               busy={busy} run={run} onApply={update} destination={destination} onNavigate={followDestination} onDirtyChange={setSigningDirty} signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
           </Suspense></div>
         </details>}
+                    </fieldset>
 {readRecord && revision && <Suspense fallback={<p role="status">Opening saved assembly jobs…</p>}>
                       <PackageJobsPanel record={readRecord} revision={revision} disabled={pendingPackageEdits || !!openedReview} busy={busy} ports={ports} run={run} onApply={update}
                         signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
                     </Suspense>}
 </div></details>
-                  </fieldset>
+                  </section>
 
                 </>}
               </div>

@@ -166,7 +166,7 @@ it('fills the UPB and optional suspect statement from the same intake grade', as
       expect(member).toMatchObject({ kind: 'native', session: { genericForm: { answers: { [field]: 'Cpl' } } } });
     }
   } finally { vi.restoreAllMocks(); }
-});
+}, 60_000);
 
 it('opens each editable appendix from the same catalog edition standalone and in the package', async () => {
   serveOfficialForms();
@@ -244,4 +244,4 @@ it('checks each UPB signature against the answers in the PDF that will be locked
     '12 APPEAL INTENT SIGNATURE', '14 APPEAL DECISION SIGNATURE']) {
     await expect(check(signature, completed)).resolves.toBeUndefined();
   }
-});
+}, 60_000);

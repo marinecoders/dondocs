@@ -91,8 +91,7 @@ for (const theme of ['light', 'dark', 'classic']) {
     const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
     for (let index = 0; index < 11; index++) {
       const title = `LATER AUTHOR WORK ${theme} ${index}`;
-      await subject.press('ControlOrMeta+a');
-      await subject.pressSequentially(title);
+      await subject.fill(title);
       await subject.blur();
       await expect(subject).toHaveValue(title);
       await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible();

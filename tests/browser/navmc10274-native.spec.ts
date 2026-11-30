@@ -4,20 +4,22 @@ import JSZip from 'jszip';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { newBlankPackage, openAddDocuments, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
 import { PDFDocument } from 'pdf-lib';
+import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 
-test('downloads the native Administrative Action form from a new standalone draft', async ({ page }) => {
+test('downloads the native Administrative Action form from a new standalone draft', async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Forms', exact: true }).click();
-  await expect(page.locator('#actionNo')).toBeVisible();
-  await page.locator('#actionNo').fill('TEST-10274');
-  await page.locator('#actionNo').blur();
   await expect(page.getByText('The editable PDF includes all three official pages.')).toBeVisible();
+  const actionNumber = page.locator('#actionNo');
+  await expect(actionNumber).toBeEditable();
+  await actionNumber.pressSequentially('TEST-10274');
+  await actionNumber.blur();
+  await expect(actionNumber).toHaveValue('TEST-10274');
   await page.getByRole('button', { name: 'Download', exact: true }).click();
-  const download = page.waitForEvent('download', { timeout: 25000 });
-  await page.getByRole('menuitem', { name: 'Download PDF' }).click();
-  const file = await (await download).path();
-  const pdf = await PDFDocument.load(await readFile(file!));
+  const bytes = await downloadBrowserPdf(page, info.project.name, () =>
+    page.getByRole('menuitem', { name: 'Download PDF' }).click(), /^NAVMC-10274-.*\.pdf$/);
+  const pdf = await PDFDocument.load(bytes);
   expect(pdf.getPageCount()).toBe(3);
   expect(pdf.getForm().getTextField('form1[0].ActNum[0]').getText()).toBe('TEST-10274');
 });

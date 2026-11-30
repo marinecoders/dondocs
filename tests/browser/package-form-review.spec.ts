@@ -235,7 +235,12 @@ for (const width of [1440, 320]) {
       await regions.getByRole('button', { name: 'Post PDF region reply', exact: true }).click();
       await expect(regions.getByLabel('PDF region comment', { exact: true })).toHaveValue('');
       await regions.getByLabel('Original PDF page for comment', { exact: true }).selectOption('1');
-      for (const [key, value] of Object.entries({ left: '12.5', top: '15', width: '20', height: '10' })) await regions.getByLabel(`PDF region ${key} percent`, { exact: true }).fill(value);
+      for (const [key, value] of Object.entries({ left: '12.5', top: '15', width: '20', height: '10' })) {
+        const input = regions.getByLabel(`PDF region ${key} percent`, { exact: true });
+        await input.fill(value);
+        await input.blur();
+        await expect(input).toHaveValue(value);
+      }
       await regions.getByLabel('PDF region comment', { exact: true }).fill('Keyboard-selected exact first-page region.');
       await regions.getByRole('button', { name: 'Post PDF region comment', exact: true }).click();
       await expect(regions.getByText('Original page 1 · Open', { exact: true })).toBeVisible();

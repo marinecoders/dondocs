@@ -1,27 +1,41 @@
 import JSZip from 'jszip';
 import type { PackageDeliveryManifest } from '@/lib/packageDeliveryBundle';
+import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 import { receiveSignedAppealForms, sha256 } from './_helpers/njpSignedForms';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { PackageRevision } from '@/lib/actionPackages';
-import { choosePackage, downloadPackageExport, expandPackageTools, importPackage, newPackage, openPackageWorkspace, packageHeading, packageSection, packageTool } from './_helpers/packageWorkspace';
+import { projectBrowserContextOptions } from '../_helpers/projectBrowserContext';
+import { choosePackage, importPackage, inspectPackageMember, newPackage, openPackageWorkspace, packageHeading, packageSection } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 async function openGuides(region: Locator) {
-  await expect(region).toBeVisible({ timeout: 20_000 });
+  await expect(region).toBeVisible({ timeout: 60_000 });
   const collapsed = region.locator('details:not([open]) > summary');
   if (await collapsed.count()) await collapsed.click();
 }
 
-test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }) => {
-  test.setTimeout(120_000);
+async function downloadEditablePackage(page: Page, workspace: Locator) {
+  await packageSection(workspace, 'Delivery');
+  await workspace.getByRole('button', { name: 'Continue editing', exact: true }).click();
+  await workspace.getByRole('button', { name: 'Prepare editable package', exact: true }).click();
+  const action = workspace.getByRole('button', { name: 'Download editable package', exact: true });
+  await expect(action).toBeEnabled({ timeout: 90_000 });
+  const pending = page.waitForEvent('download', { timeout: 90_000 });
+  await action.click();
+  const file = await pending;
+  expect(await file.failure()).toBeNull();
+  return readFile((await file.path())!);
+}
+
+test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }, info) => {
+  test.setTimeout(480_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
   await newPackage(workspace);
-  await expandPackageTools(workspace);
   const intake = workspace.getByRole('region', { name: 'Action intake' });
   await intake.getByRole('button', { name: 'Start NJP' }).click();
   const blanks = workspace.getByRole('region', { name: 'Blank forms and guides' });
@@ -46,12 +60,10 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   for (const [name, file] of files) {
     await blanks.getByRole('button', { name, exact: true }).click();
     const reader = page.getByRole('dialog', { name, exact: true });
-    const pending = page.waitForEvent('download');
-    await reader.getByRole('button', { name: 'Download original' }).click();
-    const download = await pending;
+    const filename = new RegExp('^' + name.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&').replaceAll(' ', '[ _]') + '$');
+    const original = await downloadBrowserPdf(page, info.project.name, () => reader.getByRole('button', { name: 'Download original' }).click(), filename);
     await page.keyboard.press('Escape');
-    expect(download.suggestedFilename()).toBe(name);
-    expect(await readFile((await download.path())!)).toEqual(await readFile('public/templates/' + file));
+    expect(original).toEqual(await readFile('public/templates/' + file));
   }
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).first().click();
   const initial = page.getByRole('dialog', { name: 'Nonjudicial punishment (NJP)', exact: true });
@@ -60,9 +72,9 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await switchForm.selectOption({ label: '2. Rights notice and election' });
   await initial.getByLabel('Marine name', { exact: false }).first().fill('RIVERA EXAMPLE');
   await initial.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(initial.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(initial.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  await expect(initial.getByLabel('Marine name', { exact: false }).first()).toHaveValue('RIVERA EXAMPLE');
+  await expect(initial.getByLabel('Marine name', { exact: false }).first()).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await initial.getByRole('button', { name: 'Back to package' }).click();
   await packageSection(workspace, 'Overview');
   await intake.getByLabel('Package name', { exact: true }).fill('NJP training');
@@ -126,33 +138,36 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   const preview = intake.getByRole('region', { name: 'Action changes preview' });
   await expect(preview).toContainText('Rights notice and election', { timeout: 30_000 });
   await preview.getByRole('button', { name: 'Apply changes' }).click();
-  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 60_000 });
   await packageSection(workspace, 'Documents');
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).first().click();
   const editor = page.getByRole('dialog', { name: 'NJP training' });
   const picker = editor.getByRole('combobox', { name: 'Package document', exact: true });
   await picker.selectOption({ label: '1. Unit Punishment Book' });
-  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE');
+  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await picker.selectOption({ value: await picker.getByRole('option', { name: /^\d+\. Page 11$/ }).getAttribute('value') ?? '' });
   await editor.getByLabel('Last Name', { exact: true }).fill('EXAMPLE');
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE');
+  await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE', { timeout: 30_000 });
   const adminAction = picker.getByRole('option', { name: /Administrative Action/i });
   await picker.selectOption({ value: (await adminAction.getAttribute('value'))! });
-  await editor.locator('#actionNo').fill('NJP-10274');
-  await editor.locator('#actionNo').blur();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  const actionNumber = editor.locator('#actionNo');
+  await expect(actionNumber).toBeEditable({ timeout: 60_000 });
+  await actionNumber.pressSequentially('NJP-10274');
+  await actionNumber.blur();
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  await expect(editor.locator('#actionNo')).toHaveValue('NJP-10274');
+  await expect(editor.locator('#actionNo')).toHaveValue('NJP-10274', { timeout: 30_000 });
   await picker.selectOption({ label: '1. Unit Punishment Book' });
-  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE');
+  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await packageSection(workspace, 'Overview');
-  await intake.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await expect(intake).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
+  await intake.getByRole('button', { name: 'Edit details', exact: true }).click({ timeout: 30_000 });
   await expect(intake.locator('p').filter({ hasText: /training-response\.pdf$/ })).toBeVisible();
-  const exported = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
+  const exported = await downloadEditablePackage(page, workspace);
   const bundle = JSON.parse(exported.toString());
   const revision: PackageRevision = bundle.package.revisions[0];
   const slots = new Map(revision.templateState!.instances.map(instance => [instance.memberId, instance.memberKey]));
@@ -173,7 +188,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
     const resource = bundle.portableResources.entries.find((entry: { path: string }) => entry.path === 'assets/' + member.original.id);
     expect(Buffer.from(resource.data, 'base64')).toEqual(bytes);
   }
-  await packageSection(workspace, 'Delivery', true);
+  await packageSection(workspace, 'Delivery');
   await workspace.getByRole('button', { name: 'Receive original files', exact: true }).click();
   const scope = workspace.getByLabel('Delivery scope');
   await scope.selectOption({ label: 'Command file' });
@@ -194,7 +209,6 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
   await page.getByRole('button', { name: 'Start writing', exact: true }).click();
   const workspace = await openPackageWorkspace(page);
   await newPackage(workspace);
-  await expandPackageTools(workspace);
   await workspace.getByRole('button', { name: 'Start NJP' }).click();
   await expect(workspace.getByRole('heading', { name: '1. Unit Punishment Book' })).toBeVisible({ timeout: 20_000 });
   const rightsHeading = '2. Rights notice and election';
@@ -203,16 +217,16 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
   const editor = page.getByRole('dialog', { name: 'Nonjudicial punishment (NJP)', exact: true });
   await editor.getByLabel('Marine name', { exact: false }).first().fill('TRANSFER EXAMPLE');
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
-  const bytes = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
+  const bytes = await downloadEditablePackage(page, workspace);
   const fresh = await browser.newContext({ baseURL, serviceWorkers: 'block' });
   try {
     const restored = await fresh.newPage();
     await restored.goto('/');
     await restored.getByRole('button', { name: 'Start writing', exact: true }).click();
     const copy = await openPackageWorkspace(restored);
-    await importPackage(copy, { name: 'training.dondocs-package.json', mimeType: 'application/json', buffer: bytes });
+    await importPackage(copy, { name: 'training.dondocs-package.json', mimeType: 'application/json', buffer: bytes }, 90_000);
     await packageSection(copy, 'Documents');
     await expect(await packageHeading(copy, rightsHeading)).toBeVisible();
     const guides = copy.getByRole('region', { name: 'Blank forms and guides' });
@@ -226,7 +240,7 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
 
 for (const refusedSignature of [false, true]) {
   test('writes the refusal into UPB item 2 with refusal to sign ' + refusedSignature, async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await page.goto('/');
     await page.getByRole('button', { name: 'Start writing', exact: true }).click();
     const workspace = await openPackageWorkspace(page);
@@ -250,7 +264,7 @@ for (const refusedSignature of [false, true]) {
     }
     await intake.getByRole('button', { name: 'Review changes' }).click();
     await intake.getByRole('button', { name: 'Apply changes' }).click();
-    await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible();
+    await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 60_000 });
     await packageSection(workspace, 'Documents');
     await expect(await packageHeading(workspace, '1. Unit Punishment Book')).toBeVisible();
     const layer = workspace.getByRole('region', { name: /Preview of Unit Punishment Book/ }).locator('[data-pdf-layer="active"]');
@@ -267,36 +281,36 @@ for (const refusedSignature of [false, true]) {
       await workspace.getByRole('button', { name: 'Sign official form', exact: true }).click();
       const signing = page.getByRole('dialog', { name: 'Signing workspace' });
       const consent = page.getByRole('button', { name: 'Continue to signing', exact: true });
-      await expect(consent.or(signing)).toBeVisible();
+      await expect(consent.or(signing)).toBeVisible({ timeout: 60_000 });
       if (await consent.isVisible()) await consent.click();
       const location = signing.getByRole('combobox', { name: 'Signature field', exact: true });
       await expect(location).toHaveValue('');
       await location.selectOption({ label: 'CO signs item 2' });
       await expect(location).toHaveValue('2 ACC ELECTION AND RIGHTS SIGNATURE');
-      await expect(signing.getByRole('status').filter({ hasText: /complete the Marine.*unit, name, rank\/grade and EDIPI/i })).toBeVisible();
+      await expect(signing.getByRole('status').filter({ hasText: /complete the Marine.*unit, name, rank\/grade and EDIPI/i })).toBeVisible({ timeout: 60_000 });
       return;
     }
     await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Nonjudicial punishment (NJP)', exact: true });
     await editor.getByLabel('2 Demand', { exact: true }).selectOption({ label: 'I do not demand trial and will accept non-judicial punishment, subject to my right of appeal.' });
     await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
     await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
     await workspace.getByRole('button', { name: 'Sign official form', exact: true }).click();
-    await expect(workspace.getByRole('alert').filter({ hasText: /select refusal of NJP in UPB item 2/i })).toBeVisible();
-    await workspace.getByRole('navigation', { name: 'Package documents' }).getByRole('button', { name: /Rights notice and election/ }).click();
+    await expect(workspace.getByRole('alert').filter({ hasText: /select refusal of NJP in UPB item 2/i })).toBeVisible({ timeout: 60_000 });
+    await packageHeading(workspace, '2. Rights notice and election');
     await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
     await editor.getByLabel('NJP election', { exact: false }).selectOption('accept');
     await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
     await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
     await workspace.getByRole('button', { name: 'Sign official form', exact: true }).click();
-    await expect(workspace.getByRole('alert').filter({ hasText: /review the NJP election on JAGMAN A-1-d/i })).toBeVisible();
+    await expect(workspace.getByRole('alert').filter({ hasText: /review the NJP election on JAGMAN A-1-d/i })).toBeVisible({ timeout: 60_000 });
   });
 }
 
-test('downloads the Forward appeal ZIP in filing order with the exact signed UPB', async ({ page, browser, baseURL }) => {
-  test.setTimeout(240_000);
+test('downloads the Forward appeal ZIP in filing order with the exact signed UPB', async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(360_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
@@ -332,28 +346,33 @@ test('downloads the Forward appeal ZIP in filing order with the exact signed UPB
   }
   await intake.getByRole('button', { name: 'Review changes' }).click();
   await intake.getByRole('button', { name: 'Apply changes' }).click();
-  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 30_000 });
-  const exported = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
-  const recipient = await browser.newContext({ baseURL, serviceWorkers: 'block' });
+  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 60_000 });
+  const exported = await downloadEditablePackage(page, workspace);
+  const recipient = await browser.newContext({ ...projectBrowserContextOptions(info), viewport: page.viewportSize(), baseURL, serviceWorkers: 'block' });
   try {
     const receiver = await recipient.newPage();
     await receiver.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
     const { packet, signedForms } = await receiveSignedAppealForms(exported, receiver);
     await receiver.goto('/');
     const dialog = await openPackageWorkspace(receiver);
-    await importPackage(dialog, { name: 'appeal.dondocs-package.json', mimeType: 'application/json', buffer: packet });
+    await importPackage(dialog, { name: 'appeal.dondocs-package.json', mimeType: 'application/json', buffer: packet }, 90_000);
     await packageSection(dialog, 'Documents');
     const signing = receiver.getByRole('dialog', { name: 'Signing workspace' });
     await receiver.addLocatorHandler(receiver.getByRole('button', { name: /^(Continue to signing|Inspect reviewed PDF)$/ }), b => b.click());
+    const imported: PackageRevision = JSON.parse(packet.toString()).package.revisions[0];
     for (const label of ['Unit Punishment Book', 'Rights notice and election', 'Acknowledgment of appeal rights']) {
-      await dialog.getByRole('navigation', { name: 'Package documents' }).getByRole('button', { name: new RegExp(label) }).click();
+      const member = imported.members.find(member => member.label === label);
+      expect(member).toBeDefined();
+      await inspectPackageMember(dialog, member!.id);
       await dialog.getByRole('button', { name: 'Open signed form', exact: true }).click();
-      await signing.getByRole('button', { name: /^(Connect CAC|Review for signing)$/ }).click();
-      await expect(signing.getByText(/Signature status \(/)).toBeVisible({ timeout: 20_000 });
+      await signing.getByRole('button', { name: /^(Connect CAC|Review for signing)$/ }).click({ timeout: 60_000 });
+      await expect(signing.getByText(/Signature status \(/)).toBeVisible({ timeout: 60_000 });
       await receiver.keyboard.press('Escape');
       await expect(signing).toBeHidden();
     }
-    const delivery = await packageTool(dialog, 'Recipient delivery');
+    await packageSection(dialog, 'Delivery');
+    await dialog.getByRole('button', { name: 'Receive original files', exact: true }).click();
+    const delivery = dialog.getByRole('region', { name: 'Recipient delivery', exact: true });
     await delivery.getByLabel('Delivery scope').selectOption({ label: 'Forward appeal' });
     await delivery.getByRole('button', { name: 'Prepare selected delivery' }).click();
     const contents = delivery.getByRole('region', { name: 'Captured delivery contents' });

@@ -266,7 +266,7 @@ for (const theme of ["light", "dark", "classic"]) {
     await expandPackageTools(modal);
     await modal.getByRole("button", { name: "Compare newer source", exact: true }).click();
     await expect(
-      modal.getByText(`NEWER SOURCE ${theme}`, { exact: true }),
+      modal.getByRole("paragraph").filter({ hasText: new RegExp(`^NEWER SOURCE ${theme}$`) }),
     ).toBeVisible();
     await modal.getByRole("button", { name: "Adopt source as new revision", exact: true }).click();
     expect(await versionCount(modal)).toBe(5);

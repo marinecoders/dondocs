@@ -19,6 +19,17 @@ async function download(page: Page, action: () => Promise<unknown>) {
   expect(await result.failure()).toBeNull();
   return readFile((await result.path())!);
 }
+async function downloadRetainedWord(page: Page) {
+  const source = page.getByRole('complementary', { name: 'Retained Word source', exact: true });
+  const save = source.getByRole('button', { name: 'Save original Word file', exact: true });
+  const pending = page.waitForEvent('download', { timeout: 90_000 });
+  await source.getByRole('button', { name: 'Download original Word file', exact: true }).click();
+  const result = await Promise.race([pending, save.waitFor({ timeout: 90_000 }).then(() => null)]);
+  if (!result) await save.click();
+  const file = result ?? await pending;
+  expect(await file.failure()).toBeNull();
+  return readFile((await file.path())!);
+}
 async function actions(page: Page, name: string) {
   await page.getByRole('button', { name: 'Document actions', exact: true }).click();
   await page.getByRole('menuitem', { name, exact: true }).click();
@@ -176,15 +187,15 @@ for (const theme of ['light', 'dark', 'classic'] as const) {
     expect(draft.version).toBe(4);
     expect(Buffer.from(draft.wordSourceFile.data, 'base64')).toEqual(Buffer.from(source));
     await page.reload();
-    await expect(cell).toHaveValue('UPDATED MARINE');
-    expect(await download(page, () => page.getByRole('button', { name: 'Download original Word file', exact: true }).click())).toEqual(Buffer.from(source));
+    await expect(cell).toHaveValue('UPDATED MARINE', { timeout: 30_000 });
+    expect(await downloadRetainedWord(page)).toEqual(Buffer.from(source));
     await expect(page.getByLabel('Alternative text for image 3', { exact: true })).toHaveValue('A blue rectangle and a red circle on a pale blue background.');
     await page.getByLabel('Import draft file', { exact: true }).setInputFiles({ name: 'complete-rich-draft.json', mimeType: 'application/json', buffer: draftBytes });
     const draftReview = page.getByRole('dialog', { name: 'Review draft', exact: true });
     await draftReview.getByRole('button', { name: 'Open as new document', exact: true }).click();
     await expect(draftReview).toBeHidden({ timeout: 30_000 });
     await expect(cell).toHaveValue('UPDATED MARINE');
-    expect(await download(page, () => page.getByRole('button', { name: 'Download original Word file', exact: true }).click())).toEqual(Buffer.from(source));
+    expect(await downloadRetainedWord(page)).toEqual(Buffer.from(source));
     const previous = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
       const opening = indexedDB.open('dondocs');
       opening.onerror = () => reject(opening.error);
