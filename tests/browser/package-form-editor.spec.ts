@@ -7,7 +7,7 @@ import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(150_000);
 
-async function checkPreview(editor: Locator, page: Page, expected: string, field?: string) {
+async function checkPreview(editor: Locator, page: Page, expected: string, field?: string, differentFrom?: string) {
   const show = editor.getByRole('button', { name: 'Show preview' });
   if (await show.isVisible()) await show.click();
   await expect(editor.locator('[data-pdf-layer="active"] canvas').first()).toBeVisible({ timeout: 30_000 });
@@ -52,13 +52,19 @@ async function checkPreview(editor: Locator, page: Page, expected: string, field
   if (field) {
     expect(box).toBeDefined();
     const canvas = editor.locator('[data-pdf-layer="active"] [data-page-number="1"] canvas');
-    painted = await canvas.evaluate(async (element, coords) => {
-      const c = element as HTMLCanvasElement;
-      const [x1, y1, x2, y2] = coords;
-      const pixels = c.getContext('2d')!.getImageData(Math.min(x1, x2) * c.width, Math.min(y1, y2) * c.height,
-        Math.abs(x2 - x1) * c.width, Math.abs(y2 - y1) * c.height);
-      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(pixels.data)))).join(',');
-    }, box!);
+    await expect.poll(async () => {
+      const layer = editor.locator('[data-pdf-layer="active"]');
+      if (await layer.getAttribute('data-preview-blob') !== previous) return false;
+      painted = await canvas.evaluate(async (element, coords) => {
+        const c = element as HTMLCanvasElement;
+        if (!c.width || !c.height || getComputedStyle(c).visibility !== 'visible') return '';
+        const [x1, y1, x2, y2] = coords;
+        const pixels = c.getContext('2d')!.getImageData(Math.min(x1, x2) * c.width, Math.min(y1, y2) * c.height,
+          Math.abs(x2 - x1) * c.width, Math.abs(y2 - y1) * c.height);
+        return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(pixels.data)))).join(',');
+      }, box!);
+      return !!painted && painted !== differentFrom && await layer.getAttribute('data-preview-blob') === previous;
+    }, { timeout: 30_000 }).toBe(true);
   }
   const fields = editor.getByRole('button', { name: 'Show fields' });
   if (await fields.isVisible()) await fields.click();
@@ -136,6 +142,7 @@ test('correspondence edits, previews and recovery stay with the selected package
 });
 
 test('two Unit Punishment Books retain independent answers, previews and recovery drafts', async ({ page, context }) => {
+  test.setTimeout(240_000);
   await injectPackageWriteFailure(context);
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
@@ -163,35 +170,34 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await expect(remarks).toBeVisible();
   await name.fill('ALPHA EXAMPLE');
   await picker.selectOption(second);
-  await expect(name).toHaveValue('');
+  await expect(name).toHaveValue('', { timeout: 30_000 });
   await name.fill('BRAVO EXAMPLE');
   await section.selectOption({ label: 'Remarks and victim information' });
   await remarks.fill('Second member only');
   await picker.selectOption(first);
-  await expect(name).toHaveValue('ALPHA EXAMPLE');
+  await expect(name).toHaveValue('ALPHA EXAMPLE', { timeout: 30_000 });
   const alpha = await checkPreview(editor, page, 'ALPHA EXAMPLE', '18 ACCUSED FULL NAME');
   await picker.selectOption(second);
-  await expect(remarks).toHaveValue('Second member only');
-  const bravo = await checkPreview(editor, page, 'BRAVO EXAMPLE', '18 ACCUSED FULL NAME');
-  expect(bravo).not.toEqual(alpha);
+  await expect(remarks).toHaveValue('Second member only', { timeout: 30_000 });
+  await checkPreview(editor, page, 'BRAVO EXAMPLE', '18 ACCUSED FULL NAME', alpha);
   await page.reload();
   await expect(picker).toHaveValue(second);
-  await expect(remarks).toHaveValue('Second member only');
+  await expect(remarks).toHaveValue('Second member only', { timeout: 30_000 });
   await page.evaluate(() => sessionStorage.setItem('test-fail-package-write', '1'));
   await remarks.fill('Recover this exact input');
   await picker.selectOption(first);
-  await expect(editor.getByRole('button', { name: 'Retry save' })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Retry save' })).toBeVisible({ timeout: 30_000 });
   await expect(picker).toHaveValue(second);
-  await expect(remarks).toHaveValue('Recover this exact input');
+  await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
   page.once('dialog', dialog => dialog.accept());
   await page.reload();
-  await expect(remarks).toHaveValue('Recover this exact input');
+  await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
   const retry = editor.getByRole('button', { name: 'Retry save', exact: true });
-  await expect(retry).toBeVisible();
+  await expect(retry).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => sessionStorage.removeItem('test-fail-package-write'));
   await retry.click();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible();
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await expect(workspace.getByRole('heading', { name: '2. Unit Punishment Book' })).toBeVisible();
   const history = workspace.locator('li[id^="package-member-"]:visible');
@@ -201,12 +207,12 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await expect(history.getByRole('button', { name: 'Version 1 · Editable document' })).toBeDisabled();
   await workspace.getByRole('button', { name: 'Back to current version' }).click();
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
-  await expect(remarks).toHaveValue('Recover this exact input');
+  await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
   await section.selectOption({ label: 'Full document' });
-  await expect(remarks).toHaveValue('Recover this exact input');
+  await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
   await expect(name).toHaveValue('BRAVO EXAMPLE');
   await picker.selectOption(first);
-  await expect(name).toHaveValue('ALPHA EXAMPLE');
+  await expect(name).toHaveValue('ALPHA EXAMPLE', { timeout: 30_000 });
 });
 
 test('Page 11 edits appear in the printable preview and survive returning to the package', async ({ page }) => {

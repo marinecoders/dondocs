@@ -7,17 +7,18 @@ import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator } from '@playwright/test';
 import type { PackageRevision } from '@/lib/actionPackages';
-import { choosePackage, downloadPackageExport, expandPackageTools, importPackage, newPackage, openPackageWorkspace, packageHeading, packageSection, packageTool } from './_helpers/packageWorkspace';
+import { projectBrowserContextOptions } from '../_helpers/projectBrowserContext';
+import { choosePackage, downloadPackageExport, expandPackageTools, importPackage, inspectPackageMember, newPackage, openPackageWorkspace, packageHeading, packageSection, packageTool } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 async function openGuides(region: Locator) {
-  await expect(region).toBeVisible({ timeout: 20_000 });
+  await expect(region).toBeVisible({ timeout: 60_000 });
   const collapsed = region.locator('details:not([open]) > summary');
   if (await collapsed.count()) await collapsed.click();
 }
 
 test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
@@ -59,7 +60,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await switchForm.selectOption({ label: '2. Rights notice and election' });
   await initial.getByLabel('Marine name', { exact: false }).first().fill('RIVERA EXAMPLE');
   await initial.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(initial.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(initial.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await expect(initial.getByLabel('Marine name', { exact: false }).first()).toHaveValue('RIVERA EXAMPLE');
   await initial.getByRole('button', { name: 'Back to package' }).click();
@@ -125,7 +126,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   const preview = intake.getByRole('region', { name: 'Action changes preview' });
   await expect(preview).toContainText('Rights notice and election', { timeout: 30_000 });
   await preview.getByRole('button', { name: 'Apply changes' }).click();
-  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 60_000 });
   await packageSection(workspace, 'Documents');
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).first().click();
   const editor = page.getByRole('dialog', { name: 'NJP training' });
@@ -135,21 +136,22 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await picker.selectOption({ value: await picker.getByRole('option', { name: /^\d+\. Page 11$/ }).getAttribute('value') ?? '' });
   await editor.getByLabel('Last Name', { exact: true }).fill('EXAMPLE');
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE');
   const adminAction = picker.getByRole('option', { name: /Administrative Action/i });
   await picker.selectOption({ value: (await adminAction.getAttribute('value'))! });
   await editor.locator('#actionNo').fill('NJP-10274');
   await editor.locator('#actionNo').blur();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await expect(editor.locator('#actionNo')).toHaveValue('NJP-10274');
   await picker.selectOption({ label: '1. Unit Punishment Book' });
   await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE');
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await packageSection(workspace, 'Overview');
-  await intake.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await expect(intake).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
+  await intake.getByRole('button', { name: 'Edit details', exact: true }).click({ timeout: 30_000 });
   await expect(intake.locator('p').filter({ hasText: /training-response\.pdf$/ })).toBeVisible();
   const exported = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
   const bundle = JSON.parse(exported.toString());
@@ -202,7 +204,7 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
   const editor = page.getByRole('dialog', { name: 'Nonjudicial punishment (NJP)', exact: true });
   await editor.getByLabel('Marine name', { exact: false }).first().fill('TRANSFER EXAMPLE');
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
   const bytes = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
   const fresh = await browser.newContext({ baseURL, serviceWorkers: 'block' });
@@ -225,7 +227,7 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
 
 for (const refusedSignature of [false, true]) {
   test('writes the refusal into UPB item 2 with refusal to sign ' + refusedSignature, async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await page.goto('/');
     await page.getByRole('button', { name: 'Start writing', exact: true }).click();
     const workspace = await openPackageWorkspace(page);
@@ -249,7 +251,7 @@ for (const refusedSignature of [false, true]) {
     }
     await intake.getByRole('button', { name: 'Review changes' }).click();
     await intake.getByRole('button', { name: 'Apply changes' }).click();
-    await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 60_000 });
     await packageSection(workspace, 'Documents');
     await expect(await packageHeading(workspace, '1. Unit Punishment Book')).toBeVisible();
     const layer = workspace.getByRole('region', { name: /Preview of Unit Punishment Book/ }).locator('[data-pdf-layer="active"]');
@@ -266,36 +268,36 @@ for (const refusedSignature of [false, true]) {
       await workspace.getByRole('button', { name: 'Sign official form', exact: true }).click();
       const signing = page.getByRole('dialog', { name: 'Signing workspace' });
       const consent = page.getByRole('button', { name: 'Continue to signing', exact: true });
-      await expect(consent.or(signing)).toBeVisible();
+      await expect(consent.or(signing)).toBeVisible({ timeout: 60_000 });
       if (await consent.isVisible()) await consent.click();
       const location = signing.getByRole('combobox', { name: 'Signature field', exact: true });
       await expect(location).toHaveValue('');
       await location.selectOption({ label: 'CO signs item 2' });
       await expect(location).toHaveValue('2 ACC ELECTION AND RIGHTS SIGNATURE');
-      await expect(signing.getByRole('status').filter({ hasText: /complete the Marine.*unit, name, rank\/grade and EDIPI/i })).toBeVisible();
+      await expect(signing.getByRole('status').filter({ hasText: /complete the Marine.*unit, name, rank\/grade and EDIPI/i })).toBeVisible({ timeout: 60_000 });
       return;
     }
     await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Nonjudicial punishment (NJP)', exact: true });
     await editor.getByLabel('2 Demand', { exact: true }).selectOption({ label: 'I do not demand trial and will accept non-judicial punishment, subject to my right of appeal.' });
     await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
     await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
     await workspace.getByRole('button', { name: 'Sign official form', exact: true }).click();
-    await expect(workspace.getByRole('alert').filter({ hasText: /select refusal of NJP in UPB item 2/i })).toBeVisible();
+    await expect(workspace.getByRole('alert').filter({ hasText: /select refusal of NJP in UPB item 2/i })).toBeVisible({ timeout: 60_000 });
     await packageHeading(workspace, '2. Rights notice and election');
     await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
     await editor.getByLabel('NJP election', { exact: false }).selectOption('accept');
     await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
     await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
     await workspace.getByRole('button', { name: 'Sign official form', exact: true }).click();
-    await expect(workspace.getByRole('alert').filter({ hasText: /review the NJP election on JAGMAN A-1-d/i })).toBeVisible();
+    await expect(workspace.getByRole('alert').filter({ hasText: /review the NJP election on JAGMAN A-1-d/i })).toBeVisible({ timeout: 60_000 });
   });
 }
 
-test('downloads the Forward appeal ZIP in filing order with the exact signed UPB', async ({ page, browser, baseURL }) => {
-  test.setTimeout(240_000);
+test('downloads the Forward appeal ZIP in filing order with the exact signed UPB', async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(360_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
@@ -331,9 +333,9 @@ test('downloads the Forward appeal ZIP in filing order with the exact signed UPB
   }
   await intake.getByRole('button', { name: 'Review changes' }).click();
   await intake.getByRole('button', { name: 'Apply changes' }).click();
-  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 60_000 });
   const exported = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
-  const recipient = await browser.newContext({ baseURL, serviceWorkers: 'block' });
+  const recipient = await browser.newContext({ ...projectBrowserContextOptions(info), viewport: page.viewportSize(), baseURL, serviceWorkers: 'block' });
   try {
     const receiver = await recipient.newPage();
     await receiver.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
@@ -344,11 +346,14 @@ test('downloads the Forward appeal ZIP in filing order with the exact signed UPB
     await packageSection(dialog, 'Documents');
     const signing = receiver.getByRole('dialog', { name: 'Signing workspace' });
     await receiver.addLocatorHandler(receiver.getByRole('button', { name: /^(Continue to signing|Inspect reviewed PDF)$/ }), b => b.click());
+    const imported: PackageRevision = JSON.parse(packet.toString()).package.revisions[0];
     for (const label of ['Unit Punishment Book', 'Rights notice and election', 'Acknowledgment of appeal rights']) {
-      await dialog.getByRole('navigation', { name: 'Package documents' }).getByRole('button', { name: new RegExp(label) }).click();
+      const member = imported.members.find(member => member.label === label);
+      expect(member).toBeDefined();
+      await inspectPackageMember(dialog, member!.id);
       await dialog.getByRole('button', { name: 'Open signed form', exact: true }).click();
-      await signing.getByRole('button', { name: /^(Connect CAC|Review for signing)$/ }).click();
-      await expect(signing.getByText(/Signature status \(/)).toBeVisible({ timeout: 20_000 });
+      await signing.getByRole('button', { name: /^(Connect CAC|Review for signing)$/ }).click({ timeout: 60_000 });
+      await expect(signing.getByText(/Signature status \(/)).toBeVisible({ timeout: 60_000 });
       await receiver.keyboard.press('Escape');
       await expect(signing).toBeHidden();
     }

@@ -10,10 +10,12 @@ test('downloads the native Administrative Action form from a new standalone draf
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Forms', exact: true }).click();
-  await expect(page.locator('#actionNo')).toBeVisible();
-  await page.locator('#actionNo').fill('TEST-10274');
-  await page.locator('#actionNo').blur();
   await expect(page.getByText('The editable PDF includes all three official pages.')).toBeVisible();
+  const actionNumber = page.locator('#actionNo');
+  await expect(actionNumber).toBeEditable();
+  await actionNumber.pressSequentially('TEST-10274');
+  await actionNumber.blur();
+  await expect(actionNumber).toHaveValue('TEST-10274');
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   const bytes = await downloadBrowserPdf(page, info.project.name, () =>
     page.getByRole('menuitem', { name: 'Download PDF' }).click(), /^NAVMC-10274-.*\.pdf$/);

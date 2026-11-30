@@ -88,7 +88,7 @@ export function PackagePdfRegionReviewPanel({ record, round, member, child, busy
     </div>
     {!readOnly && <fieldset disabled={locked} className="min-w-0 space-y-2">
       <legend className="text-sm font-medium">{reply ? `Reply to saved region discussion` : 'Comment region'}</legend>
-      <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4">{(['left', 'top', 'width', 'height'] as const).map(key => <label key={key} className="min-w-0 text-sm capitalize">{key} %<input aria-label={`PDF region ${key} percent`} className={input} type="number" min="0" max="100" step="0.1" value={box[key]} disabled={!!reply} onChange={event => { setBox(value => ({ ...value, [key]: event.target.value })); setChosen(true); }} /></label>)}</div>
+      <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4">{(['left', 'top', 'width', 'height'] as const).map(key => <label key={key} className="min-w-0 text-sm capitalize">{key} %<input aria-label={`PDF region ${key} percent`} className={input} type="number" min="0" max="100" step="0.1" value={box[key]} disabled={!!reply} onChange={event => { const input = event.currentTarget.value; setBox(value => ({ ...value, [key]: input })); setChosen(true); }} /></label>)}</div>
       {chosen && !region && <p className="text-xs text-destructive">Use a nonempty region fully inside the page.</p>}
       <label className="block text-sm">Reviewer name<input aria-label="PDF region reviewer name" className={input} maxLength={100} value={author} onChange={event => setAuthor(event.target.value)} /></label>
       <FeedbackCategorySelect label="PDF region comment category" value={category} onChange={setCategory} />
