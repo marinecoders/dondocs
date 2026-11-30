@@ -1094,6 +1094,13 @@ function PackageDialog({
               <div hidden={!library} className="package-workspace-page">
                 {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="outline" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
                 <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={select} onCreate={() => startNewPackage()}
+                  onNextAction={(value, signingId) => {
+                    select(value);
+                    const section = signingId ? 'delivery' : 'overview';
+                    setWorkspaceSection(section);
+                    setDestination({ section, panel: signingId ? undefined : 'work', packageId: value.id, revisionId: value.currentRevisionId,
+                      signingId, requestId: ++destinationSequence.current });
+                  }}
                   lastWorkspace={libraryResume} onContinue={(value, location) => {
                     select(value);
                     const saved = value.revisions.find(item => item.id === location.revisionId);
