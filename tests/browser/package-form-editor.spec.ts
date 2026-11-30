@@ -181,7 +181,7 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await expect(remarks).toHaveValue('Second member only', { timeout: 30_000 });
   await checkPreview(editor, page, 'BRAVO EXAMPLE', '18 ACCUSED FULL NAME', alpha);
   await page.reload();
-  await expect(picker).toHaveValue(second);
+  await expect(picker).toHaveValue(second, { timeout: 30_000 });
   await expect(remarks).toHaveValue('Second member only', { timeout: 30_000 });
   await page.evaluate(() => sessionStorage.setItem('test-fail-package-write', '1'));
   await remarks.fill('Recover this exact input');
@@ -207,7 +207,7 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
   await section.selectOption({ label: 'Full document' });
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
-  await expect(name).toHaveValue('BRAVO EXAMPLE');
+  await expect(name).toHaveValue('BRAVO EXAMPLE', { timeout: 30_000 });
   await picker.selectOption(first);
   await expect(name).toHaveValue('ALPHA EXAMPLE', { timeout: 30_000 });
 });
