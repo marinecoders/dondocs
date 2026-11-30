@@ -20,8 +20,6 @@ export interface ConfigFormEntry {
   category: string;
   /** Search aliases in Marine vocabulary ("page 11", "6105", "UPB"). */
   keywords: string[];
-  /** Hand-checked against the official form, vs. straight off the pipeline. */
-  verified: boolean;
 }
 
 let entriesPromise: Promise<ConfigFormEntry[]> | null = null;
@@ -54,7 +52,6 @@ export function loadConfigFormEntries(): Promise<ConfigFormEntry[]> {
           sourceDirectory: t.sourceDirectory,
           category: t.category ?? 'General',
           keywords: t.keywords ?? [],
-          verified: t.verified ?? false,
         }))
     )
     .then(entries => { publish({ status: 'ready', entries }); return entries; })
