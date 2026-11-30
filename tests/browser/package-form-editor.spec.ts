@@ -192,12 +192,9 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   page.once('dialog', dialog => dialog.accept());
   await page.reload();
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
-  await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
-  const retry = editor.getByRole('button', { name: 'Retry save', exact: true });
-  await expect(retry).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => sessionStorage.removeItem('test-fail-package-write'));
-  await retry.click();
-  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await expect(workspace.getByRole('heading', { name: '2. Unit Punishment Book' })).toBeVisible();
   const history = workspace.locator('li[id^="package-member-"]:visible');

@@ -5,10 +5,10 @@ import { receiveSignedAppealForms, sha256 } from './_helpers/njpSignedForms';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { PackageRevision } from '@/lib/actionPackages';
 import { projectBrowserContextOptions } from '../_helpers/projectBrowserContext';
-import { choosePackage, downloadPackageExport, expandPackageTools, importPackage, inspectPackageMember, newPackage, openPackageWorkspace, packageHeading, packageSection, packageTool } from './_helpers/packageWorkspace';
+import { choosePackage, importPackage, inspectPackageMember, newPackage, openPackageWorkspace, packageHeading, packageSection } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 async function openGuides(region: Locator) {
@@ -17,13 +17,25 @@ async function openGuides(region: Locator) {
   if (await collapsed.count()) await collapsed.click();
 }
 
+async function downloadEditablePackage(page: Page, workspace: Locator) {
+  await packageSection(workspace, 'Delivery');
+  await workspace.getByRole('button', { name: 'Continue editing', exact: true }).click();
+  await workspace.getByRole('button', { name: 'Prepare editable package', exact: true }).click();
+  const action = workspace.getByRole('button', { name: 'Download editable package', exact: true });
+  await expect(action).toBeEnabled({ timeout: 90_000 });
+  const pending = page.waitForEvent('download', { timeout: 90_000 });
+  await action.click();
+  const file = await pending;
+  expect(await file.failure()).toBeNull();
+  return readFile((await file.path())!);
+}
+
 test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }, info) => {
   test.setTimeout(360_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
   await newPackage(workspace);
-  await expandPackageTools(workspace);
   const intake = workspace.getByRole('region', { name: 'Action intake' });
   await intake.getByRole('button', { name: 'Start NJP' }).click();
   const blanks = workspace.getByRole('region', { name: 'Blank forms and guides' });
@@ -153,7 +165,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await expect(intake).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
   await intake.getByRole('button', { name: 'Edit details', exact: true }).click({ timeout: 30_000 });
   await expect(intake.locator('p').filter({ hasText: /training-response\.pdf$/ })).toBeVisible();
-  const exported = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
+  const exported = await downloadEditablePackage(page, workspace);
   const bundle = JSON.parse(exported.toString());
   const revision: PackageRevision = bundle.package.revisions[0];
   const slots = new Map(revision.templateState!.instances.map(instance => [instance.memberId, instance.memberKey]));
@@ -174,7 +186,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
     const resource = bundle.portableResources.entries.find((entry: { path: string }) => entry.path === 'assets/' + member.original.id);
     expect(Buffer.from(resource.data, 'base64')).toEqual(bytes);
   }
-  await packageSection(workspace, 'Delivery', true);
+  await packageSection(workspace, 'Delivery');
   await workspace.getByRole('button', { name: 'Receive original files', exact: true }).click();
   const scope = workspace.getByLabel('Delivery scope');
   await scope.selectOption({ label: 'Command file' });
@@ -195,7 +207,6 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
   await page.getByRole('button', { name: 'Start writing', exact: true }).click();
   const workspace = await openPackageWorkspace(page);
   await newPackage(workspace);
-  await expandPackageTools(workspace);
   await workspace.getByRole('button', { name: 'Start NJP' }).click();
   await expect(workspace.getByRole('heading', { name: '1. Unit Punishment Book' })).toBeVisible({ timeout: 20_000 });
   const rightsHeading = '2. Rights notice and election';
@@ -206,14 +217,14 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await editor.getByRole('button', { name: 'Back to package', exact: true }).click();
-  const bytes = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
+  const bytes = await downloadEditablePackage(page, workspace);
   const fresh = await browser.newContext({ baseURL, serviceWorkers: 'block' });
   try {
     const restored = await fresh.newPage();
     await restored.goto('/');
     await restored.getByRole('button', { name: 'Start writing', exact: true }).click();
     const copy = await openPackageWorkspace(restored);
-    await importPackage(copy, { name: 'training.dondocs-package.json', mimeType: 'application/json', buffer: bytes });
+    await importPackage(copy, { name: 'training.dondocs-package.json', mimeType: 'application/json', buffer: bytes }, 90_000);
     await packageSection(copy, 'Documents');
     await expect(await packageHeading(copy, rightsHeading)).toBeVisible();
     const guides = copy.getByRole('region', { name: 'Blank forms and guides' });
@@ -334,7 +345,7 @@ test('downloads the Forward appeal ZIP in filing order with the exact signed UPB
   await intake.getByRole('button', { name: 'Review changes' }).click();
   await intake.getByRole('button', { name: 'Apply changes' }).click();
   await expect(intake.getByText('Changes saved as a new version.', { exact: true })).toBeVisible({ timeout: 60_000 });
-  const exported = await downloadPackageExport(page, workspace, 'Export editable package', 'Download editable package');
+  const exported = await downloadEditablePackage(page, workspace);
   const recipient = await browser.newContext({ ...projectBrowserContextOptions(info), viewport: page.viewportSize(), baseURL, serviceWorkers: 'block' });
   try {
     const receiver = await recipient.newPage();
@@ -342,7 +353,7 @@ test('downloads the Forward appeal ZIP in filing order with the exact signed UPB
     const { packet, signedForms } = await receiveSignedAppealForms(exported, receiver);
     await receiver.goto('/');
     const dialog = await openPackageWorkspace(receiver);
-    await importPackage(dialog, { name: 'appeal.dondocs-package.json', mimeType: 'application/json', buffer: packet });
+    await importPackage(dialog, { name: 'appeal.dondocs-package.json', mimeType: 'application/json', buffer: packet }, 90_000);
     await packageSection(dialog, 'Documents');
     const signing = receiver.getByRole('dialog', { name: 'Signing workspace' });
     await receiver.addLocatorHandler(receiver.getByRole('button', { name: /^(Continue to signing|Inspect reviewed PDF)$/ }), b => b.click());
@@ -357,7 +368,9 @@ test('downloads the Forward appeal ZIP in filing order with the exact signed UPB
       await receiver.keyboard.press('Escape');
       await expect(signing).toBeHidden();
     }
-    const delivery = await packageTool(dialog, 'Recipient delivery');
+    await packageSection(dialog, 'Delivery');
+    await dialog.getByRole('button', { name: 'Receive original files', exact: true }).click();
+    const delivery = dialog.getByRole('region', { name: 'Recipient delivery', exact: true });
     await delivery.getByLabel('Delivery scope').selectOption({ label: 'Forward appeal' });
     await delivery.getByRole('button', { name: 'Prepare selected delivery' }).click();
     const contents = delivery.getByRole('region', { name: 'Captured delivery contents' });

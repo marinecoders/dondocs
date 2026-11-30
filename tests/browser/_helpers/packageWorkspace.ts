@@ -69,13 +69,13 @@ export async function newBlankPackage(dialog: Locator, name: string) {
   await expect(dialog.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
 }
 
-export async function importPackage(dialog: Locator, file: Parameters<Locator['setInputFiles']>[0]) {
+export async function importPackage(dialog: Locator, file: Parameters<Locator['setInputFiles']>[0], timeout = 30_000) {
   await newPackage(dialog);
   await expandPackageTools(dialog);
   const input = dialog.getByLabel('Import editable package', { exact: true });
   await expect(input).toBeEnabled();
   await input.setInputFiles(file);
-  await expect(dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).or(dialog.page().getByRole('dialog', { name: 'Open shared document', exact: true }))).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).or(dialog.page().getByRole('dialog', { name: 'Open shared document', exact: true }))).toBeVisible({ timeout });
 }
 
 export async function packageVersion(dialog: Locator, id?: string) {
