@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 // Side effect: sets the single pdf.js workerSrc for the whole app.
 import { getDprCap } from './pdfConfig';
 import { usePdfDocumentSwap, type DocSlot } from './usePdfDocumentSwap';
-import type { PdfScrollAnchor } from './pdfMath';
+import type { PdfFieldRegion, PdfScrollAnchor } from './pdfMath';
 import { usePdfZoom } from './usePdfZoom';
 import { useFullscreen } from './useFullscreen';
 import { PdfPageLayer, type PdfPageLayerHandle, type PdfSourceMatches } from './PdfPageLayer';
@@ -17,6 +17,7 @@ import { PdfViewerToolbar, type PreviewFollow } from './PdfViewerToolbar';
 import type { StarterExamplesControl } from '@/lib/previewHints';
 
 export interface PdfViewerProps {
+  fieldRegions?: readonly PdfFieldRegion[];
   follow?: PreviewFollow;
   starterExamples?: StarterExamplesControl;
   sourceNavigationMessage?: string;
@@ -60,7 +61,7 @@ export interface PdfViewerProps {
  *   3. the old gen N layer sticks around ~180ms with a fade-out class (skipped
  *      under prefers-reduced-motion), then unmounts.
  */
-export default function PdfViewer({ follow, starterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
+export default function PdfViewer({ fieldRegions, follow, starterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
   const setRoot = useCallback((node: HTMLDivElement | null) => {
@@ -376,6 +377,7 @@ export default function PdfViewer({ follow, starterExamples, sourceNavigationMes
           state.active && (
             <PdfPageLayer
               key={state.active.gen}
+              fieldRegions={state.active.url === pdfUrl ? fieldRegions : undefined}
               sourceToReveal={state.active.url === pdfUrl ? sourceToReveal : undefined}
               onSourcesInView={state.active.url === pdfUrl ? onSourcesInView : undefined}
               sources={sources}

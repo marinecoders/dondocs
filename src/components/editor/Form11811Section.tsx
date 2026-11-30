@@ -295,7 +295,7 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
           </AccordionTrigger>
           <AccordionContent className="space-y-4 pt-2">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
+              <div data-page11-field="remarksText" className="space-y-2">
                 <Label htmlFor={prefix + 'remarksText'}>Administrative Remarks (Left)</Label>
                 <RemarksField
                   ariaLabel="Administrative Remarks (Left)"
@@ -312,7 +312,7 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
                   formType="navmc_11811"
                 />
               </div>
-              <div className="space-y-2">
+              <div data-page11-field="remarksTextRight" className="space-y-2">
                 <Label htmlFor={prefix + 'remarksTextRight'}>Administrative Remarks (Right)</Label>
                 <RemarksField
                   ariaLabel="Administrative Remarks (Right)"
@@ -403,7 +403,7 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
                         commonVariables={COMMON_FORM_VARS}
                       />
                       <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
+                        <div data-page11-field="signature" className="min-w-0 flex-1">
                           <TextField
                             value={block.name}
                             onValueChange={(v) => setSignatureBlock(index, { name: v })}
