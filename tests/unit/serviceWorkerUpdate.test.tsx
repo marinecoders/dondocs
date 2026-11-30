@@ -6,6 +6,7 @@ import { useServiceWorker } from '@/hooks/useServiceWorker';
 
 vi.mock('@/stores/documentsStore', () => ({ flushDocumentWrites: vi.fn(async () => {}) }));
 vi.mock('@/stores/alertStore', () => ({ showAppAlert: vi.fn() }));
+vi.mock('@/lib/publishedBuild', () => ({ hasNewerPublishedBuild: vi.fn(async () => true) }));
 const registration = vi.hoisted(() => ({
   needRefresh: false,
   update: vi.fn(async (_reload?: boolean) => {}),

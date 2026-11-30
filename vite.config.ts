@@ -84,6 +84,9 @@ function versionMetaPlugin(): Plugin {
       if (RELEASE_BUILD) this.emitFile({ type: 'asset', fileName: '.release-build.json', source: JSON.stringify({
         id: RELEASE_ID, runtime: RUNTIME_REVISION, version: APP_VERSION, createdAt: BUILD_TIME,
       }) });
+      else this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({
+        version: APP_VERSION, builtAt: BUILD_TIME,
+      }) });
     },
   };
 }

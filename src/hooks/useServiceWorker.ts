@@ -9,6 +9,7 @@ import { showAppAlert } from '@/stores/alertStore';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useReleaseUpdates } from './useReleaseUpdates';
+import { hasNewerPublishedBuild } from '@/lib/publishedBuild';
 
 // Key to signal auto-restore after update reload
 export const SW_AUTO_RESTORE_KEY = 'dondocs-sw-auto-restore';
@@ -19,9 +20,7 @@ const UPDATE_UNAVAILABLE = 'The offered update is no longer available. Check for
 function useLegacyServiceWorker() {
   const [showUpdatePrompt, setShowUpdatePrompt] = useState(false);
   const [updating, setUpdating] = useState(false);
-  // Periodic update-check interval, cancelled on unmount so dev HMR and tests
-  // don't leak a 60s timer calling registration.update() against a dead component.
-  const updateIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [newerBuild, setNewerBuild] = useState(false);
   // The live registration, so the focus/reconnect listeners below can trigger an
   // immediate update check (not just wait for the next 60s tick).
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
@@ -70,17 +69,7 @@ function useLegacyServiceWorker() {
       if (!mounted.current) return;
       console.log('[SW] Registered:', swUrl);
 
-      // Poll for updates every 60s. Clear any prior interval in case
-      // onRegisteredSW fires more than once (e.g. dev re-registration).
-      if (registration) {
-        registrationRef.current = registration;
-        if (updateIntervalRef.current) {
-          clearInterval(updateIntervalRef.current);
-        }
-        updateIntervalRef.current = setInterval(() => {
-          void registration.update().catch(() => {});
-        }, 60 * 1000);
-      }
+      if (registration) registrationRef.current = registration;
     },
     onRegisterError(error) {
       console.error('[SW] Registration error:', error);
@@ -121,7 +110,6 @@ function useLegacyServiceWorker() {
     if (attempt.reloadRequested) reloadOnce();
   }, [reloadOnce, pauseUpdate]);
 
-  // Clean up the update-check interval on unmount.
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -130,10 +118,6 @@ function useLegacyServiceWorker() {
       reloading.current = false;
       activationCleanup.current?.();
       activationCleanup.current = null;
-      if (updateIntervalRef.current) {
-        clearInterval(updateIntervalRef.current);
-        updateIntervalRef.current = null;
-      }
     };
   }, []);
 
@@ -142,23 +126,41 @@ function useLegacyServiceWorker() {
   // to 60s for the next poll (or the browser's own ~24h check). This is what
   // gets a fresh build to users who leave the app open for hours/days.
   useEffect(() => {
+    const controller = new AbortController();
+    let checking = false;
+    const verifyBuild = async () => {
+      if (!needRefresh || checking || document.visibilityState === 'hidden') return;
+      checking = true;
+      // An online navigation can load the latest app through an older worker.
+      // A waiting worker alone doesn't say whether this tab needs a reload.
+      const newer = await hasNewerPublishedBuild(controller.signal).catch(() => false);
+      checking = false;
+      if (controller.signal.aborted) return;
+      setNewerBuild(newer);
+      if (!newer) setShowUpdatePrompt(false);
+    };
     const checkNow = () => {
       if (document.visibilityState === 'visible') {
-        registrationRef.current?.update().catch(() => {});
+        void registrationRef.current?.update().catch(() => {});
+        void verifyBuild();
       }
     };
+    void verifyBuild();
+    const interval = setInterval(checkNow, 60 * 1000);
     document.addEventListener('visibilitychange', checkNow);
     window.addEventListener('focus', checkNow);
     window.addEventListener('online', checkNow);
     return () => {
+      controller.abort();
+      clearInterval(interval);
       document.removeEventListener('visibilitychange', checkNow);
       window.removeEventListener('focus', checkNow);
       window.removeEventListener('online', checkNow);
     };
-  }, []);
+  }, [needRefresh]);
 
   // Local inspection only: expose the action without installing a worker.
-  const updateAvailable = needRefresh || (
+  const updateAvailable = (needRefresh && newerBuild) || (
     import.meta.env.DEV && new URLSearchParams(window.location.search).get('previewUpdate') === '1'
   );
   const promptUpdate = useCallback(() => {

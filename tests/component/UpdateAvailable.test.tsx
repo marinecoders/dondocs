@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { useServiceWorker } from '@/hooks/useServiceWorker';
 import { flushDocumentWrites } from '@/stores/documentsStore';
 import { useAlertStore } from '@/stores/alertStore';
+import { APP_VERSION, BUILD_TIME } from '@/lib/version';
 
 vi.mock('@/stores/documentsStore', () => ({ flushDocumentWrites: vi.fn(async () => {}) }));
 
@@ -24,6 +25,8 @@ vi.mock('virtual:pwa-register/react', () => ({
 }));
 
 const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+const fetchBuild = vi.fn();
+const newerBuildTime = new Date(Date.parse(BUILD_TIME) + 1000).toISOString();
 
 function UpdateFlow() {
   const { updateAvailable, promptUpdate, showUpdatePrompt, confirmUpdate, dismissUpdatePrompt } = useServiceWorker();
@@ -43,6 +46,8 @@ beforeEach(() => {
     value: Object.assign(new EventTarget(), { getRegistration: vi.fn(async () => ({ active })) }),
   });
   vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+  fetchBuild.mockReset().mockImplementation(async () => Response.json({ version: APP_VERSION, builtAt: newerBuildTime }));
+  vi.stubGlobal('fetch', fetchBuild);
   worker.available = false;
   worker.update.mockClear();
   vi.mocked(flushDocumentWrites).mockReset().mockResolvedValue();
@@ -50,20 +55,30 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();vi.restoreAllMocks();
+  vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();
   if (originalServiceWorker) Object.defineProperty(navigator, 'serviceWorker', originalServiceWorker);
   else Reflect.deleteProperty(navigator, 'serviceWorker');
 });
 
 describe('passive update action', () => {
-  it('does not activate or open a prompt when an update is waiting on a fresh visit', async () => {
-    vi.useFakeTimers();
+  it('hides the action when the waiting worker belongs to the current build, then rechecks on focus', async () => {
+    worker.available = true;
+    fetchBuild.mockImplementationOnce(async () => Response.json({ version: APP_VERSION, builtAt: BUILD_TIME }));
+    await act(async () => { render(<UpdateFlow />); });
+
+    expect(fetchBuild).toHaveBeenCalledWith('/build-info.json', expect.objectContaining({ cache: 'no-store' }));
+    expect(screen.queryByRole('button', { name: 'Update Available' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(worker.update).not.toHaveBeenCalled();
+
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(screen.getByRole('button', { name: 'Update Available' })).toBeInTheDocument();
+  });
+
+  it('keeps a verified update passive on an older tab', async () => {
     worker.available = true;
     render(<UpdateFlow />);
-
-    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-
-    expect(screen.getByRole('button', { name: 'Update Available' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Update Available' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(worker.update).not.toHaveBeenCalled();
   });
@@ -83,7 +98,7 @@ describe('passive update action', () => {
 
     expect(input).toHaveFocus();
     expect(input).toHaveValue('KEEP WRITING');
-    expect(screen.getByRole('button', { name: 'Update Available' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Update Available' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(worker.update).not.toHaveBeenCalled();
   });
@@ -92,7 +107,7 @@ describe('passive update action', () => {
     worker.available = true;
     const user = userEvent.setup();
     render(<UpdateFlow />);
-    const button = screen.getByRole('button', { name: 'Update Available' });
+    const button = await screen.findByRole('button', { name: 'Update Available' });
 
     await user.hover(button);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Update Available');
@@ -106,13 +121,13 @@ describe('passive update action', () => {
     const user = userEvent.setup();
     render(<UpdateFlow />);
 
-    await user.click(screen.getByRole('button', { name: 'Update Available' }));
+    await user.click(await screen.findByRole('button', { name: 'Update Available' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(worker.update).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Later' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Update Available' }));
+    await user.click(await screen.findByRole('button', { name: 'Update Available' }));
     await user.click(screen.getByRole('button', { name: 'Update Now' }));
     await waitFor(() => expect(worker.update).toHaveBeenCalledExactlyOnceWith(true));
   });
@@ -124,7 +139,7 @@ describe('passive update action', () => {
     const user = userEvent.setup();
     render(<UpdateFlow />);
 
-    await user.click(screen.getByRole('button', { name: 'Update Available' }));
+    await user.click(await screen.findByRole('button', { name: 'Update Available' }));
     await user.click(screen.getByRole('button', { name: 'Update Now' }));
     expect(flushDocumentWrites).toHaveBeenCalledOnce();
     expect(worker.update).not.toHaveBeenCalled();
@@ -139,7 +154,7 @@ describe('passive update action', () => {
     const user = userEvent.setup();
     render(<UpdateFlow />);
 
-    await user.click(screen.getByRole('button', { name: 'Update Available' }));
+    await user.click(await screen.findByRole('button', { name: 'Update Available' }));
     await user.click(screen.getByRole('button', { name: 'Update Now' }));
 
     await waitFor(() => expect(useAlertStore.getState().current).toMatchObject({

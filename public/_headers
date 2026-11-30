@@ -29,6 +29,8 @@
   Cache-Control: no-cache, must-revalidate
 /registerSW.js
   Cache-Control: no-cache, must-revalidate
+/build-info.json
+  Cache-Control: no-cache, must-revalidate
 /manifest.webmanifest
   Cache-Control: no-cache, must-revalidate
 /release.json

@@ -99,20 +99,11 @@ test('old release upgrades with two tabs, committed edits, attachment bytes, and
   root = newBuild;
   await page.locator('#subject:visible, #body-subject:visible').fill('EDIT JUST BEFORE UPGRADE');
   await expect(async () => expect(JSON.stringify((await readSaved(page)).documents)).toContain('EDIT JUST BEFORE UPGRADE')).toPass({ timeout: 15_000 });
-  // The old release must commit before navigation; it has no durable write journal.
-  // Already-running legacy code cannot acquire a new release's update handler.
-  await reloadDuringUpdate(page);
-  await expect(async () => { await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; await r.update(); }); }).toPass({ timeout: 15_000 });
-  await expect(async () => expect(JSON.stringify((await readSaved(page)).documents)).toContain('EDIT JUST BEFORE UPGRADE')).toPass({ timeout: 15_000 });
-  await reloadDuringUpdate(other);
-  await expect(other.locator('#subject:visible, #body-subject:visible')).toHaveValue('EDIT JUST BEFORE UPGRADE');
-  await expect(async () => expect((await readSaved(other)).attachments).toEqual(before.attachments)).toPass({ timeout: 15_000 });
   const html = await readFile(resolve(newBuild, 'index.html'), 'utf8');
   const newScript = html.match(/type="module"[^>]*src="([^"]+)"/)?.[1];
   expect(newScript).toBeTruthy();
-  // The new application is already loaded through the old worker. Its passive
-  // offer and Later action must not navigate or interrupt current work.
-  await expect(page.locator('script[type="module"]')).toHaveAttribute('src', newScript!);
+  await expect(page.locator('script[type="module"]')).not.toHaveAttribute('src', newScript!);
+  await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
   const beforeActivation = await documentIdentity(page);
   const update = page.getByRole('button', { name: 'Update Available', exact: true });
   const confirmation = page.getByRole('dialog', { name: 'Update Available', exact: true });
@@ -126,10 +117,11 @@ test('old release upgrades with two tabs, committed edits, attachment bytes, and
   await expect(confirmation).toHaveCount(0);
   expect(await documentIdentity(page)).toBe(beforeActivation);
 
-  // Do not wait for autosave: accepting through the public UI must retain the
-  // just-edited paragraph before activating and reloading this same document.
+  // Commit this edit before accepting in the previous release. The current
+  // save-before-activation guard is also exercised by the hook tests.
   const pendingEdit = 'PENDING EDIT AT UPDATE CONFIRMATION';
   await page.getByRole('textbox', { name: 'Paragraph 1', exact: true }).fill(pendingEdit);
+  await expect(async () => expect(JSON.stringify((await readSaved(page)).documents)).toContain(pendingEdit)).toPass({ timeout: 15_000 });
   await update.click();
   await expect(confirmation).toBeVisible();
   expect(await documentIdentity(page)).toBe(beforeActivation);
@@ -144,6 +136,9 @@ test('old release upgrades with two tabs, committed edits, attachment bytes, and
   expect(JSON.stringify(afterAcceptance.documents)).toContain(pendingEdit);
   expect(afterAcceptance.attachments).toEqual(before.attachments);
   await expect(page.locator('script[type="module"]')).toHaveAttribute('src', newScript!);
+  await reloadDuringUpdate(other);
+  await expect(other.locator('#subject:visible, #body-subject:visible')).toHaveValue('EDIT JUST BEFORE UPGRADE');
+  await expect(async () => expect((await readSaved(other)).attachments).toEqual(before.attachments)).toPass({ timeout: 15_000 });
   // Workbox writes the navigation response asynchronously. Go offline only
   // after activation and the online navigation have cached the current shell.
   await expect(async () => {
@@ -369,7 +364,7 @@ test('three tabs preserve repeated conflicts and include each copy in a backup',
   expect(subjects).toContain('THIRD TAB EDIT');
 });
 
-test('an uncontrolled first-install tab reloads after accepting an update', async ({ page, context }) => {
+test('a tab on the current build stays put when only the worker changes', async ({ page, context }) => {
   root = newBuild;
   await page.addInitScript(() => localStorage.setItem('dondocs-welcome-shown', '3.0'));
   await page.goto(origin);
@@ -383,31 +378,39 @@ test('an uncontrolled first-install tab reloads after accepting an update', asyn
   const sidebar = page.getByRole('navigation', { name: 'Documents', exact: true });
   const profiles = sidebar.getByRole('button', { name: 'Profiles', exact: true });
   const beforeProfiles = await profiles.boundingBox();
+  const beforeUpdate = await documentIdentity(page);
+  const checkedBuild = page.waitForResponse(response => new URL(response.url()).pathname === '/build-info.json' && response.ok());
   workerRevision = 'next';
   await page.evaluate(async () => { const registration = await navigator.serviceWorker.ready; await registration.update(); });
-  const update = page.getByRole('button', { name: 'Update Available', exact: true });
-  await expect(update).toBeVisible();
+  await (await checkedBuild).finished();
   expect(await profiles.boundingBox()).toEqual(beforeProfiles);
-  const listBounds = await sidebar.locator('.overflow-y-auto').last().boundingBox();
-  const updateBounds = await update.boundingBox();
-  if (!listBounds || !updateBounds) throw new Error('Missing update control or document list');
-  expect(listBounds.y + listBounds.height).toBeLessThanOrEqual(updateBounds.y);
-  const beforeUpdate = await documentIdentity(page);
-  await page.waitForTimeout(6000);
   expect(await documentIdentity(page)).toBe(beforeUpdate);
+  await expect(page.getByRole('button', { name: 'Update Available', exact: true })).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Update Available', exact: true })).toHaveCount(0);
-  await update.click();
-  await page.getByRole('button', { name: 'Update Now', exact: true }).click();
-  await expect(async () => {
-    const status = await page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.ready;
-      return { controlled: Boolean(navigator.serviceWorker.controller), waiting: registration.waiting?.state, installing: registration.installing?.state, active: registration.active?.state, pending: sessionStorage.getItem('dondocs-pending-writes'), alert: document.querySelector('[role=alertdialog]')?.textContent };
-    });
-    expect(status).toMatchObject({ controlled: true });
-  }).toPass({ timeout: 15_000 });
   await expect(page.locator('#subject:visible, #body-subject:visible')).toHaveValue('FIRST INSTALL EDIT');
 });
 
+test('reopening on the latest app build suppresses the banner while its real worker waits', async ({ page, context }) => {
+  root = resolve(oldBuild!);
+  await start(page);
+  await page.close();
+  root = newBuild;
+
+  const reopened = await context.newPage();
+  const checkedBuild = reopened.waitForResponse(response => new URL(response.url()).pathname === '/build-info.json' && response.ok());
+  await reopened.goto(origin);
+  await expectBaseline(reopened);
+  await reopened.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
+  const build = await (await checkedBuild).json();
+  await expect(reopened.locator('meta[name="dondocs-version"]')).toHaveAttribute('content', build.version);
+  await expect(reopened.locator('meta[name="dondocs-build-time"]')).toHaveAttribute('content', build.builtAt);
+  await expect.poll(() => reopened.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
+  const before = await documentIdentity(reopened);
+  await expect(reopened.getByRole('button', { name: 'Update Available', exact: true })).toHaveCount(0);
+  await expect(reopened.getByRole('dialog', { name: 'Update Available', exact: true })).toHaveCount(0);
+  await expectBaseline(reopened);
+  expect(await documentIdentity(reopened)).toBe(before);
+});
 
 test('restoring an older backup keeps another tab’s newer edit and restores attachments', async ({ page, context }) => {
   root = newBuild;
