@@ -32,6 +32,8 @@ export function packageFieldRegions(target: HTMLElement, definition: FormDefinit
   const placements = cell?.bindingGroup
     ? definition.rowGroups[cell.bindingGroup]?.rows[Number(cell.previewRowIndex)] ?? []
     : definition.placements;
-  return placements.filter(p => p.fieldId === field)
+  const option = target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === 'checkbox')
+    ? target.value : undefined;
+  return placements.filter(p => p.fieldId === field && (!p.optionId || !option || p.optionId === option))
     .map(p => region(p.page, p.box, definition.pages[p.page - 1]));
 }

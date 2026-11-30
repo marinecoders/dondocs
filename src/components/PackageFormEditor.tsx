@@ -135,6 +135,10 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
                 onClick={() => void navigate(onSharedDetails)}>Open shared package details</Button>
             </div>
             <fieldset onFocusCapture={event => setRegions(packageFieldRegions(event.target, definition, values))}
+              onChangeCapture={event => {
+                const target = event.target;
+                if (target instanceof HTMLSelectElement) setRegions(packageFieldRegions(target, definition, values));
+              }}
               disabled={!editor.ready || leaving} className="min-w-0 space-y-4">
               {instance && <>
                 <label className="block space-y-1 text-sm font-medium">Form section<select className={selectClass} value={selected ?? 'all'} onChange={event => {

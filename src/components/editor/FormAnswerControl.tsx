@@ -36,7 +36,7 @@ export function FormAnswerControl({ field, value, onChange, label = field.label,
   } else if (field.kind === 'multipleChoice') {
     control = <fieldset {...attributes} className="space-y-1">
       {field.options?.map(o => <label key={o.id} className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={Array.isArray(value) && value.includes(o.id)} onChange={e => {
+        <input type="checkbox" value={o.id} checked={Array.isArray(value) && value.includes(o.id)} onChange={e => {
           const selected = Array.isArray(value) ? value : [];
           onChange(e.target.checked ? [...selected, o.id] : selected.filter(v => v !== o.id));
         }} />{o.label}
