@@ -24,6 +24,7 @@ export function PackageIntakeQuestions({ program, answers, disabled, busy = fals
     const index = questions.filter(item => item.instance.visibility === true && (showAll || !item.instance.answered || !item.instance.valid)).findIndex(item => item.key === focusQuestion);
     return Math.max(0, Math.floor(index / 25));
   });
+  const [requiredOnly, setRequiredOnly] = useState(false);
   const [presented, setPresented] = useState(() => new Set<string>());
   const first = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null), focused = useRef(false);
   const focusTargets = useRef(new Map<string, HTMLElement>()), focusKey = useRef<string | null>(null);
@@ -40,17 +41,21 @@ export function PackageIntakeQuestions({ program, answers, disabled, busy = fals
     first.current.focus(); focused.current = true;
   }, [focusFirst, focusQuestion, disabled, questions.length]);
   useEffect(() => { if (focusKey.current) { focusTargets.current.get(focusKey.current)?.focus(); focusKey.current = null; } }, [answers]);
-  const visible = questions.filter(item => item.instance.visibility === true && (showAnswered || presented.has(item.key) || !item.instance.answered || !item.instance.valid)
+  const visible = questions.filter(item => item.instance.visibility === true && (!requiredOnly || item.question.required) && (showAnswered || presented.has(item.key) || !item.instance.answered || !item.instance.valid)
     && item.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const pages = Math.max(1, Math.ceil(visible.length / 25)), currentPage = Math.min(page, pages - 1), shown = visible.slice(currentPage * 25, (currentPage + 1) * 25);
-  const remaining = questions.filter(item => item.instance.visibility === true && (!item.instance.answered || !item.instance.valid)).length;
+  const remaining = questions.filter(item => item.question.required && item.instance.visibility === true && (!item.instance.answered || !item.instance.valid)).length;
   const inactive = questions.filter(item => item.instance.visibility !== true && item.instance.value !== undefined);
   function replacePeople(groupId: string, people: PackageTemplateAnswers['groups'][string]) {
     onChange({ ...answers, groups: { ...answers.groups, [groupId]: people } });
   }
   return <section aria-label="Intake questions" className="min-w-0 space-y-4">
-    <div hidden={showAll && questions.length <= 12} className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm">{remaining} relevant question{remaining === 1 ? '' : 's'} remaining.</p>
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="mr-auto text-sm">{remaining} required answer{remaining === 1 ? '' : 's'} remaining.</p>
+      {questions.some(item => item.instance.visibility === true && !item.question.required) && <Button className={buttonClass} variant="outline" disabled={busy} aria-pressed={requiredOnly}
+        onClick={() => { setRequiredOnly(value => !value); setPage(0); }}>
+        {requiredOnly ? 'Show all questions' : 'Show required only'}
+      </Button>}
       <Button className={buttonClass} variant="outline" disabled={busy} aria-pressed={showAnswered} onClick={() => { setShowAnswered(value => !value); setPresented(new Set()); setPage(0); }}>
         {showAnswered ? 'Show unanswered questions' : 'Show answered questions'}
       </Button>
@@ -119,7 +124,7 @@ export function PackageIntakeQuestions({ program, answers, disabled, busy = fals
         </label>;
       })}
     </fieldset>
-    {shown.length === 0 && <p className="text-sm text-muted-foreground">{remaining ? 'No unanswered questions match this search.' : 'The currently relevant questions are answered. You can edit them before previewing.'}</p>}
+    {shown.length === 0 && <p className="text-sm text-muted-foreground">{search.trim() ? 'No questions match this search.' : requiredOnly ? 'No outstanding required questions.' : 'No more unanswered questions.'}</p>}
     {visible.length > 25 && <div className="flex flex-wrap items-center gap-2 text-sm">
       <p>Questions {currentPage * 25 + 1}–{Math.min((currentPage + 1) * 25, visible.length)} of {visible.length}</p>
       <Button className={buttonClass} variant="outline" disabled={busy || currentPage === 0} onClick={() => setPage(Math.max(0, currentPage - 1))}>Previous questions</Button>
