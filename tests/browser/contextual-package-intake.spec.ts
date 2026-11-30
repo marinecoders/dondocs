@@ -169,7 +169,7 @@ for (const theme of ['light', 'dark', 'classic']) test.describe(theme, () => {
     const card = dialog.locator(`[id="package-member-${inPerson.id}"]`);
     const beforeLocalEdit = await selectedPackageRevision(dialog);
     await card.getByRole('button', { name: 'Edit form', exact: true }).click();
-    const editor = page.getByRole('dialog').filter({ has: page.getByText('Package form editor', { exact: true }) });
+    const editor = page.getByRole('dialog').filter({ has: page.getByText('Package document editor', { exact: true }) });
     const location = editor.getByLabel('In-person location', { exact: true });
     await expect(location).toHaveValue('Building 7');
     await location.fill('Locally corrected room');
