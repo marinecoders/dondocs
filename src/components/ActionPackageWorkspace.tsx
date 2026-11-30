@@ -1151,7 +1151,7 @@ function PackageDialog({
         </details></div></details>
               </div>
               <div hidden={library}>
-                <header className="mb-8">
+                <header className={workspaceSection === 'documents' && !creating ? "mb-3" : "mb-8"}>
                   {!creating && <p className="mb-2 text-xs text-muted-foreground">{openedReview ? 'Review copy' : revision?.templateState ? 'Action package' : 'Package'}</p>}
                   <h1 className="break-words text-2xl font-semibold tracking-tight">{creating ? 'New package' : record?.name}</h1>
                   {editable && record && !creating && <details key={record.id} className="mt-1">
@@ -1451,19 +1451,11 @@ function PackageDialog({
               }} />
           </Suspense>
                   </fieldset>
-                  <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-7">
+                  <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-3">
                     <h2 className="text-base font-medium">Documents</h2>
-                    {workspaceSection === 'documents' && record && revision?.templateState && !library &&
-                      <PackageRecipeDocuments guidesHost={guidesHost} key={revision.id} record={readRecord!} revisionId={revision.id}
-                        onIntakeSlot={editable ? intakeSlot => followDestination({ section: 'documents', panel: 'intake', intakeSlot }) : undefined}
-                        onOpen={memberId => followDestination({ memberId })}
-                        onAttach={editable ? (memberId, files, signed) => void run(async () => {
-                          update(await attachPackageSlotFiles(record, revision.id, memberId, files, signed, operation.current?.signal));
-                          setActiveMemberId(memberId);
-                        }) : undefined}
-                        onCompleteDetails={editable ? intakeQuestion => followDestination({ section: 'documents', panel: 'intake', intakeQuestion }) : undefined} />}
                     <div ref={documentsRef} tabIndex={-1} className="min-w-0 scroll-mt-4 space-y-4">
-{workspaceSection === 'documents' && packageSearch}
+<div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 [&>details[open]]:basis-full">
+                {workspaceSection === 'documents' && packageSearch}
               <details data-add-package-document key={record.id + revision.members.length} hidden={!editable} open={!!scopedAdd || !revision.members.length && !revision.templateState || undefined}><summary className="cursor-pointer text-sm font-medium">Add documents</summary><div className="mt-4">{editable && (
                 <div className="space-y-2 rounded border p-3">
                   <label className="block text-sm">
@@ -1524,6 +1516,16 @@ function PackageDialog({
                   </>} />
                 </div>
               )}</div></details>
+              </div>
+                    {workspaceSection === 'documents' && record && revision?.templateState && !library &&
+                      <PackageRecipeDocuments guidesHost={guidesHost} key={revision.id} record={readRecord!} revisionId={revision.id}
+                        onIntakeSlot={editable ? intakeSlot => followDestination({ section: 'documents', panel: 'intake', intakeSlot }) : undefined}
+                        onOpen={memberId => followDestination({ memberId })}
+                        onAttach={editable ? (memberId, files, signed) => void run(async () => {
+                          update(await attachPackageSlotFiles(record, revision.id, memberId, files, signed, operation.current?.signal));
+                          setActiveMemberId(memberId);
+                        }) : undefined}
+                        onCompleteDetails={editable ? intakeQuestion => followDestination({ section: 'documents', panel: 'intake', intakeQuestion }) : undefined} />}
               {editable && previousOrder?.packageId === record.id && previousOrder.revisionId === revision.id && <Button variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => {
                 const byId = new Map(revision.members.map(member => [member.id, member]));
                 const restored = previousOrder.memberIds.map(id => byId.get(id)!);
