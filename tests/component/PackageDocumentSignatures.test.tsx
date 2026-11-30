@@ -44,6 +44,8 @@ it('shows trusted, outstanding and locked fields for the inspected bytes alone',
   render(<PackageDocumentSignatures revision={base} member={member(sha256)} disabled={false} onField={onField} onHandoff={vi.fn()} />);
   fireEvent.click(screen.getByText('Signatures'));
   expect(screen.getByText(/Authority · Required · Signed · trusted chain/)).toBeVisible();
+  expect(screen.getByText(/Closed · Available field · Locked/)).not.toBeVisible();
+  fireEvent.click(screen.getByText('Additional fields (1)'));
   expect(screen.getByText(/Closed · Available field · Locked/)).toBeVisible();
   expect(screen.getByText('Signing locks all fields.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Review signature field: Duty officer' }));
