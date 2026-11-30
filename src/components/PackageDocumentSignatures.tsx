@@ -56,28 +56,49 @@ export function PackageDocumentSignatures({ member, revision, disabled, onField,
   const signedOriginal = member.kind === 'original' && member.signedOriginal;
   if (!slots.size && !handoffs.length && !signedOriginal && !resolved?.error) return null;
 
+  const definition = member.kind === 'native' ? member.session.genericForm?.definition : undefined;
+  const positions = new Map<string, number>();
+  if (definition) {
+    const placements = [...definition.placements].sort((a, b) => a.page - b.page || b.box.top - a.box.top || a.box.left - b.box.left);
+    for (const placement of placements) {
+      for (const source of definition.fields[placement.fieldId]?.sourceIds ?? []) {
+        if (!positions.has(source)) positions.set(source, positions.size);
+      }
+    }
+  }
+  const fieldLabel = (field: string) => labels.get(field) || inspected.get(field)?.label || packageSignatureFieldLabel(member, field);
+  const ordered = [...slots.entries()].sort(([a], [b]) =>
+    (positions.get(a) ?? Infinity) - (positions.get(b) ?? Infinity)
+    || fieldLabel(a).localeCompare(fieldLabel(b), undefined, { numeric: true }));
   return <details className="border-b pb-3 text-sm">
     <summary className="cursor-pointer font-medium">Signatures</summary>
     {resolved?.error && <p role="alert">Signature requirements could not be loaded for this saved revision.</p>}
     {signedOriginal && !inspection && <p className="mt-2">Original marked signed. Signature trust and field locks have not been checked on this device.</p>}
     {inspection?.some(slot => slot.signed && !slot.trusted) && <p className="mt-2">Signature requirements remain open until every signature on this copy has a trusted chain.</p>}
-    <ul className="divide-y">{Array.from(slots, ([field, requirement]) => {
-      const slot = inspected.get(field);
-      const label = labels.get(field) || packageSignatureFieldLabel(member, field);
-      const status = slot?.signed ? slot.trusted ? 'Signed · trusted chain' : 'Signed · trust unconfirmed'
-        : slot?.locked ? 'Locked' : member.kind !== 'native' && !inspection ? 'Requires inspection' : inspection && !slot ? 'Field not found' : 'Unsigned';
-      return <li key={field} className="py-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span>{label === field ? slot?.label || label : label} · {requirement} · {status}</span>
-          {onField && !slot?.signed && !slot?.locked && (!inspection || slot) && <Button size="sm" variant="link" disabled={disabled}
-            aria-label={'Review signature field: ' + label} onClick={() => onField(field)}>Review field</Button>}
-        </div>
-        {slot && !slot.signed && !slot.locked && slot.lockAction && <p className="break-words text-xs text-muted-foreground">
-          {slot.lockAction === 'All' ? 'Signing locks all fields.' : slot.lockAction === 'Include' ? 'Signing locks: ' + slot.lockFields.join(', ')
-            : slot.lockAction === 'Exclude' ? 'Signing locks all fields except: ' + slot.lockFields.join(', ') : 'Review field locks before signing.'}
-        </p>}
-      </li>;
-    })}</ul>
+    {(['Required', 'Conditional', 'Available field'] as const).map(group => {
+      const entries = ordered.filter(([, requirement]) => requirement === group);
+      if (!entries.length) return null;
+      const list = (<ul className="divide-y">{entries.map(([field, requirement]) => {
+        const slot = inspected.get(field);
+        const label = labels.get(field) || packageSignatureFieldLabel(member, field);
+        const status = slot?.signed ? slot.trusted ? 'Signed · trusted chain' : 'Signed · trust unconfirmed'
+          : slot?.locked ? 'Locked' : member.kind !== 'native' && !inspection ? 'Requires inspection' : inspection && !slot ? 'Field not found' : 'Unsigned';
+        return <li key={field} className="py-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span>{label === field ? slot?.label || label : label} · {requirement} · {status}</span>
+            {onField && !slot?.signed && !slot?.locked && (!inspection || slot) && <Button size="sm" variant="link" disabled={disabled}
+              aria-label={'Review signature field: ' + label} onClick={() => onField(field)}>Review field</Button>}
+          </div>
+          {slot && !slot.signed && !slot.locked && slot.lockAction && <p className="break-words text-xs text-muted-foreground">
+            {slot.lockAction === 'All' ? 'Signing locks all fields.' : slot.lockAction === 'Include' ? 'Signing locks: ' + slot.lockFields.join(', ')
+              : slot.lockAction === 'Exclude' ? 'Signing locks all fields except: ' + slot.lockFields.join(', ') : 'Review field locks before signing.'}
+          </p>}
+        </li>;
+      })}</ul>);
+      return group === 'Available field'
+        ? <details key={group}><summary>Additional fields ({entries.length})</summary>{list}</details>
+        : <div key={group}><h4 className="mt-2 font-medium">{group === 'Required' ? 'Required signatures' : 'Conditional signatures'}</h4>{list}</div>;
+    })}
     {handoffs.map(entry => <div key={entry.id} className="mt-2 space-y-1">
       <p>{entry.returns?.length ? 'Return recorded' : 'Awaiting a returned copy'}</p>
       {(entry.returns ?? []).filter(returned => member.kind === 'original' &&
