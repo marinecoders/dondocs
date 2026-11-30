@@ -2109,6 +2109,7 @@ function PackageDialog({
       </DialogContent>
     </Dialog>
     {record && revision && formSigning && <Suspense fallback={<p role="status">Opening signing workspace…</p>}><OfficialSigningWorkspace open initialReturnFile={formSigning.returnedFile} initialRecordId={formSigning.id} initialField={formSigning.initialField} signatureLabels={formSigning.signatureLabels}
+              inspectExisting={revision.members.some(item => item.id === formSigning.memberId && item.kind === 'original' && item.signedOriginal)}
               onCorrect={(target, signatureField) => {
                 setFormSigning(undefined);
                 followDestination({ ...target, revisionId: revision.id, signatureField });

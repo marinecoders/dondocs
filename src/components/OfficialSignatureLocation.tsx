@@ -30,6 +30,7 @@ interface LocationProps {
   onChoice(value: string): void;
   inspectedFields?: OfficialInspection['fields'];
   connected?: boolean;
+  onLocalFields?(digest: string, available: boolean): void;
 }
 
 export function OfficialSignatureLocation(props: LocationProps) {
@@ -40,19 +41,25 @@ export function OfficialSignatureLocation(props: LocationProps) {
   </div>;
 }
 
-function SignatureLocations({ record, choice, onChoice, inspectedFields, requireChoice, connected, signatureLabels }: LocationProps) {
+function SignatureLocations({ record, choice, onChoice, inspectedFields, requireChoice, connected, signatureLabels, onLocalFields }: LocationProps) {
   const [layout, setLayout] = useState<Awaited<ReturnType<typeof readLayout>>>();
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     void readLayout(record, signal).then(value => {
-      if (!signal.aborted) setLayout(value);
+      if (!signal.aborted) {
+        setLayout(value);
+        onLocalFields?.(record.revisions.at(-1)!.sha256, !!value?.slots.length);
+      }
     }).catch(() => {
-      if (!signal.aborted) setError('The signature locations could not be read from this revision.');
+      if (!signal.aborted) {
+        setError('The signature locations could not be read from this revision.');
+        onLocalFields?.(record.revisions.at(-1)!.sha256, false);
+      }
     });
     return () => controller.abort();
-  }, [record]);
+  }, [record, onLocalFields]);
 
   const first = !requireChoice && !inspectedFields && layout?.slots[0];
   useEffect(() => {
