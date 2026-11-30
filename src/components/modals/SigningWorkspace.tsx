@@ -153,6 +153,14 @@ function SigningEditor({ initialRecordId, initialHandoffId, initialReturnFile, o
   const request = useRef(0);
   const working = useRef(false);
   const field = fields.find(value => value.id === selected);
+  const selectedBox = useRef<HTMLButtonElement>(null);
+  const returnToBox = useRef(false);
+  useLayoutEffect(() => {
+    if (returnToBox.current && field?.page === page && selectedBox.current) {
+      selectedBox.current.focus();
+      returnToBox.current = false;
+    }
+  }, [page, field]);
   const hasSignatureFields = fields.length > 0 || (record?.source.existingSignatureNames?.length ?? 0) > 0;
   const update = (next: ManualSignature[]) => { setFields(next);setReviewed(false);setNotice(''); };
   const selectRecord = (next: SigningRecord) => {
@@ -266,7 +274,7 @@ function SigningEditor({ initialRecordId, initialHandoffId, initialReturnFile, o
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_15rem]">
         <div className="overflow-auto rounded border bg-muted p-2" role="region" tabIndex={0} aria-label="Signing PDF preview">
           <SigningPdfPreview key={sourceKey} data={record.source.data} page={page} width={previewWidth} height={previewHeight} onReadiness={previewReadiness}>
-            {fields.filter(value => value.page === page).map(value => <button key={value.id} type="button" aria-label={`Select signature box for ${value.signer}`} aria-pressed={value.id === selected} onClick={() => setSelected(value.id)}
+            {fields.filter(value => value.page === page).map(value => <button ref={value.id === selected ? selectedBox : undefined} key={value.id} type="button" aria-label={`Select signature box for ${value.signer}`} aria-pressed={value.id === selected} onClick={() => setSelected(value.id)}
               className={`absolute overflow-hidden border-2 px-1 text-left text-xs ${value.id === selected ? 'border-blue-700 bg-blue-100/80 text-blue-950' : 'border-slate-700 bg-white/80 text-slate-950'}`}
               style={{ left: `${value.x * 100}%`, top: `${value.y * 100}%`, width: `${value.width * 100}%`, height: `${value.height * 100}%` }}>{value.signer}</button>)}
           </SigningPdfPreview>
@@ -292,7 +300,11 @@ function SigningEditor({ initialRecordId, initialHandoffId, initialReturnFile, o
       })}>{record.handwritten?.length ? 'Download original PDF with signature boxes' : 'Download PDF with signature boxes'}</Button>
         <Button variant="outline" disabled={busy || !reviewed || !previewReady} onClick={() => runPdf(async () => ({ bytes: base64ToUint8Array(record.source.data), filename: record.source.filename, metadata: { existingFieldNames: record.source.existingFieldNames } }))}>Download unchanged source PDF</Button>
       </div>
-      <HandwrittenSigning key={JSON.stringify([record.revision, fields, selected])} record={record} field={field} fields={fields} disabled={busy} onAttach={onAttachHandwritten} onSaved={next => {
+      {field && field.page !== page && <Button variant="outline" onClick={() => {
+        returnToBox.current = true;
+        setPage(field.page);
+      }}>Go to {field.signer}’s signature box on page {field.page + 1}</Button>}
+      <HandwrittenSigning key={JSON.stringify([record.revision, fields, selected, field?.page === page])} record={record} field={field?.page === page ? field : undefined} fields={fields} disabled={busy} onAttach={onAttachHandwritten} onSaved={next => {
         setRecord(next); setRecords(all => [next, ...all.filter(value => value.id !== next.id)]); setReviewed(false);
         setFields(next.fields);
         setNotice('Handwritten revision saved in this browser.');

@@ -62,3 +62,21 @@ test('draws a handwritten revision, reopens it and downloads its pixels without 
   expect(reopened.getForm().getFields()).toHaveLength(0);
   expect(reopened.getPage(0).node.Resources()?.toString()).toContain('/Image');
 });
+
+test('returns handwriting to its assigned page before collecting a signature', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
+  const pdf = await PDFDocument.create();
+  pdf.addPage([400, 600]);
+  pdf.addPage([400, 600]);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Signing workspace', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Signing workspace' });
+  await dialog.getByLabel('Open PDF').setInputFiles({ name: 'Training.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()) });
+  await dialog.getByRole('button', { name: 'Add signature box', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Signing page', exact: true }).selectOption('1');
+  await expect(dialog.getByRole('button', { name: 'Add handwritten signature' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: /Go to Signer 1.*page 1/ }).click();
+  await expect(dialog.getByRole('button', { name: 'Select signature box for Signer 1' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Add handwritten signature' })).toBeEnabled();
+});
