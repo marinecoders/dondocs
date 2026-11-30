@@ -2087,9 +2087,15 @@ function PackageDialog({
           </div>
         </div>
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-          <DialogContent><DialogHeader><DialogTitle>Version history</DialogTitle><DialogDescription>{record?.name}</DialogDescription></DialogHeader>
+          <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Version history</DialogTitle><DialogDescription>{record?.name}</DialogDescription></DialogHeader>
             {record && revision && <label className="block text-sm">Package revision<select aria-label="Package revision" value={revision.id} disabled={busy || pendingPackageEdits} className="mt-2 w-full rounded border bg-background p-2" onChange={event => changeRevision(event.target.value)}>{[...record.revisions].reverse().map((item, index) => <option key={item.id} value={item.id}>{record.historyScope === 'selected-revision' ? `Saved revision ${item.id.slice(-8)}` : `Version ${record.revisions.length - index}`} · {new Date(item.createdAt).toLocaleString()}{item.id === record.currentRevisionId ? ' · Current' : ''}</option>)}</select></label>}
             <p className="text-xs text-muted-foreground">Open Documents or Delivery after choosing a version to inspect its captured content.</p>
+            {historyOpen && readRecord && revision && readRecord.revisions.findIndex(item => item.id === revision.id) > 0 &&
+              <Suspense fallback={<p role="status">Loading comparison…</p>}>
+                <PackageChangeImpactPanel previousOnly record={readRecord} revision={revision} disabled={pendingPackageEdits}
+                  busy={busy} run={run} signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted}
+                  onNavigate={target => { setHistoryOpen(false); followDestination(target); }} />
+              </Suspense>}
             <Button variant="outline" onClick={() => setHistoryOpen(false)}>Done</Button>
           </DialogContent>
         </Dialog>
