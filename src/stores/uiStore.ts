@@ -72,6 +72,8 @@ function storedStarterExampleEdits(id: string): StarterExampleSection[] {
 
 interface UIState {
   editorLayout: EditorLayout;
+  highlightPackageFormField: boolean;
+  setHighlightPackageFormField: (enabled: boolean) => void;
   formEditorLayout: EditorLayout;
   setFormEditorLayout: (layout: EditorLayout) => void;
   setEditorLayout: (layout: EditorLayout) => void;
@@ -244,6 +246,8 @@ export const useUIStore = create<UIState>()(
   persist(
     (set, get) => ({
       editorLayout: 'focused',
+      highlightPackageFormField: false,
+      setHighlightPackageFormField: (highlightPackageFormField) => set({ highlightPackageFormField }),
       formEditorLayout: 'scroll',
       setFormEditorLayout: (formEditorLayout) => set({ formEditorLayout }),
       setEditorLayout: (editorLayout) => set({ editorLayout }),
@@ -482,6 +486,7 @@ export const useUIStore = create<UIState>()(
         theme: state.theme,
         density: state.density,
         editorLayout: state.editorLayout,
+        highlightPackageFormField: state.highlightPackageFormField,
         formEditorLayout: state.formEditorLayout,
         previewVisible: state.previewVisible,
         previewWidth: state.previewWidth,

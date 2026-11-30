@@ -1,3 +1,4 @@
+import type { PdfFieldRegion } from './pdfMath';
 import { previewHintKey } from '@/lib/previewHints';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { PREVIEW_SOURCE_LIMITS, previewPageText, sourcesAcrossPages, type PreviewSource } from '@/lib/previewSources';
@@ -73,6 +74,7 @@ async function readHintHits(page: PDFPageProxy): Promise<HintHit[]> {
 }
 
 interface PdfPageLayerProps {
+  fieldRegions?: readonly PdfFieldRegion[];
   sourceToReveal?: PreviewSource;
   onSourcesInView?: (sources: PreviewSource[]) => void;
   sources?: readonly PreviewSource[];
@@ -116,7 +118,7 @@ interface PdfPageLayerProps {
  * the viewer inside iOS's canvas memory budget.
  */
 export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(function PdfPageLayer(
-  { sourceToReveal, sources = EMPTY_SOURCES, sourceSubject = '', onSourceMatches, onSourcesInView, onNavigateHint, url, gen, pageWidth, dprCap, visible, initialScrollTop = 0, initialPage = 1, initialAnchor, fadingOut = false, thumbPortalTarget, currentPage, onDocMeta, onPageInView, onLoaded, onReady, onFailed, onPaint },
+  { fieldRegions, sourceToReveal, sources = EMPTY_SOURCES, sourceSubject = '', onSourceMatches, onSourcesInView, onNavigateHint, url, gen, pageWidth, dprCap, visible, initialScrollTop = 0, initialPage = 1, initialAnchor, fadingOut = false, thumbPortalTarget, currentPage, onDocMeta, onPageInView, onLoaded, onReady, onFailed, onPaint },
   ref
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -251,6 +253,20 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
     scrollToPage,
     onPageInView,
   ]);
+
+  const region = fieldRegions?.[0];
+  useEffect(() => {
+    const el = containerRef.current;
+    const page = region && layout[region.page - 1];
+    if (!visible || !region || !page || !el || !el.clientHeight || !el.clientWidth) return;
+    const top = page.top + region.top * page.height;
+    const left = (el.scrollWidth - page.width) / 2 + region.left * page.width;
+    // Only pan the PDF. Moving browser focus here would interrupt typing.
+    if (top < el.scrollTop || top + Math.min(region.height * page.height, el.clientHeight / 2) > el.scrollTop + el.clientHeight)
+      el.scrollTop = Math.max(0, top - el.clientHeight / 4);
+    if (left < el.scrollLeft || left + Math.min(region.width * page.width, el.clientWidth / 2) > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = Math.max(0, left - el.clientWidth / 4);
+  }, [region, layout, visible, viewportWidth, viewportHeight]);
 
   // Only an explicit editor selection starts this bounded text-only search.
   // No canvas work, editor focus or response to keystrokes is involved.
@@ -519,6 +535,11 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
                         }
                       }}
                     />
+                  )}
+                  {visible && inWindow && fieldRegions?.filter(box => box.page === i + 1).map((box, index) =>
+                    <div key={index} aria-hidden="true" data-active-form-field
+                      className="pointer-events-none absolute z-10 border-2 border-blue-700 bg-blue-400/20 print:hidden"
+                      style={{ left: box.left * 100 + '%', top: box.top * 100 + '%', width: box.width * 100 + '%', height: box.height * 100 + '%' }} />
                   )}
                   {visible && inWindow && onNavigateHint && (hintHits[i] ?? []).map((hit, index) => {
                     const source = hintSources.get(hit.key);

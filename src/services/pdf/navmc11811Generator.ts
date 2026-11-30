@@ -122,7 +122,8 @@ export interface Navmc11811Data {
   signatureBlocks: FormSignatureBlock[];
 }
 
-import { calculateTextPosition, type BoxBoundary } from './extractFormFields';
+import { page11Boxes as PAGE_BOXES } from '@/services/forms/page11Geometry';
+import { calculateTextPosition } from './extractFormFields';
 import { addSignatureFieldToPage, signatureFieldName } from './signatureFieldCore';
 import { base64ToUint8Array } from '@/lib/encoding';
 import { isDigital, isImage } from '@/types/signature';
@@ -143,16 +144,6 @@ import type { PDFDocument as PDFDocumentType, PDFFont, PDFImage, PDFPage } from 
 // Consistent padding from box edges (in points)
 const BOX_PADDING = { left: 3, top: 3 };
 const FONT_SIZE = 10;
-
-// Box boundaries: { left, top, width, height }
-// Defined using tools/box-editor.html
-const PAGE_BOXES: Record<string, BoxBoundary> = {
-  name:            { name: 'name', left: 35, top: 141, width: 395, height: 19 },  // 1 - left aligned
-  edipi:           { name: 'edipi', left: 434, top: 141, width: 142, height: 19 },  // 2 - centered
-  box11:           { name: 'box11', left: 336, top: 90, width: 51, height: 16 },  // 3 - centered
-  remarks:         { name: 'remarks', left: 35, top: 558, width: 261, height: 400 },  // 4
-  remarksRight:    { name: 'remarksRight', left: 315, top: 558, width: 261, height: 400 },  // 5
-};
 
 // Calculate text position from box boundaries using shared utility
 function getFieldPosition(boxName: keyof typeof PAGE_BOXES) {

@@ -6,6 +6,12 @@
  * handler, no observer lifecycle, and it runs under happy-dom.
  */
 
+export interface PdfFieldRegion {
+  page: number;
+  /** Fractions of the displayed page, measured from its upper left. */
+  left: number; top: number; width: number; height: number;
+}
+
 /** One page's vertical band inside the scroll content, in CSS px. */
 export interface PageLayout {
   /** Top edge of the page (its gap is above it). */

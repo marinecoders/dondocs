@@ -1,5 +1,7 @@
 import { handlePackageSaveShortcut, usePackageEditorNavigation } from './usePackageEditorNavigation';
 import { PackageEditorSaveControls } from './PackageEditorSaveControls';
+import { packageFieldRegions } from '@/lib/packageFieldRegions';
+import type { PdfFieldRegion } from './pdf/pdfMath';
 import { packageNavigationNames } from '@/lib/packageNavigationNames';
 import { PackageDocumentSwitcher, PackageEditorOutline } from './PackageDocumentSwitcher';
 import { PackageLinkedFieldTools } from './PackageLinkedFieldTools';
@@ -53,6 +55,9 @@ type Props = Pick<ComponentProps<typeof PackageDocumentPreview>, 'ports' | 'expo
 export default function PackageFormEditor({ record, member, onFieldReview, onSave, onNavigate, onSharedDetails, onSign, ports, exportGate, navigationError, correction, reviewIssue, onFinishFinding, returnToSigner }: Props) {
   const editor = usePackageFormEditor(record, member, onSave);
   const titleId = useId();
+  const highlight = useUIStore(s => s.highlightPackageFormField);
+  const setHighlight = useUIStore(s => s.setHighlightPackageFormField);
+  const [regions, setRegions] = useState<PdfFieldRegion[]>([]);
   const [mobilePreview, setMobilePreview] = useState(false);
   const [preview, setPreview] = useState(editor.values);
   useEffect(() => {
@@ -129,7 +134,8 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
               <Button size="sm" variant="link" className="h-auto px-0" disabled={leaving}
                 onClick={() => void navigate(onSharedDetails)}>Open shared package details</Button>
             </div>
-            <fieldset disabled={!editor.ready || leaving} className="min-w-0 space-y-4">
+            <fieldset onFocusCapture={event => setRegions(packageFieldRegions(event.target, definition, values))}
+              disabled={!editor.ready || leaving} className="min-w-0 space-y-4">
               {instance && <>
                 <label className="block space-y-1 text-sm font-medium">Form section<select className={selectClass} value={selected ?? 'all'} onChange={event => {
                   setSection(event.target.value); rememberFormLocation(position, event.target.value);
@@ -164,8 +170,14 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
                 }} />}
             </fieldset>
           </div>
-          <aside className={(mobilePreview ? "" : "hidden lg:block ") + "min-w-0 space-y-2 lg:overflow-auto"}><h2 className="font-medium">PDF preview</h2>
-            <PackageDocumentPreview active packageId={record.id} revisionId={revision.id} positionId={position} formPreview={preview} member={member} ports={ports} exportGate={exportGate} />
+          <aside className={(mobilePreview ? "" : "hidden lg:block ") + "min-w-0 space-y-2 lg:overflow-auto"}><div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-medium">PDF preview</h2>
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={highlight} onChange={event => setHighlight(event.target.checked)} />
+                Highlight active field
+              </label>
+            </div>
+            <PackageDocumentPreview active fieldRegions={highlight ? regions : undefined} packageId={record.id} revisionId={revision.id} positionId={position} formPreview={preview} member={member} ports={ports} exportGate={exportGate} />
           </aside>
         </main>
       </div>

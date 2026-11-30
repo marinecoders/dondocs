@@ -232,8 +232,19 @@ test('Page 11 edits appear in the printable preview and survive returning to the
   await workspace.getByRole('button', { name: 'Add Page 11', exact: true }).click();
   await workspace.getByRole('button', { name: 'Edit form' }).click();
   const editor = page.getByRole('dialog', { name: 'Page 11 editing' });
+  await expect(editor).toBeVisible();
+  const showPreview = editor.getByRole('button', { name: 'Show preview' });
+  const showFields = editor.getByRole('button', { name: 'Show fields' });
+  if (await showPreview.isVisible()) await showPreview.click();
+  await editor.getByLabel('Highlight active field').check();
+  if (await showFields.isVisible()) await showFields.click();
   await editor.getByLabel('Last Name', { exact: true }).fill('EXAMPLE');
   await checkPreview(editor, page, 'EXAMPLE');
+  if (await showPreview.isVisible()) await showPreview.click();
+  await expect(editor.locator('[data-active-form-field]')).toBeInViewport();
+  await editor.getByLabel('Highlight active field').uncheck();
+  await expect(editor.locator('[data-active-form-field]')).toHaveCount(0);
+  if (await showFields.isVisible()) await showFields.click();
   await editor.getByRole('button', { name: 'Save changes' }).click();
   await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -461,4 +472,56 @@ test('Review can open a correction, advance with the draft saved, and return to 
   await picker.selectOption(original);
   await section.selectOption('addressing');
   await expect(subject).toHaveValue('REVIEWED DOCUMENT');
+});
+
+test('an optional highlight follows the actual UPB widgets without changing the PDF', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto('/');
+  const workspace = await openPackageWorkspace(page);
+  await newBlankPackage(workspace, 'Field location');
+  await packageSection(workspace, 'Documents');
+  await openAddDocuments(workspace);
+  await workspace.getByRole('button', { name: 'Add Unit Punishment Book' }).click();
+  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Field location' });
+  const layer = editor.locator('[data-pdf-layer="active"]');
+  const marker = layer.locator('[data-active-form-field]');
+  const toggle = editor.getByLabel('Highlight active field');
+  await expect(toggle).not.toBeChecked();
+  const name = editor.getByLabel('18 Accused full name', { exact: true });
+  await name.focus();
+  await expect(layer.locator('canvas').first()).toBeVisible();
+  await expect(marker).toHaveCount(0);
+  const url = await layer.getAttribute('data-preview-blob');
+  const bytes = await page.evaluate(async src => Array.from(new Uint8Array(await (await fetch(src!)).arrayBuffer())), url);
+  const pdf = await getDocument({ data: Uint8Array.from(bytes) }).promise;
+  try {
+    const widgets = await pdf.getFieldObjects();
+    await toggle.check();
+    for (const [label, key] of [['18 Accused full name', '18 ACCUSED FULL NAME'], ['21 Remarks', '21 REMARKS']]) {
+      const field = editor.getByLabel(label, { exact: true });
+      await field.focus();
+      await expect(marker).toBeInViewport();
+      await expect(field).toBeFocused();
+      const widget = widgets![key][0] as { page: number; rect: number[] };
+      const viewport = (await pdf.getPage(widget.page + 1)).getViewport({ scale: 1 });
+      const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(widget.rect);
+      const measured = await marker.evaluate(node => {
+        const paper = node.parentElement!.getBoundingClientRect(), r = node.getBoundingClientRect();
+        return [(r.left - paper.left) / paper.width, (r.top - paper.top) / paper.height, r.width / paper.width, r.height / paper.height];
+      });
+      const expected = [Math.min(x1, x2) / viewport.width, Math.min(y1, y2) / viewport.height, Math.abs(x2 - x1) / viewport.width, Math.abs(y2 - y1) / viewport.height];
+      expected.forEach((fraction, i) => expect(measured[i]).toBeCloseTo(fraction, 3));
+    }
+    await toggle.uncheck();
+    await expect(marker).toHaveCount(0);
+    await expect(layer).toHaveAttribute('data-preview-blob', url!);
+    await toggle.check();
+    await name.fill('EXAMPLE, TRAINING');
+    await checkPreview(editor, page, 'EXAMPLE, TRAINING', '18 ACCUSED FULL NAME');
+    await expect(marker).toBeInViewport();
+    await expect(name).toBeFocused();
+    await toggle.uncheck();
+    await expect(marker).toHaveCount(0);
+  } finally { await pdf.destroy(); }
 });

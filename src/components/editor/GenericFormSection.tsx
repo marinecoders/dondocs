@@ -142,7 +142,7 @@ export function FormSectionFields({ instance, section, issues, onChange, onSign,
 }) {
   const definition = instance.definition;
   return (<div className={section.editor === 'checklist' ? 'flex flex-col gap-density-2' : 'flex flex-col gap-density-4'}>
-        {section.fields.map(key => <div key={key} className="space-y-1">
+        {section.fields.map(key => <div key={key} data-preview-field={key} className="space-y-1">
           <label htmlFor={`${prefix}answer-${key}`} className="text-sm">
             {definition.fields[key].label}{definition.fields[key].requiredAt === 'export' ? ' *' : ''}
           </label>
