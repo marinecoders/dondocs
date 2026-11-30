@@ -169,7 +169,19 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await expect(section).toHaveValue('all');
   await expect(remarks).toBeVisible();
   await name.fill('ALPHA EXAMPLE');
-  await picker.selectOption(second);
+  const outline = editor.getByRole('navigation', { name: 'Package outline' });
+  if (await page.evaluate(() => matchMedia('(min-width: 1024px)').matches)) {
+    await expect(outline.getByRole('button', { name: /Copy 1/ })).toHaveAttribute('aria-current', 'page');
+    await outline.getByRole('button', { name: /Copy 2/ }).click();
+    await expect(outline.getByRole('button', { name: /Copy 2/ })).toHaveAttribute('aria-current', 'page');
+    await editor.getByRole('button', { name: 'Hide package outline' }).click();
+    await expect(outline).toBeHidden();
+    await expect(editor.locator('header span[aria-hidden=true]').filter({ hasText: 'Unit Punishment Book · Copy 2' })).toBeVisible();
+    await editor.getByRole('button', { name: 'Show package outline' }).click();
+  } else {
+    await expect(outline).toBeHidden();
+    await picker.selectOption(second);
+  }
   await expect(name).toHaveValue('', { timeout: 30_000 });
   await name.fill('BRAVO EXAMPLE');
   await section.selectOption({ label: 'Remarks and victim information' });

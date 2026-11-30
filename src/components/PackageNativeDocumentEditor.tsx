@@ -1,7 +1,7 @@
-import { packageDocumentName } from '@/lib/actionPackages';
 import { handlePackageSaveShortcut, usePackageEditorNavigation } from './usePackageEditorNavigation';
 import { PackageEditorSaveControls, type PackageEditorSavePhase } from './PackageEditorSaveControls';
-import { PackageDocumentSwitcher } from './PackageDocumentSwitcher';
+import { packageNavigationNames } from '@/lib/packageNavigationNames';
+import { PackageDocumentSwitcher, PackageEditorOutline } from './PackageDocumentSwitcher';
 import { PackageLinkedFieldTools } from './PackageLinkedFieldTools';
 import type { PackageDestination } from '@/lib/packageDestinations';
 import { lazy, Suspense, useMemo, useLayoutEffect, useEffect, useRef, useState } from 'react';
@@ -39,6 +39,7 @@ interface Props extends PackageEditorSurface {
 
 export default function PackageNativeDocumentEditor({ record, member, onFieldReview, documentId, disabled, navigationError, setEditorHost, preview, onSave, onNavigate, reviewIssue, onFinishFinding }: Props) {
   const revision = useMemo(() => getPackageRevision(record), [record]);
+  const names = useMemo(() => packageNavigationNames(revision, record.revisions), [revision, record.revisions]);
   const key = record.id + '/' + member.id;
   const latest = useRef({ record, member, onSave });
   useLayoutEffect(() => { latest.current.onSave = onSave; }, [onSave]);
@@ -149,26 +150,33 @@ export default function PackageNativeDocumentEditor({ record, member, onFieldRev
     });
   }
   const activePreview = preview.documentId === documentId && preview.url;
+  const navigation = { revision, names, memberId: member.id, disabled: disabled || navigating,
+    onSelect: (id: string) => void navigate(id) };
   return <Dialog open onOpenChange={open => { if (!open) void navigate(undefined, onFinishFinding ? false : undefined); }}>
     <DialogContent onKeyDown={event => handlePackageSaveShortcut(event, save)} fullscreen showCloseButton={false} className="flex min-w-0 flex-col gap-0">
       <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
         <Button variant="ghost" size="sm" disabled={disabled || navigating} onClick={() => void navigate(undefined, onFinishFinding ? false : undefined)}><ArrowLeft />{onFinishFinding ? (reviewIssue ? 'Back to Review' : 'Back to Delivery') : 'Back to package'}</Button>
-        <div><DialogTitle>{record.name}</DialogTitle><DialogDescription>{packageDocumentName(revision, member)}</DialogDescription></div>
-        <PackageDocumentSwitcher history={record.revisions} revision={revision} memberId={member.id} disabled={disabled || navigating}
-          onSelect={id => void navigate(id)} />
+        <div className="min-w-0 max-w-full">
+          <DialogTitle className="truncate text-xs font-normal text-muted-foreground">{record.name}</DialogTitle>
+          <DialogDescription className="sr-only">Package document editor</DialogDescription>
+          <PackageDocumentSwitcher {...navigation} />
+        </div>
         {onFinishFinding && <Button size="sm" disabled={disabled || navigating} onClick={() => void navigate(undefined, true)}>{reviewIssue ? 'Next issue' : 'Next item'}</Button>}
         <PackageEditorSaveControls phase={status} disabled={disabled || navigating} onSave={save} />
         <Button size="sm" variant="outline" className="lg:hidden" onClick={() => setShowPreview(!showPreview)}>{showPreview ? 'Show fields' : 'Show preview'}</Button>
       </header>
       {onFieldReview && <PackageLinkedFieldTools record={record} onSave={next => { latest.current.record = next; onSave(next); }} member={member} revision={revision} disabled={disabled || navigating || status !== 'saved'} onReview={target => { if (!dirty.current) onFieldReview(target); }} />}
       {(error || switchError || navigationError) && <p role="alert" className="border-b px-4 py-2 text-sm text-destructive">{error || switchError || navigationError}</p>}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
-        <div className={(showPreview ? 'hidden lg:block ' : '') + 'min-h-0 min-w-0'} inert={disabled || navigating || undefined} ref={owned ? setEditorHost : undefined} />
-        <aside aria-label="Document preview" className={(showPreview ? '' : 'hidden lg:block ') + 'min-h-0 min-w-0 border-l'}>
-          {activePreview && preview.busy && !preview.error && <p role="status" className="px-4 py-1 text-sm">Updating preview…</p>}
-          {activePreview && !preview.error ? <Suspense fallback={<p role="status">Opening preview…</p>}><PdfViewer documentId={'package-member:' + key} pdfUrl={activePreview} showFullscreen={false} /></Suspense>
-            : <p role="status" className="p-4 text-sm">{preview.error || 'Preparing document preview…'}</p>}
-        </aside>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <PackageEditorOutline {...navigation} />
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-2">
+          <div className={(showPreview ? 'hidden lg:block ' : '') + 'min-h-0 min-w-0'} inert={disabled || navigating || undefined} ref={owned ? setEditorHost : undefined} />
+          <aside aria-label="Document preview" className={(showPreview ? '' : 'hidden lg:block ') + 'min-h-0 min-w-0 border-l'}>
+            {activePreview && preview.busy && !preview.error && <p role="status" className="px-4 py-1 text-sm">Updating preview…</p>}
+            {activePreview && !preview.error ? <Suspense fallback={<p role="status">Opening preview…</p>}><PdfViewer documentId={'package-member:' + key} pdfUrl={activePreview} showFullscreen={false} /></Suspense>
+              : <p role="status" className="p-4 text-sm">{preview.error || 'Preparing document preview…'}</p>}
+          </aside>
+        </div>
       </div>
     </DialogContent>
   </Dialog>;

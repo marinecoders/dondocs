@@ -1,9 +1,10 @@
 import { handlePackageSaveShortcut, usePackageEditorNavigation } from './usePackageEditorNavigation';
 import { PackageEditorSaveControls } from './PackageEditorSaveControls';
-import { PackageDocumentSwitcher } from './PackageDocumentSwitcher';
+import { packageNavigationNames } from '@/lib/packageNavigationNames';
+import { PackageDocumentSwitcher, PackageEditorOutline } from './PackageDocumentSwitcher';
 import { PackageLinkedFieldTools } from './PackageLinkedFieldTools';
 import type { PackageDestination } from '@/lib/packageDestinations';
-import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useId, useRef, useState, type ComponentProps } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { ActionPackage, NativePackageMember } from '@/lib/actionPackages';
 import { readFormLocation, rememberFormLocation } from '@/lib/packageFormLocation';
@@ -72,6 +73,7 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
   }, [editor.ready, member.session.formType]);
   const { navigate, navigating: leaving, navigationError: switchError } = usePackageEditorNavigation(editor.flush);
   const revision = record.revisions.find(item => item.id === record.currentRevisionId)!;
+  const names = useMemo(() => packageNavigationNames(revision, record.revisions), [revision, record.revisions]);
   const factIds = new Set(revision.bindings?.items.filter(link => link.memberId === member.id).map(link => link.factId));
   const sharedLabels = revision.information?.facts.filter(fact => factIds.has(fact.id)).map(fact => fact.label) ?? [];
   const values = editor.values;
@@ -91,13 +93,17 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
     if (leaving || !editor.ready) return;
     void editor.flush();
   }
+  const navigation = { revision, names, memberId: member.id, disabled: leaving,
+    onSelect: (id: string) => void navigate(() => onNavigate(id)) };
   return <Dialog open onOpenChange={open => { if (!open) void navigate(() => onFinishFinding ? onFinishFinding(false) : onNavigate()); }}>
     <DialogContent onKeyDown={event => handlePackageSaveShortcut(event, save)} fullscreen showCloseButton={false} aria-labelledby={titleId} className="flex flex-col gap-0">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
         <Button size="sm" variant="ghost" disabled={leaving} onClick={() => void navigate(() => onFinishFinding ? onFinishFinding(false) : onNavigate())}><ArrowLeft />{returnToSigner ? 'Back to signing' : onFinishFinding ? (reviewIssue ? 'Back to Review' : 'Back to Delivery') : 'Back to package'}</Button>
-        <div className="min-w-0"><DialogTitle id={titleId}>{record.name}</DialogTitle><DialogDescription>Package form editor</DialogDescription></div>
-        <PackageDocumentSwitcher history={record.revisions} revision={revision} memberId={member.id} disabled={leaving}
-          onSelect={id => void navigate(() => onNavigate(id))} />
+        <div className="min-w-0 max-w-full">
+          <DialogTitle id={titleId} className="truncate text-xs font-normal text-muted-foreground">{record.name}</DialogTitle>
+          <DialogDescription className="sr-only">Package document editor</DialogDescription>
+          <PackageDocumentSwitcher {...navigation} />
+        </div>
         {onFinishFinding && !returnToSigner && <Button size="sm" disabled={leaving} onClick={() => void navigate(() => onFinishFinding(true))}>{reviewIssue ? 'Next issue' : 'Next item'}</Button>}
         <PackageEditorSaveControls phase={editor.phase} disabled={leaving} unavailable={!editor.ready} onSave={save} />
         <Button size="sm" variant="outline" className="lg:hidden" onClick={() => setMobilePreview(!mobilePreview)}>{mobilePreview ? 'Show fields' : 'Show preview'}</Button>
@@ -113,53 +119,56 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
         }}>Use saved answers</Button>}
         {!editor.ready && !editor.canDiscardRecovery && <Button size="sm" variant="outline" onClick={editor.retryOpen}>Retry opening form</Button>}
       </div>}
-      <main className="grid min-h-0 flex-1 content-start gap-6 overflow-auto p-4 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)] lg:content-stretch lg:overflow-hidden">
-        <div className={(mobilePreview ? "hidden lg:block " : "") + "min-w-0 space-y-4 lg:overflow-y-auto lg:px-1"}>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <PackageEditorOutline {...navigation} />
+        <main className="grid min-h-0 min-w-0 flex-1 content-start gap-6 overflow-auto p-4 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)] lg:content-stretch lg:overflow-hidden">
+          <div className={(mobilePreview ? "hidden lg:block " : "") + "min-w-0 space-y-4 lg:overflow-y-auto lg:px-1"}>
 
-          <div className="text-sm">
-            {sharedLabels.length > 0 && <p className="text-muted-foreground">Shared values: {sharedLabels.join(' · ')}</p>}
-            <Button size="sm" variant="link" className="h-auto px-0" disabled={leaving}
-              onClick={() => void navigate(onSharedDetails)}>Open shared package details</Button>
-          </div>
-          <fieldset disabled={!editor.ready || leaving} className="min-w-0 space-y-4">
-            {instance && <>
-              <label className="block space-y-1 text-sm font-medium">Form section<select className={selectClass} value={selected ?? 'all'} onChange={event => {
-                setSection(event.target.value); rememberFormLocation(position, event.target.value);
-              }}><option value="all">Full document</option>{sections.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-              {instance.definition.sections.filter(s => selected === 'all' || selected === 'field/' + s.id).map(section =>
-                <section key={section.id} className="space-y-2">
-                  {selected === 'all' && <h3 className="font-medium">{section.title}</h3>}
-                  <FormSectionFields instance={instance} section={section} issues={issues} prefix="pkg-" onSign={sign} onChange={(key, value) => {
-                    const current = editor.latest();
-                    if (current.kind === 'configured') editor.change({ ...current, answers: { ...current.answers, [key]: value } });
-                  }} />
-                </section>)}
-              {groups.filter(([key]) => selected === 'all' || selected === 'rows/' + key).map(([key, group]) =>
-                <section key={key} className="space-y-2">
-                  {selected === 'all' && <h3 className="font-medium">{group.title}</h3>}
-                  <FormRows groupKey={key} group={group} onSign={sign} rows={instance.rows[key] ?? []} issues={issues}
-                    editForm={update => {
+            <div className="text-sm">
+              {sharedLabels.length > 0 && <p className="text-muted-foreground">Shared values: {sharedLabels.join(' · ')}</p>}
+              <Button size="sm" variant="link" className="h-auto px-0" disabled={leaving}
+                onClick={() => void navigate(onSharedDetails)}>Open shared package details</Button>
+            </div>
+            <fieldset disabled={!editor.ready || leaving} className="min-w-0 space-y-4">
+              {instance && <>
+                <label className="block space-y-1 text-sm font-medium">Form section<select className={selectClass} value={selected ?? 'all'} onChange={event => {
+                  setSection(event.target.value); rememberFormLocation(position, event.target.value);
+                }}><option value="all">Full document</option>{sections.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
+                {instance.definition.sections.filter(s => selected === 'all' || selected === 'field/' + s.id).map(section =>
+                  <section key={section.id} className="space-y-2">
+                    {selected === 'all' && <h3 className="font-medium">{section.title}</h3>}
+                    <FormSectionFields instance={instance} section={section} issues={issues} prefix="pkg-" onSign={sign} onChange={(key, value) => {
                       const current = editor.latest();
-                      if (current.kind !== 'configured') return;
-                      const next = structuredClone(current);
-                      next.rows[key] ??= [];
-                      update(next); editor.change(next);
+                      if (current.kind === 'configured') editor.change({ ...current, answers: { ...current.answers, [key]: value } });
                     }} />
-                </section>)}
-            </>}
-            {values.kind === 'page11' && <Page11Fields prefix="pkg-" TextField={MemberTextField} RemarksField={MemberRemarksField} navmc11811={values.page11} officialPdfEdition={member.session.forms?.officialPdfEdition}
-              expanded={expanded} onExpandedChange={next => { setExpanded(next); rememberFormLocation(position + '/sections', next.join(',') || ','); }}
-              getCurrent={() => { const current = editor.latest(); return current.kind === 'page11' ? current.page11 : values.page11; }}
-              setNavmc11811Field={(key, value) => {
-                const current = editor.latest();
-                if (current.kind === 'page11') editor.change({ kind: 'page11', page11: { ...current.page11, [key]: value } });
-              }} />}
-          </fieldset>
-        </div>
-        <aside className={(mobilePreview ? "" : "hidden lg:block ") + "min-w-0 space-y-2 lg:overflow-auto"}><h2 className="font-medium">PDF preview</h2>
-          <PackageDocumentPreview active packageId={record.id} revisionId={revision.id} positionId={position} formPreview={preview} member={member} ports={ports} exportGate={exportGate} />
-        </aside>
-      </main>
+                  </section>)}
+                {groups.filter(([key]) => selected === 'all' || selected === 'rows/' + key).map(([key, group]) =>
+                  <section key={key} className="space-y-2">
+                    {selected === 'all' && <h3 className="font-medium">{group.title}</h3>}
+                    <FormRows groupKey={key} group={group} onSign={sign} rows={instance.rows[key] ?? []} issues={issues}
+                      editForm={update => {
+                        const current = editor.latest();
+                        if (current.kind !== 'configured') return;
+                        const next = structuredClone(current);
+                        next.rows[key] ??= [];
+                        update(next); editor.change(next);
+                      }} />
+                  </section>)}
+              </>}
+              {values.kind === 'page11' && <Page11Fields prefix="pkg-" TextField={MemberTextField} RemarksField={MemberRemarksField} navmc11811={values.page11} officialPdfEdition={member.session.forms?.officialPdfEdition}
+                expanded={expanded} onExpandedChange={next => { setExpanded(next); rememberFormLocation(position + '/sections', next.join(',') || ','); }}
+                getCurrent={() => { const current = editor.latest(); return current.kind === 'page11' ? current.page11 : values.page11; }}
+                setNavmc11811Field={(key, value) => {
+                  const current = editor.latest();
+                  if (current.kind === 'page11') editor.change({ kind: 'page11', page11: { ...current.page11, [key]: value } });
+                }} />}
+            </fieldset>
+          </div>
+          <aside className={(mobilePreview ? "" : "hidden lg:block ") + "min-w-0 space-y-2 lg:overflow-auto"}><h2 className="font-medium">PDF preview</h2>
+            <PackageDocumentPreview active packageId={record.id} revisionId={revision.id} positionId={position} formPreview={preview} member={member} ports={ports} exportGate={exportGate} />
+          </aside>
+        </main>
+      </div>
     </DialogContent>
   </Dialog>;
 }
