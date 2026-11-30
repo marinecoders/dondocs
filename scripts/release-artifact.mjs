@@ -53,6 +53,8 @@ export async function packageRelease(root, info) {
   await writeFile(join(root, `releases/${info.id}/release.json`), json);
   await copyFile(join(root, manifest.entry.slice(1)), join(root, 'index.html'));
   await writeFile(join(root, 'release.json'), json);
+  // Legacy tabs still check the root marker when the site switches to managed releases.
+  await writeFile(join(root, 'build-info.json'), JSON.stringify({ version: info.version, builtAt: info.createdAt }));
   await rm(join(root, '.release-build.json'), { force: true });
   return manifest;
 }

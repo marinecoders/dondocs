@@ -25,6 +25,9 @@ it('pins complete resources, shares unchanged runtimes, and preserves saved form
   await writeFile(join(root, 'index.html'), 'new shell');
   expect(await runtimeRevision(root)).toBe(runtime);
   const manifest = releaseManifest.parse(await packageRelease(root, { id: 'first', runtime, version: 'test', createdAt: '2026-11-07T00:00:00.000Z' }));
+  expect(JSON.parse(await readFile(join(root, 'build-info.json'), 'utf8'))).toEqual({
+    version: manifest.version, builtAt: manifest.createdAt,
+  });
   for (const asset of manifest.assets) {
     const bytes = await readFile(join(root, decodeURIComponent(asset.url.slice(1))));
     expect(bytes.length).toBe(asset.size);
