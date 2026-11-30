@@ -194,6 +194,7 @@ for (const theme of ['light', 'dark', 'classic'] as const) {
       await expect(dialog.getByText('Exact source PDF saved. Add the fields you need.')).toBeVisible();
       await dialog.getByRole('button', { name: 'Add signature box', exact: true }).click();
       await dialog.getByLabel('Signer name', { exact: true }).fill('A. EXAMPLE');
+      await dialog.getByText('Exact position and size', { exact: true }).click();
       await dialog.getByLabel('Left (%)', { exact: true }).fill('50');await dialog.getByLabel('Top (%)', { exact: true }).fill('32');
       await dialog.getByLabel('Height (%)', { exact: true }).fill('5');
       await dialog.getByRole('checkbox', { name: /^I reviewed every page,/ }).check();
