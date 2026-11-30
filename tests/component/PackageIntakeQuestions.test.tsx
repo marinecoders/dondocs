@@ -127,3 +127,20 @@ it('opens the correct page and focuses the requested membership question', () =>
   expect(screen.getByRole('combobox', { name: 'Question 28' })).toHaveFocus();
   expect(screen.queryByRole('combobox', { name: 'Question 0' })).toBeNull();
 });
+
+it('counts outstanding required answers and keeps optional questions available by default', async () => {
+  const user = userEvent.setup();
+  const source: PackageTemplateProgram = { ...program, participantGroups: [], questions: [
+    { id: 'subject', label: 'Subject', kind: 'text', required: true },
+    { id: 'name', label: 'Marine name', kind: 'text', required: false },
+  ] };
+  render(<Harness source={source} />);
+  expect(screen.getByText('1 required answer remaining.')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'Marine name' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Show required only' }));
+  expect(screen.queryByRole('textbox', { name: 'Marine name' })).toBeNull();
+  await user.type(screen.getByRole('textbox', { name: 'Subject' }), 'Training');
+  expect(screen.getByText('0 required answers remaining.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Show all questions' }));
+  expect(screen.getByRole('textbox', { name: 'Marine name' })).toBeVisible();
+});
