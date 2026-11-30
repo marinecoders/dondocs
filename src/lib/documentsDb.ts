@@ -1507,6 +1507,28 @@ export async function idbReadActionPackages(id?: string): Promise<unknown[]> {
     return record.value;
   });
 }
+export async function idbPurgeTrashedPackage(record: import('./actionPackages').ActionPackage): Promise<boolean> {
+  if (!record.deletedAt) return false;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(APP_STORE, 'readwrite');
+    const store = tx.objectStore(APP_STORE);
+    const key = 'action-package:' + record.id;
+    const request = store.get(key);
+    let removed = false;
+    request.onsuccess = () => {
+      if (!sameReviewStoredValue(request.result?.value, record)) return;
+      store.delete(key);
+      store.delete('package-handoffs:' + record.id);
+      const journalPrefix = 'package-edit:[' + JSON.stringify(record.id) + ',';
+      store.delete(IDBKeyRange.bound(journalPrefix, journalPrefix + '\uffff'));
+      removed = true;
+    };
+    tx.oncomplete = () => resolve(removed);
+    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error('Package deletion failed.'));
+  });
+}
+
 export async function idbCompareActionPackage(before: import('./actionPackages').ActionPackage | null, after: import('./actionPackages').ActionPackage, isCurrent: () => boolean = () => true, stagedAttachments: readonly StoredAttachment[] = [], jobPublish?: PackageJobPublication, rosterPublish?: import('./packageRosterModel').PackageRosterPublish): Promise<boolean> {
   try {
     const publication = typeof jobPublish === 'function' ? jobPublish : jobPublish && structuredClone(jobPublish);

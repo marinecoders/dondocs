@@ -251,6 +251,7 @@ function PackageDialog({
     policyIdentity: string;
     owner: string;
   } | null>(null);
+  const [trashedPackage, setTrashedPackage] = useState<ActionPackage>();
   const [records, setRecords] = useState<ActionPackage[]>([]),
     [selectedId, setSelectedId] = useState(""),
     [revisionId, setRevisionId] = useState("");
@@ -1093,7 +1094,22 @@ function PackageDialog({
               </div>
               <div hidden={!library} className="package-workspace-page">
                 {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="outline" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
+                {trashedPackage && <Button variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => void run(async () => {
+                  const { setPackageTrashed } = await import('@/lib/actionPackages');
+                  const restored = await setPackageTrashed(trashedPackage, false);
+                  setRecords(previous => [...previous.filter(item => item.id !== restored.id), restored]);
+                  setTrashedPackage(undefined);
+                  setNotice(`Restored “${restored.name}”.`);
+                })}>Undo moving {trashedPackage.name} to Trash</Button>}
                 <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={select} onCreate={() => startNewPackage()}
+                  onTrash={value => void run(async () => {
+                    const { showAppConfirm } = await import('@/stores/alertStore');
+                    if (!await showAppConfirm({ title: `Move “${value.name}” to Trash?`, message: 'The package, its revisions and signed files can be restored from Trash.', confirmLabel: 'Move to Trash', destructive: true })) return;
+                    const { setPackageTrashed } = await import('@/lib/actionPackages');
+                    setTrashedPackage(await setPackageTrashed(value, true));
+                    setRecords(previous => previous.filter(item => item.id !== value.id));
+                    setNotice(`Moved “${value.name}” to Trash.`);
+                  })}
                   onNextAction={(value, signingId) => {
                     select(value);
                     const section = signingId ? 'delivery' : 'overview';
@@ -1111,7 +1127,12 @@ function PackageDialog({
                     if (!saved) setNotice('The previous version is unavailable. Opened the current package.');
                   }}
                   onResume={unfinishedAction ? () => startNewPackage(unfinishedAction) : undefined} />
-                <details className="mt-10 border-t pt-5"><summary className="text-sm">Advanced</summary><div className="mt-5 space-y-5"><details className="min-w-0 rounded border p-2 sm:p-3">
+                <details className="mt-10 border-t pt-5"><summary className="text-sm">Advanced</summary><div className="mt-5 space-y-5">
+                  <Button size="sm" variant="outline" disabled={busy || pendingPackageEdits} onClick={() => {
+                    onClose();
+                    useUIStore.getState().setTrashOpen(true);
+                  }}>View Trash</Button>
+                  <details className="min-w-0 rounded border p-2 sm:p-3">
           <summary className="cursor-pointer text-sm font-medium">Maintain package templates{templateDirty ? " · editing separate revision" : ""}</summary>
           <div tabIndex={-1} data-package-panel="templates" className="min-w-0 pt-3"><Suspense fallback={<p role="status">Opening template maintenance…</p>}>
             <PackageTemplateMaintenancePanel key={`maintenance:${record?.id ?? "library"}:${revision?.id ?? "none"}`} disabled={!loaded || typedDirty || informationDirty || intakeDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || upgradeDirty || rosterDirty}

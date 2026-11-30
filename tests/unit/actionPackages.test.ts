@@ -28,6 +28,8 @@ import {
   renameActionPackage,
   duplicateActionPackage,
   archiveActionPackage,
+  setPackageTrashed,
+  permanentlyDeletePackage,
   packageAssets,
   type ActionPackage,
 } from "@/lib/actionPackages";
@@ -1311,4 +1313,20 @@ it("keeps an open working copy attached when only a package display name changes
   const renamed = await namePackageDocument(linked, member.id, "Command copy");
   expect(renamed.workingCopies).toEqual([{ memberId: member.id, documentId: "library-copy", revisionId: renamed.currentRevisionId }]);
   expect(getPackageRevision(renamed).members[0].revisionId).toBe(member.revisionId);
+});
+
+it('retains trashed packages for recovery and rejects stale saves and stale deletion', async () => {
+  const original = await createActionPackage('Training only');
+  const trashed = await setPackageTrashed(original, true);
+  expect(await listActionPackages(original.id)).toEqual([]);
+  expect(await listActionPackages(original.id, 'trash')).toEqual([trashed]);
+  expect((await capturePackageBackup()).some(record => record.id === original.id && record.deletedAt)).toBe(true);
+  await expect(renameActionPackage(original, 'Stale edit')).rejects.toThrow();
+  await expect(permanentlyDeletePackage(trashed, 'Wrong name')).rejects.toThrow();
+  const restored = await setPackageTrashed(trashed, false);
+  expect(restored.revisions).toEqual(original.revisions);
+  await expect(permanentlyDeletePackage(trashed, trashed.name)).rejects.toThrow();
+  const deleted = await setPackageTrashed(restored, true);
+  await permanentlyDeletePackage(deleted, deleted.name);
+  expect(await listActionPackages(original.id, 'all')).toEqual([]);
 });

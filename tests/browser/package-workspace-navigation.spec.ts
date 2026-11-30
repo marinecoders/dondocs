@@ -1,5 +1,5 @@
 import { selectSavedTemplate } from './_helpers/retiredPackageFixtures';
-import { openPackageWorkspace, newPackage, importPackage, packageSection, expandPackageTools, packageVersion, inspectPackageMember, choosePackage, choosePackageById } from './_helpers/packageWorkspace';
+import { openPackageWorkspace, newBlankPackage, showPackageLibrary, newPackage, importPackage, packageSection, expandPackageTools, packageVersion, inspectPackageMember, choosePackage, choosePackageById } from './_helpers/packageWorkspace';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
@@ -234,4 +234,44 @@ test('refresh restores the open tab and Back to packages clears that route', asy
   await page.reload();
   await openPackageWorkspace(page);
   await expect(dialog.getByRole('heading', { name: 'Packages', exact: true, level: 1 })).toBeVisible();
+});
+
+test('moves a named package to Trash, undoes removal and restores it after reload', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
+  await page.goto('/');
+  const workspace = await openPackageWorkspace(page);
+  const name = 'Training case 104';
+  await newBlankPackage(workspace, name);
+  await showPackageLibrary(workspace);
+  const row = workspace.getByRole('list', { name: 'Saved packages' }).getByRole('listitem').filter({ hasText: name });
+  async function remove() {
+    await row.locator('summary').filter({ hasText: 'More options' }).click();
+    await row.getByRole('button', { name: 'Move to Trash' }).click();
+    const confirmation = page.getByRole('alertdialog');
+    await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await confirmation.getByRole('button', { name: 'Move to Trash' }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(workspace.getByRole('button', { name: 'Undo moving ' + name + ' to Trash' })).toBeEnabled();
+    await expect(row).toHaveCount(0);
+  }
+  await remove();
+  await workspace.getByRole('button', { name: 'Undo moving ' + name + ' to Trash' }).click();
+  await expect(row).toBeVisible();
+  await remove();
+  await page.reload();
+  await openPackageWorkspace(page);
+  await showPackageLibrary(workspace);
+  const viewTrash = workspace.getByRole('button', { name: 'View Trash' });
+  if (!await viewTrash.isVisible()) await workspace.locator('summary:visible').filter({ hasText: /^Advanced$/ }).click();
+  await viewTrash.click();
+  const trash = page.getByRole('dialog', { name: 'Trash', exact: true });
+  const item = trash.getByRole('listitem').filter({ hasText: name });
+  await item.getByRole('button', { name: 'Delete package permanently…' }).click();
+  await expect(item.getByRole('button', { name: 'Delete permanently', exact: true })).toBeDisabled();
+  await item.getByRole('button', { name: 'Cancel' }).click();
+  await item.getByRole('button', { name: 'Restore package' }).click();
+  await expect(item).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await openPackageWorkspace(page);
+  await expect(row).toBeVisible();
 });
