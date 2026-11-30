@@ -11,12 +11,12 @@ import { flushDocumentWrites, useDocumentsStore } from '@/stores/documentsStore'
 import { suspendSessionSaves } from '@/stores/documentStore';
 import { useUIStore } from '@/stores/uiStore';
 import { triggerDownload } from '@/lib/encoding';
-import { getExportDeploymentPolicy } from '@/config/classification';
+import { getExportDeploymentPolicy, getExportDeploymentPolicySync } from '@/config/classification';
 import { resolveExportDeploymentPolicy } from '@/lib/exportDeploymentPolicy';
 
 vi.mock('@/stores/backupStore', () => ({ scheduleBackup: vi.fn(), useBackupStore: { getState: () => ({}) } }));
 vi.mock('@/lib/encoding', async original => ({ ...await original<typeof import('@/lib/encoding')>(), triggerDownload: vi.fn() }));
-vi.mock('@/config/classification', async original => ({ ...await original<typeof import('@/config/classification')>(), getExportDeploymentPolicy: vi.fn() }));
+vi.mock('@/config/classification', async original => ({ ...await original<typeof import('@/config/classification')>(), getExportDeploymentPolicy: vi.fn(), getExportDeploymentPolicySync: vi.fn() }));
 installWordXmlDom();
 
 beforeEach(async () => {
@@ -25,9 +25,11 @@ beforeEach(async () => {
   useUIStore.setState({ storageHealth: 'ok' });
   useDocumentsStore.setState({ docs: {}, trash: {}, currentId: null, hydrated: true, baseline: null, lastKindIds: {} });
   useDocumentsStore.getState().newDocument();
-  vi.mocked(getExportDeploymentPolicy).mockResolvedValue(resolveExportDeploymentPolicy({ hostname: 'example.test', environment: null, runtime: { status: 'absent' } }));
+  const policy = resolveExportDeploymentPolicy({ hostname: 'example.test', environment: null, runtime: { status: 'absent' } });
+  vi.mocked(getExportDeploymentPolicy).mockResolvedValue(policy);
+  vi.mocked(getExportDeploymentPolicySync).mockReturnValue(policy);
 });
-afterEach(async () => { await flushDocumentWrites(); });
+afterEach(async () => { vi.unstubAllGlobals(); await flushDocumentWrites(); });
 
 async function imported(name: string) {
   const bytes = await wordImportFixture(wordParagraph('Public synthetic body without restricted XML text.'));
@@ -60,4 +62,21 @@ it('still delivers the exact benign original after actual reader and IndexedDB c
   });
   expect(new Uint8Array(delivered)).toEqual(bytes);
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each([false, true])('requires a fresh gesture and checks policy again before delivery (policy changed: %s)', async policyChanged => {
+  await imported('original.docx');
+  vi.stubGlobal('navigator', { userActivation: { isActive: false } });
+  fireEvent.click(screen.getByRole('button', { name: 'Download original Word file' }));
+  const save = await screen.findByRole('button', { name: 'Save original Word file' });
+  expect(triggerDownload).not.toHaveBeenCalled();
+  if (policyChanged) vi.mocked(getExportDeploymentPolicySync).mockReturnValue({ status: 'error', message: 'Export policy changed.' });
+  fireEvent.click(save);
+  expect(getExportDeploymentPolicySync).toHaveBeenCalled();
+  if (policyChanged) {
+    expect(triggerDownload).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Export policy changed.');
+  } else {
+    expect(triggerDownload).toHaveBeenCalledWith(expect.any(Blob), 'original.docx');
+  }
 });

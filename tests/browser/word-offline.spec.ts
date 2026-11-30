@@ -28,15 +28,14 @@ async function download(page: Page, format: 'PDF' | 'Word (.docx)') {
 test.use({ serviceWorkers: 'allow', viewport: { width: 1440, height: 1000 } });
 
 test('keeps Word resources off the PDF path and exports actual DOCX after offline preparation', async ({ page, context, browserName }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   // Use desktop browser projects for PDF downloads and service-worker restart.
   test.skip(test.info().project.name.startsWith('mobile') || test.info().project.name.startsWith('ipad'), 'Desktop offline export workflow.');
   const packagedBuild = process.env.RELEASE_BUILD_A;
-  // Firefox can still fetch from the origin through a service worker after setOffline.
-  const build = packagedBuild ?? (browserName === 'firefox' ? 'dist' : undefined);
-  const server = build && await startUpgradeServer({ root: () => resolve(build) });
+  // Use the deployed cache headers for the app shell and hashed modules.
+  const server = await startUpgradeServer({ root: () => resolve(packagedBuild ?? 'dist') });
   try {
-    const url = server ? server.origin : '/';
+    const url = server.origin;
     const wordRequests: string[] = [];
     context.on('request', request => { if (isWord(request.url())) wordRequests.push(request.url()); });
     await page.addInitScript(() => {
@@ -64,16 +63,18 @@ test('keeps Word resources off the PDF path and exports actual DOCX after offlin
     await page.reload();
     await expect(page.locator('.workspace-preview [title="Document preview"]').first()).toBeAttached({ timeout: 60_000 });
 
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 }).toBe(true);
+
     let exports = await openSettings(page);
     await expect(exports.getByRole('status').first()).toHaveText('Ready offline', { timeout: 30_000 });
     await expect(exports.getByRole('status').last()).toHaveText('Not ready offline');
     await expect(exports.getByText(/\d+.*MB to download for Word exports/)).toBeVisible();
     expect(wordRequests).toEqual([]);
-    if (server) expect(server.requests.filter(request => isWord(request.path))).toEqual([]);
+    expect(server.requests.filter(request => isWord(request.path))).toEqual([]);
     await page.keyboard.press('Escape');
 
     // Firefox's offline emulation does not reliably stop service-worker fetches.
-    if (server && browserName === 'firefox') {
+    if (browserName === 'firefox') {
       const wordPaths = packagedBuild
         ? (JSON.parse(await readFile(resolve(packagedBuild, 'release.json'), 'utf8')) as { assets: { url: string }[] }).assets.map(asset => asset.url).filter(isWord)
         : (await readdir(resolve('dist/lib/pandoc'))).map(file => `/lib/pandoc/${file}`);
@@ -84,7 +85,7 @@ test('keeps Word resources off the PDF path and exports actual DOCX after offlin
     await expect(page.getByText(/Word resources are unavailable offline.*prepare Word in Settings/)).toBeVisible({ timeout: 30_000 });
     await page.keyboard.press('Escape');
     await context.setOffline(false);
-    if (server) server.faults.clear();
+    server.faults.clear();
 
     exports = await openSettings(page);
     await exports.getByRole('button', { name: 'Prepare Word offline' }).click();
@@ -105,8 +106,9 @@ test('keeps Word resources off the PDF path and exports actual DOCX after offlin
       });
     }, installedRelease);
     await context.setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
     await page.reload();
-    await expect(page.getByRole('textbox', { name: 'Subject', exact: true })).toHaveValue(subject);
+    await expect(page.getByRole('textbox', { name: 'Subject', exact: true })).toHaveValue(subject, { timeout: 30_000 });
 
     const savingWord = page.waitForEvent('download', { timeout: 90_000 });
     await download(page, 'Word (.docx)');
@@ -134,8 +136,8 @@ test('keeps Word resources off the PDF path and exports actual DOCX after offlin
         Reflect.apply(postMessage, this, [message, transfer]);
       };
     });
-    await repairPage.goto(server && installedRelease ? `${server.origin}/releases/${installedRelease}/index.html` : url);
-    await expect(repairPage.getByRole('textbox', { name: 'Subject', exact: true })).toHaveValue(subject);
+    await repairPage.goto(installedRelease ? `${server.origin}/releases/${installedRelease}/index.html` : url);
+    await expect(repairPage.getByRole('textbox', { name: 'Subject', exact: true })).toHaveValue(subject, { timeout: 30_000 });
     await expect.poll(() => repairPage.evaluate(() => navigator.onLine)).toBe(true);
     const evicted = await repairPage.evaluate(async () => {
       if (document.querySelector('meta[name="dondocs-release"]')) {
@@ -189,7 +191,7 @@ test('keeps Word resources off the PDF path and exports actual DOCX after offlin
     }
     await expect(exports.getByRole('status').last()).toHaveText('Ready offline', { timeout: 90_000 });
   } finally {
-    if (server) await server.close();
+    await server.close();
   }
 });
 
