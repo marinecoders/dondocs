@@ -6,8 +6,8 @@ import { useDocumentStore } from '@/stores/documentStore';
 import { fixtureInstance } from '../_helpers/formFixture';
 
 const catalog = [
-  { formType: 'alpha', name: 'FORM 1 - Alpha', number: 'FORM 1', title: 'Alpha', category: 'General', keywords: ['first'], verified: true },
-  { formType: 'beta', name: 'FORM 2 - Beta', number: 'FORM 2', title: 'Beta', category: 'General', keywords: ['second'], verified: true },
+  { formType: 'alpha', name: 'FORM 1 - Alpha', number: 'FORM 1', title: 'Alpha', category: 'General', keywords: ['first'] },
+  { formType: 'beta', name: 'FORM 2 - Beta', number: 'FORM 2', title: 'Beta', category: 'General', keywords: ['second'] },
 ];
 vi.mock('@/services/formCatalog', () => ({ useFormCatalog: () => catalog }));
 beforeEach(() => {
@@ -35,7 +35,7 @@ it('searches and selects with arrow keys and Enter while exposing the active opt
   await act(async () => {});
 });
 
-it('puts favorites and recent forms first even when every form has been reviewed', () => {
+it('puts favorites and recent forms first', () => {
   useFormStore.setState({ favoriteForms: ['beta'], recentForms: ['alpha'] });
   render(<FormPicker value="alpha" onSelect={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Form type' }));

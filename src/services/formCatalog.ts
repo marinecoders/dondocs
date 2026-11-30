@@ -20,9 +20,8 @@ export interface CatalogForm {
   title: string;
   category: string;
   keywords: string[];
-  verified: boolean;
   /** Template folder (for the catalog thumbnail); built-ins included. */
-  directory?: string;
+  directory: string;
 }
 
 /** Metadata for the two built-in forms; their editors are hand-written, so
@@ -35,7 +34,6 @@ const BUILTIN_FORMS: CatalogForm[] = [
     title: 'Administrative Action',
     category: 'Legal & Discipline',
     keywords: ['6105', 'counseling', 'administrative action', 'AA form', 'adverse'],
-    verified: true,
     directory: 'NAVMC10274 - Administrative Action',
   },
   {
@@ -45,7 +43,6 @@ const BUILTIN_FORMS: CatalogForm[] = [
     title: 'Administrative Remarks (Page 11)',
     category: 'Personnel & Records',
     keywords: ['page 11', 'administrative remarks', '1070', 'page eleven'],
-    verified: true,
     directory: 'NAVMC11811 - Administrative Remarks',
   },
 ];
@@ -59,7 +56,6 @@ function fromEntry(e: ConfigFormEntry): CatalogForm {
     title: rest.join(' - ') || e.name,
     category: e.category,
     keywords: e.keywords,
-    verified: e.verified,
     directory: e.sourceDirectory ?? e.directory,
   };
 }
@@ -77,9 +73,4 @@ export function useFormCatalog(): CatalogForm[] {
     ],
     [configForms],
   );
-}
-
-/** Categories present in the catalog, alphabetical. */
-export function catalogCategories(forms: CatalogForm[]): string[] {
-  return [...new Set(forms.map((f) => f.category))].sort();
 }

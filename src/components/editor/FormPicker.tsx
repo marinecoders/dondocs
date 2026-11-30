@@ -1,6 +1,6 @@
 import { FormCatalogStatus } from '@/components/editor/FormCatalogStatus';
 import { useId, useMemo, useRef, useState } from 'react';
-import { BadgeCheck, Check, ChevronsUpDown, Search, Star } from 'lucide-react';
+import { Check, ChevronsUpDown, Search, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -176,9 +176,6 @@ export function FormPicker({
                   </span>
                   {favorites.includes(f.formType) && (
                     <Star className="h-3 w-3 shrink-0 fill-current text-muted-foreground" aria-hidden />
-                  )}
-                  {f.verified && (
-                    <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Hand-checked form" />
                   )}
                 </button>
               ))}
