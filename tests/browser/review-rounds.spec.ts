@@ -96,7 +96,9 @@ for (const theme of ['light', 'dark', 'classic']) {
       await expect(subject).toHaveValue(title);
       await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible();
       await actions(page, /^Save checkpoint/);
-      await expect(page.getByRole('menu')).toBeHidden();
+      // The exit animation can hide the menu before its focus scope releases the editor.
+      await expect(page.getByRole('menu', { includeHidden: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Document actions', exact: true })).toBeFocused();
     }
     await expect.poll(async () => page.evaluate(async id => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => { const request = indexedDB.open('dondocs');request.onsuccess = () => resolve(request.result);request.onerror = () => reject(request.error); });
