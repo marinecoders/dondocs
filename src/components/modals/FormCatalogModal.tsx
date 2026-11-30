@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { fuzzyMatch } from '@/lib/fuzzyMatch';
-import { catalogCategories, useFormCatalog } from '@/services/formCatalog';
+import { useFormCatalog } from '@/services/formCatalog';
 import { useFormStore } from '@/stores/formStore';
 import type { FormType } from '@/types/document';
 
@@ -78,7 +78,10 @@ export function FormCatalogModal({
     if (resultsRef.current) resultsRef.current.scrollTop = 0;
   }, [query, category]);
 
-  const categories = catalogCategories(catalog);
+  const categories = useMemo(() => [...new Set([
+    ...catalog.map(form => form.category),
+    ...referenceEditions.flatMap(form => form.downloadCategory ? [form.downloadCategory] : []),
+  ])].sort(), [catalog]);
   const shown = useMemo(() => {
     return catalog
       .filter((f) => !category || f.category === category)
@@ -115,7 +118,7 @@ export function FormCatalogModal({
           />
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-1.5" role="group" aria-label="Filter by category">
+        <div className="flex max-h-[22dvh] shrink-0 flex-wrap gap-1.5 overflow-y-auto" role="group" aria-label="Filter by category">
           <Button
             type="button"
             size="sm"

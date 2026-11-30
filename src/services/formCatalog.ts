@@ -74,8 +74,3 @@ export function useFormCatalog(): CatalogForm[] {
     [configForms],
   );
 }
-
-/** Categories present in the catalog, alphabetical. */
-export function catalogCategories(forms: CatalogForm[]): string[] {
-  return [...new Set(forms.map((f) => f.category))].sort();
-}
