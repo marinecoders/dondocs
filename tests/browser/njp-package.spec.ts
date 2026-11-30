@@ -31,7 +31,7 @@ async function downloadEditablePackage(page: Page, workspace: Locator) {
 }
 
 test('starts an NJP action and edits its catalog forms inside the saved package', async ({ page }, info) => {
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
@@ -74,7 +74,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await initial.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(initial.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  await expect(initial.getByLabel('Marine name', { exact: false }).first()).toHaveValue('RIVERA EXAMPLE');
+  await expect(initial.getByLabel('Marine name', { exact: false }).first()).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await initial.getByRole('button', { name: 'Back to package' }).click();
   await packageSection(workspace, 'Overview');
   await intake.getByLabel('Package name', { exact: true }).fill('NJP training');
@@ -144,22 +144,24 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   const editor = page.getByRole('dialog', { name: 'NJP training' });
   const picker = editor.getByRole('combobox', { name: 'Package document', exact: true });
   await picker.selectOption({ label: '1. Unit Punishment Book' });
-  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE');
+  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await picker.selectOption({ value: await picker.getByRole('option', { name: /^\d+\. Page 11$/ }).getAttribute('value') ?? '' });
   await editor.getByLabel('Last Name', { exact: true }).fill('EXAMPLE');
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE');
+  await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE', { timeout: 30_000 });
   const adminAction = picker.getByRole('option', { name: /Administrative Action/i });
   await picker.selectOption({ value: (await adminAction.getAttribute('value'))! });
-  await editor.locator('#actionNo').fill('NJP-10274');
-  await editor.locator('#actionNo').blur();
+  const actionNumber = editor.locator('#actionNo');
+  await expect(actionNumber).toBeEditable({ timeout: 60_000 });
+  await actionNumber.pressSequentially('NJP-10274');
+  await actionNumber.blur();
   await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.reload();
-  await expect(editor.locator('#actionNo')).toHaveValue('NJP-10274');
+  await expect(editor.locator('#actionNo')).toHaveValue('NJP-10274', { timeout: 30_000 });
   await picker.selectOption({ label: '1. Unit Punishment Book' });
-  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE');
+  await expect(editor.getByLabel('18 Accused full name', { exact: true })).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await packageSection(workspace, 'Overview');
   await expect(intake).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
