@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { PackageRevision } from '@/lib/actionPackages';
 import { readFormLocation, rememberFormLocation } from '@/lib/packageFormLocation';
@@ -27,6 +27,16 @@ export function PackageDocumentSwitcher({ revision, names, memberId, disabled, o
 export function PackageEditorOutline({ revision, names, memberId, disabled, onSelect }: Props) {
   const listId = useId();
   const [open, setOpen] = useState(() => readFormLocation('editor-outline') !== 'collapsed');
+  const list = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = list.current;
+    const selected = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!open || !nav?.clientHeight || !selected) return;
+    const bounds = nav.getBoundingClientRect();
+    const row = selected.getBoundingClientRect();
+    if (row.top < bounds.top) nav.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) nav.scrollTop += row.bottom - bounds.bottom;
+  }, [open, memberId]);
   const label = open ? 'Hide package outline' : 'Show package outline';
   return <aside className={`hidden min-h-0 shrink-0 flex-col border-r lg:flex ${open ? 'w-48 xl:w-56' : 'w-11'}`}>
     <div className="flex items-center justify-between gap-1 px-1 py-2">
@@ -36,7 +46,7 @@ export function PackageEditorOutline({ revision, names, memberId, disabled, onSe
         {open ? <PanelLeftClose /> : <PanelLeftOpen />}
       </Button>
     </div>
-    <nav aria-label="Package outline" id={listId} hidden={!open} className="min-h-0 overflow-y-auto px-1 pb-2">
+    <nav ref={list} aria-label="Package outline" id={listId} hidden={!open} className="min-h-0 overflow-y-auto px-1 pb-2">
       <ol>{revision.members.map((item, index) => <li key={item.id}>
         <button type="button" disabled={disabled} aria-current={item.id === memberId ? 'page' : undefined}
           className="flex w-full items-baseline gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:font-semibold"
