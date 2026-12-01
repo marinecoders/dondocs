@@ -89,7 +89,7 @@ export function PackageMemberNavigation({ revision, history, members, selectedId
         {row}
       </div>;
   });
-  return <nav aria-label="Package documents" className="min-w-0 space-y-2 lg:sticky lg:top-0 lg:self-start">
+  return <nav aria-label="Package documents" className={`min-w-0 space-y-2 lg:self-start ${revision.templateState ? '' : 'lg:sticky lg:top-0'}`}>
     <label className="block text-sm lg:hidden">Document to inspect
       <select aria-label="Document to inspect" className="mt-1 w-full min-w-0 rounded border bg-background p-2"
         value={selectedId ?? ''} disabled={disabled} onChange={event => onSelect(event.target.value)}>

@@ -83,7 +83,7 @@ export function PackageRecipeDocuments({ record, revisionId, onCompleteDetails, 
       {slots.map(row => {
         const memberId = row.memberId;
         const files = !memberId ? [] : revision.members.filter(member => member.id === row.memberId || member.kind === 'original' && member.evidenceSlotId === row.memberId);
-        const upload = row.multiple ? 'Add files' : row.blank ? 'Attach completed original' : 'Add PDF';
+        const upload = row.multiple ? 'Add files' : row.blank ? 'Attach completed PDF' : 'Add PDF';
         return <li key={row.key} className="flex flex-wrap items-center justify-between gap-3 py-2">
           <div className="min-w-0"><span className="break-words text-sm font-medium">{row.label}</span>
             {row.multiple && files.length > 0 && <details className="text-sm"><summary>{files.length} {files.length === 1 ? 'file' : 'files'}</summary>

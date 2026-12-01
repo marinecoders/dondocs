@@ -21,7 +21,7 @@ test('starts a dependency application with the official blank and a slot for the
   const blankButton = workspace.getByRole('list', { name: 'Document requirements' }).getByRole('listitem').filter({ hasText: 'NAVMC 10922' }).getByRole('button', { name: 'Download blank', exact: true });
   const blank = await downloadBrowserPdf(page, info.project.name, () => blankButton.click(), /^NAVMC[ _]10922[ _]-[ _]Dependency[ _]Application\.pdf$/);
   const slot = workspace.getByRole('listitem').filter({ hasText: 'Completed and signed NAVMC 10922' });
-  const input = slot.getByLabel('Attach completed original for Completed and signed NAVMC 10922');
+  const input = slot.getByLabel('Attach completed PDF for Completed and signed NAVMC 10922');
   await input.setInputFiles({ name: 'official-blank.pdf', mimeType: 'application/pdf', buffer: blank });
   await expect(workspace.getByRole('alert').filter({ hasText: 'This is the blank form' })).toBeVisible();
   await workspace.getByRole('button', { name: 'What changed?', exact: true }).click();
