@@ -1,3 +1,5 @@
+import { officialEdition } from '@/services/forms/nativeCatalog';
+import { officialAnswerIssues } from '@/services/forms/officialAnswerRules';
 import type { PackageDeliveryChoice } from './packageDeliveryChoices';
 import { activePackageSignatureLabels, officialSignatureLabels, packageSignatureFieldLabel } from './packageSignatureFieldLabel';
 import { matchesExpectedForm, missingAnswerGroups, missingPackageSignatures, officialFormCompletionIssues, scanReviewIssue } from './packageFormCompletion';
@@ -34,7 +36,7 @@ export interface PackageRequirementsInspection {
   ready: boolean;
   items: PackageRequirementFinding[];
 }
-interface InspectionOptions { readAsset?: (asset: PackageAsset) => Promise<ArrayBuffer>; signal?: AbortSignal }
+interface InspectionOptions { referenceRevision?: PackageRevision; participantId?: string; readAsset?: (asset: PackageAsset) => Promise<ArrayBuffer>; signal?: AbortSignal }
 
 async function validateMember(input: PackageMember, read: (asset: PackageAsset) => Promise<ArrayBuffer>, signal?: AbortSignal, keepOriginal = false) {
   const member = packageMemberSchema.parse(input);
@@ -63,10 +65,48 @@ export async function inspectPackageRequirements(revision: PackageRevision, oper
   return inspectResolvedRequirements(revision, requirements, operation, options);
 }
 
+function normalizePdfText(value: string) {
+  return value.trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+async function compareSourceFields(rule: FormCompletion, actualFields: ReadonlyMap<string, string>, reference: PackageRevision,
+  participantId: string | undefined, readSource: (member: PackageMember) => Promise<ArrayBuffer | undefined>,
+  readAnswers: (member: PackageMember, bytes: ArrayBuffer) => ReturnType<typeof import('@/services/forms/readRequiredPdfFields').readPdfAnswerStates>) {
+  const issues: string[] = [];
+  for (const comparison of rule.matchingPdfFields ?? []) {
+    const slot = reference.templateState?.instances.find(instance => instance.memberKey === comparison.memberKey &&
+      instance.participantId === participantId && instance.condition === true && !instance.suppressed);
+    const source = slot && reference.members.find(item => item.id === slot.memberId);
+    if (!source || !rule.expectedForm) {
+      issues.push('The matching source document is unavailable.');
+      continue;
+    }
+    const bytes = await readSource(source);
+    if (!await matchesExpectedForm(source, rule.expectedForm, bytes)) {
+      issues.push('The source document must use the same official form edition.');
+      continue;
+    }
+    const captured = bytes && (await readAnswers(source, bytes)).textValues;
+    const form = source.kind === 'native' && source.session.genericForm;
+    const sourceKeys = form && new Map(Object.entries(form.definition.fields)
+      .flatMap(([key, definition]) => (definition.sourceIds ?? []).map(name => [name, key] as const)));
+    for (const field of comparison.fields) {
+      const sourceName = field.sourceName ?? field.name;
+      const key = sourceKeys && sourceKeys.get(sourceName);
+      const expected = form && key ? form.answers[key] ?? '' : captured?.get(sourceName);
+      const actual = actualFields.get(field.name);
+      if (typeof expected !== 'string' || actual === undefined ||
+          (!field.optional && !actual.trim()) || normalizePdfText(expected) !== normalizePdfText(actual))
+        issues.push(field.label + ' must match ' + source.label + '.');
+    }
+  }
+  return issues;
+}
+
 async function inspectResolvedRequirements(revision: PackageRevision, requirements: PackageRequirements | undefined, operation: PackageRequirementOperation, options: InspectionOptions): Promise<PackageRequirementsInspection> {
   const originalsNeeded = new Set(requirements?.items.flatMap(item =>
     operation === 'pdf' && item.kind === 'document' && item.condition === 'active' && item.operations.includes(operation)
-    && (item.completion?.answerGroups?.length || item.completion?.expectedForm || item.completion?.requiredPdfFields?.length || item.completion?.pdfSelections?.length) && item.memberId ? [item.memberId] : []));
+    && (item.completion?.answerGroups?.length || item.completion?.expectedForm || item.completion?.requiredPdfFields?.length || item.completion?.pdfSelections?.length || item.completion?.matchingPdfFields?.length) && item.memberId ? [item.memberId] : []));
   const answeredByMember = new Map<string, ReturnType<typeof import('@/services/forms/readRequiredPdfFields').readPdfAnswerStates>>();
   const readAnswers = (member: PackageMember, bytes: ArrayBuffer) => {
     const key = member.kind === 'original' ? member.original.sha256 : member.revisionId;
@@ -77,12 +117,23 @@ async function inspectResolvedRequirements(revision: PackageRevision, requiremen
     }
     return pending;
   };
-  const knownPeople = new Set([...(revision.information?.participants.map(person => person.id) ?? []),
-    ...Object.values(revision.templateState?.answers.groups ?? {}).flatMap(people => people.map(person => person.id)),
-    ...Object.values(revision.templateState?.appliedAnswers?.groups ?? {}).flatMap(people => people.map(person => person.id))]);
+  const reference = options.referenceRevision ?? revision;
+  const knownPeople = new Set([...(reference.information?.participants.map(person => person.id) ?? []),
+    ...Object.values(reference.templateState?.answers.groups ?? {}).flatMap(people => people.map(person => person.id)),
+    ...Object.values(reference.templateState?.appliedAnswers?.groups ?? {}).flatMap(people => people.map(person => person.id))]);
   const members = new Map(revision.members.map(member => [member.id, member]));
   if (members.size !== revision.members.length) throw new Error("The package has duplicate captured member identities.");
-  const checked = new Map<string, ReturnType<typeof validateMember>>(), items: PackageRequirementFinding[] = [];
+  const checked = new Map<string, ReturnType<typeof validateMember>>();
+  const validate = (member: PackageMember, keepBytes: boolean) => {
+    const key = JSON.stringify([member.id, member.revisionId, keepBytes]);
+    let pending = checked.get(key);
+    if (!pending) {
+      pending = validateMember(member, options.readAsset ?? readPackageAsset, options.signal, keepBytes);
+      checked.set(key, pending);
+    }
+    return pending;
+  };
+  const items: PackageRequirementFinding[] = [];
   for (const requirement of requirements?.items ?? []) {
     options.signal?.throwIfAborted();
     const base = { id: requirement.id, label: requirement.label, kind: requirement.kind,
@@ -104,9 +155,7 @@ async function inspectResolvedRequirements(revision: PackageRevision, requiremen
       continue;
     }
     try {
-      let validation = checked.get(member.id);
-      if (!validation) { validation = validateMember(member, options.readAsset ?? readPackageAsset, options.signal, originalsNeeded.has(member.id)); checked.set(member.id, validation); }
-      const originalBytes = await validation; options.signal?.throwIfAborted();
+      const originalBytes = await validate(member, originalsNeeded.has(member.id)); options.signal?.throwIfAborted();
       if (operation === 'review' && typeof requirement.completion?.reviewedScan === 'string') {
         const issue = scanReviewIssue(member, requirement.completion.reviewedScan);
         if (issue) {
@@ -117,14 +166,25 @@ async function inspectResolvedRequirements(revision: PackageRevision, requiremen
       }
       if (operation === 'pdf') {
         const rule = requirement.completion;
+        const answerRules = rule?.expectedForm && officialEdition(rule.expectedForm.id, rule.expectedForm.edition)?.answerRules;
         const corrections: NonNullable<PackageRequirementFinding['corrections']> = [];
         const issues = officialFormCompletionIssues(member, rule, (_, target) => { if (target) corrections.push(target); });
         if (rule?.expectedForm && !await matchesExpectedForm(member, rule.expectedForm, originalBytes)) {
           issues.push('This slot needs the maintained form and edition named in the recipe.');
           if (member.kind === 'original' && !member.signedOriginal) corrections.push({ kind: 'replace', label: 'Replace PDF' });
-        } else if ((rule?.requiredPdfFields?.length || rule?.answerGroups?.length || rule?.pdfSelections?.length) && originalBytes) {
+        } else if (rule?.matchingPdfFields?.length && !originalBytes) {
+          issues.push('A returned original PDF is required to compare these fields.');
+        } else if (originalBytes && rule && (answerRules || rule.requiredPdfFields?.length || rule?.answerGroups?.length || rule?.pdfSelections?.length || rule?.matchingPdfFields?.length)) {
           const fields = await readAnswers(member, originalBytes);
           const answerIssues = missingAnswerGroups(rule.answerGroups, fields.answered).map(group => group.label);
+          if (answerRules) {
+            const answer = (name: string) => fields.textValues.get(name) ?? (fields.answered.has(name) ? false : undefined);
+            answerIssues.push(...officialAnswerIssues(answerRules, answer, name => fields.checked.has(name)).map(issue => issue.message));
+          }
+          if (rule.matchingPdfFields?.length) {
+            answerIssues.push(...await compareSourceFields(rule, fields.textValues, reference,
+              requirement.participantId, source => validate(source, true), readAnswers));
+          }
           if (rule.pdfSelections?.length) {
             const { missingPdfSelections } = await import('@/services/forms/readRequiredPdfFields');
             answerIssues.push(...missingPdfSelections(fields, rule.pdfSelections).map(selection => selection.label));
@@ -180,7 +240,7 @@ export async function verifyRevisionForEvidence(member: PackageMember, rules: Fo
   }
   const revision: PackageRevision = { id: 'selection', createdAt: 0, members: [member], outputs: [] };
   const requirements: PackageRequirements = { version: 1, items: rules.map((completion, i) => ({
-    id: `rule-${i}`, label: member.label, kind: 'document', operations: ['pdf'], condition: 'active', memberId: member.id, completion,
+    id: `rule-${i}`, label: member.label, kind: 'document', operations: ['pdf'], condition: 'active', memberId: member.id, completion, ...(options.participantId && { participantId: options.participantId }),
   })) };
   requireSatisfied(await inspectResolvedRequirements(revision, requirements, 'pdf', options));
 }
@@ -256,7 +316,7 @@ export async function captureRequirementVersions(record: ActionPackage, next: Pa
     const prior = current.requirements?.items.find(existing => existing.id === item.id);
     if (prior?.kind === 'document' && prior.memberId === item.memberId && prior.memberRevisionId === item.memberRevisionId) continue;
     const source = resolvePackageRevisionSource(record, { memberId: item.memberId, revisionId: item.memberRevisionId });
-    await verifyRevisionForEvidence(source, item.completion ? [item.completion] : [], { signal });
+    await verifyRevisionForEvidence(source, item.completion ? [item.completion] : [], { signal, referenceRevision: current, participantId: item.participantId });
     if (members.some(member => member.id === source.id && member.revisionId === source.revisionId)) continue;
     const key = JSON.stringify([source.id, source.revisionId]);
     let copy = copies.get(key);

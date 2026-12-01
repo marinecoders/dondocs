@@ -1,6 +1,6 @@
 import { FORM_TYPE_LABELS, formTypeLabel } from '@/types/document';
 import { createBlankSession, prepareSessionState } from '@/stores/documentStore';
-import { supportsOfficialSigning, identifyOfficialOriginal, officialEdition, nativeSigningFormId, officialFormChoices } from '@/services/forms/nativeCatalog';
+import { hasNativeWidgets, supportsOfficialSigning, identifyOfficialOriginal, officialEdition, nativeSigningFormId, officialFormChoices } from '@/services/forms/nativeCatalog';
 import { loadPackageFormDefinition } from './packageFormFields';
 import { captureExportFormTemplates } from '@/services/exports/formTemplates';
 import { captureDocumentRevision } from './capturedDocument';
@@ -22,7 +22,7 @@ async function officialFormStarter(formId: string, catalogLabel?: string, pinned
   if (!label) throw new Error('This form is unavailable.');
   const session = createBlankSession(formId);
   if (builtin && edition && session.forms) session.forms.officialPdfEdition = edition.edition;
-  if (!builtin && (!edition || edition.format === 'acroform')) {
+  if (!builtin && (!edition || hasNativeWidgets(edition.format))) {
     const definition = edition ? await loadPackageFormDefinition(edition) : await (await import('@/services/formRegistry')).configForFormType(formId);
     if (!definition || definition.formId !== formId || edition && definition.nativePdfEdition !== edition.edition)
       throw new Error('The form definition does not match the selected edition.');
