@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { OfficialFormSigning } from '@/components/OfficialFormSigning';
 
 vi.mock('@/components/pdf/pdfConfig', () => ({ HARDENED_PDF_OPTIONS: {} }));
@@ -22,6 +22,7 @@ it.each(['previous', undefined])('requires an explicit choice for an unavailable
   render(<OfficialFormSigning beforeSign={async () => {}} initialField={initialField} onSave={vi.fn()} record={{
     format: 'dondocs-official-signing-v1', filename: 'Training.pdf', id: 'sample', data: '', revisions: [{ length: 1, sha256: 'digest' }],
   }} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Review for signing' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Review for signing' }));
   const selector = await screen.findByRole('combobox', { name: 'Signature field' });
   expect(selector).toHaveValue('');

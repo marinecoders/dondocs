@@ -278,6 +278,7 @@ for (const entry of ['document', 'field'] as const) {
     const location = signing.getByRole('combobox', { name: 'Signature field', exact: true });
     if (entry === 'document') {
       await expect(location).toHaveValue('');
+      await expect(signing.getByRole('button', { name: 'Connect CAC' })).toBeDisabled();
       await location.selectOption('9 NJP AUTHORITY SIGNATURE');
     }
     await expect(location).toHaveValue('9 NJP AUTHORITY SIGNATURE');

@@ -26,6 +26,7 @@ interface SigningRecordsProps {
   initialField?: string;
   initialReturnFile?: File;
   initialHandoffId?: string;
+  inspectExisting?: boolean;
   signatureLabels?: ReadonlyMap<string, string>;
   packageScoped?: boolean;
   onAttachHandwritten?: AttachHandwritten;
@@ -45,7 +46,7 @@ export default function SigningWorkspace({ open, onOpenChange, ...records }: Sig
   </DialogContent></Dialog>{navigation.prompt}</SigningNavigationContext.Provider>;
 }
 
-function SigningRecords({ initialRecordId, initialField, initialReturnFile, initialHandoffId, signatureLabels, beforeSign, onCorrect, onAttach, onAttachHandwritten, packageScoped = false }: SigningRecordsProps) {
+function SigningRecords({ initialRecordId, initialField, inspectExisting, initialReturnFile, initialHandoffId, signatureLabels, beforeSign, onCorrect, onAttach, onAttachHandwritten, packageScoped = false }: SigningRecordsProps) {
   const { navigate } = useSigningNavigation();
   const [records, setRecords] = useState<OfficialSigningRecord[]>([]);
   const [selected, setSelected] = useState(initialRecordId ?? '');
@@ -125,7 +126,7 @@ function SigningRecords({ initialRecordId, initialField, initialReturnFile, init
         <option value="">PDF handoffs and placement</option>
         {records.map(item => <option key={item.id} value={item.id}>{item.filename} · Revision {item.revisions.length}</option>)}
       </select></label>}
-    {record ? <OfficialFormSigning signatureLabels={record.id === initialRecordId ? signatureLabels : undefined} initialReturnFile={initialRecordId === record.id ? initialReturnFile : undefined} key={record.id} record={record} beforeSign={beforeSign} onCorrect={onCorrect} initialField={record.id === initialRecordId ? initialField : undefined} onAttach={onAttach}
+    {record ? <OfficialFormSigning inspectExisting={record.id === initialRecordId && inspectExisting} signatureLabels={record.id === initialRecordId ? signatureLabels : undefined} initialReturnFile={initialRecordId === record.id ? initialReturnFile : undefined} key={record.id} record={record} beforeSign={beforeSign} onCorrect={onCorrect} initialField={record.id === initialRecordId ? initialField : undefined} onAttach={onAttach}
       onSave={saved => setRecords(rows => rows.map(item => item.id === saved.id ? saved : item))} />
       : loaded && !onAttach ? <SigningEditor packageScoped={packageScoped} onAttachHandwritten={selected === initialRecordId ? onAttachHandwritten : undefined} key={selected} openedNotice={openedNotice} initialHandoffId={selected === initialRecordId ? initialHandoffId : undefined} initialReturnFile={selected === initialRecordId ? initialReturnFile : undefined} initialRecordId={selected || undefined} /> : <p role="status">{loaded ? 'This signing file is unavailable.' : 'Opening signing records…'}</p>}
     {record && !onAttach && !packageScoped && <Button variant="ghost" size="sm" onClick={async () => {

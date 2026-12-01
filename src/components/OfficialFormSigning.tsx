@@ -5,7 +5,7 @@ import { readUnlockedFields, editOfficialPdf, type EditableSignedField } from '@
 import { CacSignatureAppearance } from './CacSignatureAppearance';
 import { OfficialSignatureLocation } from './OfficialSignatureLocation';
 import { officialEdition } from '@/services/forms/nativeCatalog';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { confirmSigningDisclosure } from './signingDisclosure';
 import { officialRevisionBytes, saveOfficialRevision, type OfficialSigningRecord } from '@/lib/officialSigning';
@@ -15,12 +15,12 @@ import { MAX_SIGNING_PDF_BYTES } from '@/lib/manualSignatureFields';
 
 export type BeforeOfficialSignature = (field: string, bytes: ArrayBuffer) => Promise<void>;
 export type SigningCorrection = (target: PackageDestination, signatureField: string) => void;
-type Props = { initialReturnFile?: File; onCorrect?: SigningCorrection; initialField?: string; signatureLabels?: ReadonlyMap<string, string>; beforeSign?: BeforeOfficialSignature; record: OfficialSigningRecord; onSave(record: OfficialSigningRecord): void;
+type Props = { inspectExisting?: boolean; initialReturnFile?: File; onCorrect?: SigningCorrection; initialField?: string; signatureLabels?: ReadonlyMap<string, string>; beforeSign?: BeforeOfficialSignature; record: OfficialSigningRecord; onSave(record: OfficialSigningRecord): void;
   onAttach?(record: OfficialSigningRecord, inspection: OfficialInspection): Promise<void> };
 
 interface PendingSignature { bytes: Uint8Array; field: string; sourceSha256: string }
 
-export function OfficialFormSigning({ record, initialField, signatureLabels, initialReturnFile, beforeSign, onCorrect, onSave, onAttach }: Props) {
+export function OfficialFormSigning({ record, initialField, inspectExisting, signatureLabels, initialReturnFile, beforeSign, onCorrect, onSave, onAttach }: Props) {
   const [pendingReturn, setPendingReturn] = useState(initialReturnFile);
   const session = useSyncExternalStore(subscribeSigningSession, currentSigningSession);
   const disconnectPending = useSyncExternalStore(subscribeSigningSession, isDisconnectPending);
@@ -67,6 +67,10 @@ export function OfficialFormSigning({ record, initialField, signatureLabels, ini
   const correction = checked?.target?.correction;
   const signedCorrection = (checked?.signedOriginal || record.revisions.length > 1) && correction?.kind === 'edit' ? correction : undefined;
   const chooseField = !initialField;
+  const [localFields, setLocalFields] = useState<{ digest: string; available: boolean }>();
+  const reportLocalFields = useCallback((digest: string, available: boolean) => setLocalFields({ digest, available }), []);
+  const needsFieldChoice = !inspectExisting && !pendingReturn && record.revisions.length === 1 && !field
+    && (localFields?.digest !== latest.sha256 || localFields.available);
   const selectInspection = (value: OfficialInspection) => {
     const available = value.fields.filter(item => !item.locked && !item.signed);
     setInspection({ ...value, fields: value.fields.map(item => ({ ...item, label: fieldLabels.current?.get(item.name) || item.label })) });
@@ -206,7 +210,7 @@ export function OfficialFormSigning({ record, initialField, signatureLabels, ini
       onSave={changes => void run(signal => saveFields(changes, signal))} onCancel={() => setEditor(undefined)} /></fieldset>}
     <fieldset disabled={busy || editor?.digest === latest.sha256} className="space-y-3">
       <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)]">
-        <OfficialSignatureLocation signatureLabels={signatureLabels} requireChoice={chooseField} key={latest.sha256} initiallyOpen record={record} choice={field}
+        <OfficialSignatureLocation onLocalFields={reportLocalFields} signatureLabels={signatureLabels} requireChoice={chooseField} key={latest.sha256} initiallyOpen record={record} choice={field}
           connected={!!session} inspectedFields={inspected ? inspection?.fields : undefined}
           onChoice={value => { setField(value); setUnavailable(''); setReviewed(false); setFinalize(false); }} />
         <div className="min-w-0 space-y-3">
@@ -233,7 +237,7 @@ export function OfficialFormSigning({ record, initialField, signatureLabels, ini
               ? <Button variant="outline" onClick={() => void run(signal => refreshCard(session, signal))}>
                 {identities.length ? 'Refresh card' : 'Retry card'}
               </Button>
-              : <Button onClick={() => void run(signal => prepareSigning(signal, signedCorrection?.fieldKey))}>{session ? 'Review for signing' : 'Connect CAC'}</Button>)}
+              : <Button disabled={needsFieldChoice} onClick={() => void run(signal => prepareSigning(signal, signedCorrection?.fieldKey))}>{session ? 'Review for signing' : 'Connect CAC'}</Button>)}
             {disconnectPending && <span role="status" className="text-sm">Waiting for disconnect confirmation</span>}
             {(session || disconnectPending) && <Button variant="ghost" onClick={() => void run(async signal => {
               setInspectedSession(undefined); setInspection(undefined); setIdentities([]); setCertificate(''); setReviewed(false);

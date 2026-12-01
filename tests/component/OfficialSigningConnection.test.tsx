@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OfficialFormSigning } from '@/components/OfficialFormSigning';
 import { disconnectSigningCompanion } from '@/services/forms/signingBridge';
 import { portableResourceDigest } from '@/lib/portableResources';
 import type { OfficialSigningRecord } from '@/lib/officialSigning';
 
-vi.mock('@/components/OfficialSignatureLocation', () => ({ OfficialSignatureLocation: () => null }));
+vi.mock('@/services/forms/signatureLayout', () => ({ readSignatureLayout: async () => ({ sizes: [], slots: [] }) }));
+vi.mock('@/components/pdf/pdfConfig', () => ({ HARDENED_PDF_OPTIONS: {} }));
 const disclosure = vi.hoisted(() => vi.fn());
 vi.mock('@/components/signingDisclosure', () => ({ confirmSigningDisclosure: disclosure }));
 
@@ -38,6 +39,7 @@ it('requires disclosure for each document and reuses native approval from a pack
   vi.stubGlobal('fetch', fetch);
   const pkg = render(<OfficialFormSigning record={record} onSave={vi.fn()} beforeSign={vi.fn()} />);
   expect(paths).toEqual([]);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Connect CAC' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Connect CAC' }));
   expect(await screen.findByRole('button', { name: 'Retry card' })).toBeEnabled();
   expect(paths).toEqual(['/session', '/inspect', '/identities']);
@@ -48,6 +50,7 @@ it('requires disclosure for each document and reuses native approval from a pack
 
   disclosure.mockRejectedValueOnce(new Error('Inspection cancelled.'));
   render(<OfficialFormSigning record={{ ...record, filename: 'Second.pdf' }} onSave={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Review for signing' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Review for signing' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Inspection cancelled.');
   expect(paths).toEqual(['/session', '/inspect', '/identities', '/identities']);
