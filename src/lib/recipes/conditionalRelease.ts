@@ -21,13 +21,23 @@ export async function conditionalRelease(): Promise<MaintainedRecipe> {
   const expiration = field('valid_until');
   const approvedMark = field('approved');
   const disapprovedMark = field('disapproved');
-  const authorityAnswers = [
+  const requestDates = [
+    { label: 'Item 3.e member signing date', alternatives: [[field('member_date')]] },
+    { label: 'Item 4.d recruiter signing date', alternatives: [[field('recruiter_date')]] },
+  ];
+  const returnAddress = [
     ['authority_street', 'Item 6.d mailing street'],
     ['authority_city', 'Item 6.d mailing city'],
     ['authority_state', 'Item 6.d mailing state'],
     ['authority_zip', 'Item 6.d mailing ZIP code'],
-    ['authority_date', 'Item 6.f authority date'],
-  ].map(([id, label]) => ({ label, alternatives: [[field(id)]] }));
+  ].map(([id, label]) => ({ name: field(id), label }));
+  const authorityAnswers = [
+    { name: field('authority_name'), label: 'Item 6.a authority name' },
+    { name: field('authority_title'), label: 'Item 6.b authority title' },
+    { name: field('authority_phone'), label: 'Item 6.c authority phone number' },
+    ...returnAddress,
+    { name: field('authority_date'), label: 'Item 6.f authority date' },
+  ].map(({ name, label }) => ({ label, alternatives: [[name]] }));
   const decisionSelections = (isApproved: boolean) => [
     { field: approvedMark, expected: isApproved, label: isApproved ? 'Approval must be selected.' : 'Approval must be clear.' },
     { field: disapprovedMark, expected: !isApproved, label: isApproved ? 'Disapproval must be clear.' : 'Disapproval must be selected.' },
@@ -44,13 +54,12 @@ export async function conditionalRelease(): Promise<MaintainedRecipe> {
         { id: 'request', label: 'Preparing the request' }, { id: 'approved', label: 'Release approved' },
         { id: 'disapproved', label: 'Release disapproved' }, { id: 'completed', label: 'Enlisted or appointed' },
       ] }),
-    ], { revision: '3', requirements: [
+    ], { revision: '4', requirements: [
       { id: 'endorsement-authority', kind: 'confirmation', label: 'Confirm the O-5 or O-6 commanding officer endorsed the request, or the general officer for a G-level command',
         operations: ['pdf'] },
       { id: 'request-signed', memberKey: 'request', kind: 'document', label: 'Member and recruiter signatures',
-        operations: ['pdf'], completion: { expectedForm: edition, signatureFields: [
-          field('member_signature'), field('recruiter_signature'),
-        ] } },
+        operations: ['pdf'], completion: { expectedForm: edition, answerGroups: requestDates,
+          signatureFields: [field('member_signature'), field('recruiter_signature')] } },
       { id: 'approval', memberKey: 'decision-form', kind: 'document', label: 'Approved release and expiration',
         operations: ['pdf'], when: approvalOnFile, completion: { expectedForm: edition, requiredPdfFields: [expiration], pdfSelections: decisionSelections(true) } },
       { id: 'disapproval', memberKey: 'decision-form', kind: 'document', label: 'Disapproval and explanation in remarks',
@@ -75,10 +84,14 @@ export async function conditionalRelease(): Promise<MaintainedRecipe> {
         role: 'supporting-document', required: true, when: completed, completion: { expectedForm: edition, signatureFields: [
             field('member_signature'), field('recruiter_signature'), field('authority_signature'), field('certifier_signature'),
           ],
-          answerGroups: authorityAnswers, requiredPdfFields: [expiration, field('oath_component'), field('certifier_date')],
+          answerGroups: [...requestDates, ...authorityAnswers], requiredPdfFields: [expiration, field('oath_component'), field('certifier_date')],
           pdfSelections: decisionSelections(true), matchingPdfFields: [
             { memberKey: 'request', fields: sameRequest },
-            { memberKey: 'decision-form', fields: [...sameRequest, { name: field('oath_component'), sourceName: destination, label: 'Item 7 service or component' }, { name: expiration, label: 'Approval expiration' }] },
+            { memberKey: 'decision-form', fields: [
+              ...sameRequest, ...returnAddress,
+              { name: field('oath_component'), sourceName: destination, label: 'Item 7 service or component' },
+              { name: expiration, label: 'Approval expiration' },
+            ] },
           ] } },
       { key: 'oath', kind: 'attachment', label: 'Oath of enlistment or appointment', role: 'supporting-document', required: true, when: completed },
       { key: 'orders', kind: 'attachment', label: 'Orders showing the enlistment or commissioning date', role: 'supporting-document', required: true, when: completed },

@@ -49,6 +49,11 @@ it('checks all five printed dates in the editor, including leap days', async () 
     }
     for (const value of ['', '280229']) expect(validateAnswers(definition, { [key]: value }, {}, false)).toEqual([]);
   }
+  const dates = { authority_date: '270101', valid_until: '261231' };
+  expect(validateAnswers(definition, { ...dates, approved: true }, {}, false))
+    .toContainEqual(expect.objectContaining({ path: 'valid_until', code: 'date-order' }));
+  expect(validateAnswers(definition, { ...dates, approved: true, valid_until: '270101' }, {}, false)).toEqual([]);
+  expect(validateAnswers(definition, { ...dates, disapproved: true }, {}, false)).toEqual([]);
 });
 
 it('selects the request, returned decision, and final records independently by stage', async () => {
@@ -127,15 +132,24 @@ it('compares the certification copy with the saved request and decision before d
     return captureOriginalPackageMember({ name: 'training.pdf', data: Uint8Array.from(bytes).buffer }, 'supporting-document', true);
   }
   const identity = { target_component: 'USN', member_name: 'RIVERA, EXAMPLE', edipi: '0000000001' };
-  const decision = { ...identity, authority_street: '123 Training Lane', authority_city: 'Example', authority_state: 'VA', authority_zip: '22222', authority_date: '270101', approved: true, valid_until: '270301' };
+  const request = { ...identity, member_date: '261231', recruiter_date: '261231' };
+  const decision = { ...request, authority_name: 'MORGAN, EXAMPLE', authority_title: 'Training Official',
+    authority_phone: '202-555-0100', authority_street: '123 Training Lane', authority_city: 'Example',
+    authority_state: 'VA', authority_zip: '22222', authority_date: '270101', approved: true, valid_until: '270301' };
   const complete = { ...decision, oath_component: 'USN', certifier_date: '270201' };
-  for (const [key, answers] of [['request', identity], ['decision-form', decision]] as const) {
+  for (const [key, answers] of [['request', request], ['decision-form', decision]] as const) {
     const source = await pdf(answers);
     const slot = revision.templateState!.instances.find(item => item.memberKey === key)!;
     slot.condition = true;
     slot.memberId = source.id;
     revision.members.push(source);
   }
+  const { signatureFields: _requestSignatures, ...requestFields } =
+    template.program.requirements.find(requirement => requirement.id === 'request-signed')!.completion!;
+  await expect(verifyRevisionForEvidence(await pdf(request), [requestFields])).resolves.toBeUndefined();
+  await expect(verifyRevisionForEvidence(await pdf({ ...request, member_date: '' }), [requestFields])).rejects.toThrow('Item 3.e');
+  await expect(verifyRevisionForEvidence(await pdf({ ...request, recruiter_date: '' }), [requestFields])).rejects.toThrow('Item 4.d');
+
   const decisionRule = template.members.find(member => member.key === 'decision-form')!.completion!;
   const { signatureFields: _authoritySignature, ...decisionFields } = decisionRule;
   for (const [id, answers] of [
@@ -147,6 +161,12 @@ it('compares the certification copy with the saved request and decision before d
       verifyRevisionForEvidence(await pdf({ ...answers, ...overrides }), [decisionFields, stage], { referenceRevision: revision });
     await expect(checkDecision({})).resolves.toBeUndefined();
     await expect(checkDecision({ target_component: 'USAR' })).rejects.toThrow('Requested service or component must match');
+    for (const [key, item] of [['authority_name', '6.a'], ['authority_title', '6.b'], ['authority_phone', '6.c']])
+      await expect(checkDecision({ [key]: '' })).rejects.toThrow('Item ' + item);
+    if (id === 'approval') {
+      await expect(checkDecision({ valid_until: '261231' })).rejects.toThrow('The release expiration must be on or after');
+      await expect(checkDecision({ valid_until: '270101' })).resolves.toBeUndefined();
+    }
     await expect(checkDecision({ authority_city: '' })).rejects.toThrow('Item 6.d mailing city');
     await expect(checkDecision({ authority_date: '' })).rejects.toThrow('Item 6.f authority date');
   }
@@ -157,6 +177,11 @@ it('compares the certification copy with the saved request and decision before d
   await expect(check({ oath_component: 'USAR' })).rejects.toThrow('Item 7 service or component must match');
   for (const key of ['authority_street', 'authority_city', 'authority_state', 'authority_zip', 'authority_date'])
     await expect(check({ [key]: '' })).rejects.toThrow(/Item 6[.][df]/);
+  for (const [key, value] of Object.entries({ authority_street: '900 Other Lane', authority_city: 'Other',
+    authority_state: 'MD', authority_zip: '22223' })) {
+    await expect(check({ [key]: value })).rejects.toThrow(/Item 6.d mailing .* must match/);
+  }
+  await expect(check({ member_date: '' })).rejects.toThrow('Item 3.e');
   await expect(check({ certifier_date: '991332' })).rejects.toThrow('Certifier date must be a valid date');
   await expect(check({ authority_date: '270229' })).rejects.toThrow('Authority date must be a valid date');
   await expect(check({ member_name: 'OTHER, EXAMPLE' })).rejects.toThrow('Member name must match');

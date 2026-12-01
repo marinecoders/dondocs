@@ -278,6 +278,14 @@
           "label": "Certifier date"
         }
       ],
+      "shortDateOrder": [
+        {
+          "earlier": "form1[0].#subform[0].signedDate3[0]",
+          "later": "form1[0].#subform[0].TextField2[18]",
+          "whenChecked": "form1[0].#subform[0].a5[0]",
+          "message": "The release expiration must be on or after the authority signing date."
+        }
+      ],
       "exclusiveChecks": [
         {
           "fields": [
