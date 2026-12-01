@@ -275,3 +275,19 @@ test('moves a named package to Trash, undoes removal and restores it after reloa
   await openPackageWorkspace(page);
   await expect(row).toBeVisible();
 });
+
+test('tabs from the mobile document selector to the selected form', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
+  await page.goto('/');
+  const workspace = await openPackageWorkspace(page);
+  await newPackage(workspace);
+  await workspace.getByRole('button', { name: 'Start NJP', exact: true }).click();
+  await packageSection(workspace, 'Documents');
+  const editor = workspace.getByRole('button', { name: 'Edit form', exact: true });
+  await expect(editor).toBeEnabled();
+  await workspace.getByRole('combobox', { name: 'Document to inspect' }).focus();
+  // On macOS, Option-Tab includes buttons when WebKit uses its default keyboard settings.
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+  await expect(editor).toBeFocused();
+});

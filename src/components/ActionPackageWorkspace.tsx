@@ -1031,6 +1031,15 @@ function PackageDialog({
 
   }
   const comparedSource = comparison?.source;
+  const recipeActions = workspaceSection === 'documents' && record && readRecord && revision?.templateState && !library &&
+    <PackageRecipeDocuments guidesHost={guidesHost} key={revision.id} record={readRecord} revisionId={revision.id}
+      onIntakeSlot={editable ? intakeSlot => followDestination({ section: 'documents', panel: 'intake', intakeSlot }) : undefined}
+      onOpen={memberId => followDestination({ memberId })}
+      onAttach={editable ? (memberId, files, signed) => void run(async () => {
+        update(await attachPackageSlotFiles(record, revision.id, memberId, files, signed, operation.current?.signal));
+        setActiveMemberId(memberId);
+      }) : undefined}
+      onCompleteDetails={editable ? intakeQuestion => followDestination({ section: 'documents', panel: 'intake', intakeQuestion }) : undefined} />;
   const packageSearch = readRecord && revision && <details data-package-find className="min-w-0 rounded border p-2 sm:p-3">
           <summary className="cursor-pointer text-sm font-medium">{workspaceSection === 'documents' ? 'Find in package' : 'Search captured package'}</summary>
           <div className="min-w-0 pt-3"><Suspense fallback={<p role="status">Opening captured package search…</p>}>
@@ -1452,19 +1461,12 @@ function PackageDialog({
               }} />
           </Suspense>
                   </fieldset>
-                  <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-7">
+                  <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-3">
                     <h2 className="text-base font-medium">Documents</h2>
-                    {workspaceSection === 'documents' && record && revision?.templateState && !library &&
-                      <PackageRecipeDocuments guidesHost={guidesHost} key={revision.id} record={readRecord!} revisionId={revision.id}
-                        onIntakeSlot={editable ? intakeSlot => followDestination({ section: 'documents', panel: 'intake', intakeSlot }) : undefined}
-                        onOpen={memberId => followDestination({ memberId })}
-                        onAttach={editable ? (memberId, files, signed) => void run(async () => {
-                          update(await attachPackageSlotFiles(record, revision.id, memberId, files, signed, operation.current?.signal));
-                          setActiveMemberId(memberId);
-                        }) : undefined}
-                        onCompleteDetails={editable ? intakeQuestion => followDestination({ section: 'documents', panel: 'intake', intakeQuestion }) : undefined} />}
+                    {!selectedMember && recipeActions}
                     <div ref={documentsRef} tabIndex={-1} className="min-w-0 scroll-mt-4 space-y-4">
-{workspaceSection === 'documents' && packageSearch}
+<div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 [&>details[open]]:basis-full">
+                {workspaceSection === 'documents' && packageSearch}
               <details data-add-package-document key={record.id + revision.members.length} hidden={!editable} open={!!scopedAdd || !revision.members.length && !revision.templateState || undefined}><summary className="cursor-pointer text-sm font-medium">Add documents</summary><div className="mt-4">{editable && (
                 <div className="space-y-2 rounded border p-3">
                   <label className="block text-sm">
@@ -1525,6 +1527,7 @@ function PackageDialog({
                   </>} />
                 </div>
               )}</div></details>
+              </div>
               {editable && previousOrder?.packageId === record.id && previousOrder.revisionId === revision.id && <Button variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => {
                 const byId = new Map(revision.members.map(member => [member.id, member]));
                 const restored = previousOrder.memberIds.map(id => byId.get(id)!);
@@ -1533,7 +1536,7 @@ function PackageDialog({
                   else { await modify(restored); setPreviousOrder(undefined); }
                 });
               }}>Undo document reorder</Button>}
-              <div className="grid min-w-0 gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+              <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)] lg:grid-rows-[auto_1fr]">
               <PackageMemberNavigation history={readRecord?.revisions} revision={revision} members={revision.members} selectedId={selectedMember?.id} disabled={busy || typedDirty || templateDirty || upgradeDirty || rosterDirty} onSelect={inspectMember}
                 onMove={editable && !revision.templateState && !pendingPackageEdits ? (from, to, keyboard) => {
                   const members = [...revision.members];
@@ -1546,7 +1549,7 @@ function PackageDialog({
                       dialogRoot.current?.querySelector<HTMLButtonElement>(`[data-package-order-handle="${CSS.escape(from)}"]`)?.focus({ preventScroll: true }));
                   });
                 } : undefined} />
-              <ol className="min-w-0 space-y-3">
+              <ol className="min-w-0 space-y-3 lg:col-start-2 lg:row-span-2 lg:row-start-1">
                 {revision.members.map((member, index) => {
                   const route = endorsementRoutes?.get(member.id);
                   const linkedLetter = member.endorsementLink && revision.members.find(item => item.id === member.endorsementLink?.basicMemberId);
@@ -1589,7 +1592,7 @@ function PackageDialog({
                       className="package-workspace-member space-y-5 outline-none"
                     >
                       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <h3 className="min-w-0 flex-auto break-words font-medium">{index + 1}. {packageDocumentName(revision, member)}</h3>
+                        <h3 className="min-w-0 flex-auto break-words text-lg font-semibold">{index + 1}. {packageDocumentName(revision, member)}</h3>
                         {editable && <div className="flex flex-wrap items-center gap-2 empty:hidden">
                           {isEditableOfficialForm(member) && !working ? (
                             <Button size="sm" disabled={busy || pendingPackageEdits} onClick={() => openMemberEditor(member.id)}>Edit form</Button>
@@ -1844,6 +1847,7 @@ function PackageDialog({
                   );
                 })}
               </ol>
+              {selectedMember && recipeActions && <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-2">{recipeActions}</div>}
               </div>
               <div ref={setGuidesHost} className="empty:hidden" />
               </div>
