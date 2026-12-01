@@ -277,6 +277,7 @@ for (const entry of ['document', 'field'] as const) {
     const confirm = page.getByRole('button', { name: 'Continue to signing' });
     await expect(signing.or(confirm)).toBeVisible({ timeout: 45_000 });
     if (await confirm.isVisible()) await confirm.click();
+    await expect(page.getByText(/Official signature test · Document 1 of 1 · Package version/)).toBeVisible();
     const location = signing.getByRole('combobox', { name: 'Signature field', exact: true });
     if (entry === 'document') {
       await expect(location).toHaveValue('');
