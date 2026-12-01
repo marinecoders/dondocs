@@ -29,13 +29,14 @@ interface Props {
 export function PackageDeliveryPanel(props: Props) {
   return <DeliverySelection key={props.record.id} {...props} />;
 }
+type DeliveryDraft = Omit<PackageDeliverySelection, 'label'> & { label?: string };
 function DeliverySelection(props: Props) {
-  const [selection, setSelection] = useState<PackageDeliverySelection>({ label: 'Selected documents', purpose: 'recipient', scope: props.initialMemberIds ? 'selected' : 'complete', memberIds: props.initialMemberIds ?? [] });
+  const [selection, setSelection] = useState<DeliveryDraft>({ purpose: 'recipient', scope: props.initialMemberIds ? 'selected' : 'complete', memberIds: props.initialMemberIds ?? [] });
   const [recheck, setRecheck] = useState(false);
   return <DeliveryProfile key={props.record.sequence + ':' + props.revision.id} {...props} selection={selection}
     setSelection={setSelection} recheck={recheck} setRecheck={setRecheck} />;
 }
-type ProfileProps = Props & { selection: PackageDeliverySelection; setSelection(selection: PackageDeliverySelection): void;
+type ProfileProps = Props & { selection: DeliveryDraft; setSelection(selection: DeliveryDraft): void;
   recheck: boolean; setRecheck(value: boolean): void };
 function DeliveryProfile({ record, revision, disabled, busy, ports, run, signal, isCurrent, onPreparedChange, directDownload = false,
   onNavigate, canSign, visible = true, selection, setSelection, recheck, setRecheck }: ProfileProps) {
@@ -53,7 +54,8 @@ function DeliveryProfile({ record, revision, disabled, busy, ports, run, signal,
   const choice = purpose === 'recipient' ? choices?.find(item => selection.choiceId ? item.id === selection.choiceId : scope === 'complete' && item.complete) : undefined;
   const loadingChoices = purpose === 'recipient' && !!revision.templateState?.hasDeliveryChoices && !choices;
   const unavailableChoice = !!selection.choiceId && !choice;
-  const label = choice && selection.label === 'Selected documents' ? choice.label : selection.label;
+  const scopeLabel = choice?.label ?? (scope === 'complete' ? 'Complete package' : 'Selected files');
+  const label = selection.label ?? scopeLabel;
   const memberIds = choice?.memberIds ?? revision.members.filter(member => scope === 'complete' || selection.memberIds.includes(member.id)).map(member => member.id);
   const [prepared, setPrepared] = useState<PreparedPackageDelivery | null>(null), [approved, setApproved] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState('');
   const includedIds = new Set(prepared?.members.map(member => member.id));
@@ -122,7 +124,7 @@ function DeliveryProfile({ record, revision, disabled, busy, ports, run, signal,
           const value = event.target.value;
           const next = choices?.find(item => value === 'choice/' + item.id);
           invalidate();
-          setSelection({ ...selection, label: next?.label ?? (value === 'complete' ? choices?.find(item => item.complete)?.label ?? label : label),
+          setSelection({ ...selection,
             choiceId: next?.id, scope: next ? 'selected' : value as PackageDeliverySelection['scope'], memberIds: next?.memberIds ?? memberIds });
         }}>
         <option value="complete">{choices?.find(item => item.complete)?.label ?? 'Complete package'}</option>
@@ -131,6 +133,9 @@ function DeliveryProfile({ record, revision, disabled, busy, ports, run, signal,
         <option value="selected">Selected files only</option>
       </select></label>}
       </div>
+      {!loadingChoices && !unavailableChoice && <p className="text-sm" aria-live="polite">
+        {scopeLabel} · {memberIds.length} {memberIds.length === 1 ? 'document' : 'documents'}
+      </p>}
       {choice ? <ol aria-label="Documents in delivery order" className="list-decimal space-y-1 pl-6">{choice.memberIds.map(id => {
         const member = revision.members.find(item => item.id === id)!;
         return <li key={id}>{packageDocumentName(revision, member)}</li>;

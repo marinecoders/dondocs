@@ -89,14 +89,14 @@ export function PackageExportOptions({ revision, checks, format, disabled, pdfDi
   const reviewItems = (items: PackageRequirementFinding[]) => <PackageDeliveryFindings documents={documents} revision={revision} findings={items} onNavigate={onNavigate} disabled={disabled} canSign={canSign} />;
   return <div className="max-w-4xl space-y-5">
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">What does the recipient need to do?</legend>
+      <legend className="text-sm font-medium">Delivery format</legend>
       <div className="flex flex-wrap gap-2">
-        {([['pdf', 'Read or print a PDF'], ['recipient', 'Receive original files'], ['editable', 'Continue editing']] as const).map(([value, label]) => {
+        {([['pdf', 'Combined PDF'], ['recipient', 'Original files (.zip)'], ['editable', 'Editable package']] as const).map(([value, label]) => {
           const selected = format === value || value === 'pdf' && format === 'draft';
           return <Button key={value} variant={selected ? 'secondary' : 'outline'} aria-pressed={selected}
             disabled={disabled} onClick={() => onFormat(value)}>{label}</Button>;
         })}
-        {onReviewCopy && <Button variant="outline" disabled={disabled} onClick={onReviewCopy}>Review and return feedback</Button>}
+        {onReviewCopy && <Button variant="outline" disabled={disabled} onClick={onReviewCopy}>Review copy</Button>}
       </div>
     </fieldset>
     {format !== 'recipient' && <>

@@ -99,10 +99,10 @@ it('routes recipient intent to the existing output and review workflows', () => 
     revision={{ id: 'revision', createdAt: 1, members: [], outputs: [] }}
     format="pdf" disabled={false} pdfDisabled={false} onFormat={onFormat}
     onPrepare={vi.fn()} onOpenDocument={vi.fn()} onReviewCopy={onReviewCopy} />);
-  expect(screen.getByRole('button', { name: 'Read or print a PDF' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(screen.getByRole('button', { name: 'Receive original files' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
+  expect(screen.getByRole('button', { name: 'Combined PDF' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Original files (.zip)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Editable package' }));
   expect(onFormat.mock.calls).toEqual([['recipient'], ['editable']]);
-  fireEvent.click(screen.getByRole('button', { name: 'Review and return feedback' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review copy' }));
   expect(onReviewCopy).toHaveBeenCalledOnce();
 });
