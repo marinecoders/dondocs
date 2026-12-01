@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { PackageTemplateV2 } from '@/lib/packageTemplateSchema';
+import { listConditionalPackageInstances } from '@/lib/packageConditional';
 import { Button } from './ui/button';
 import { newPackageId } from '@/lib/actionPackages';
 import { intakeGroupLabel, intakeQuestions, withIntakeAnswer } from '@/lib/conditionalIntakeView';
-import type { PackageTemplateAnswers, PackageTemplateProgram } from '@/lib/packageTemplateProgram';
+import { membershipQuestionIds, type PackageTemplateAnswers, type PackageTemplateProgram } from '@/lib/packageTemplateProgram';
 
 const inputClass = 'mt-1 w-full min-w-0 rounded border bg-background p-2';
 const buttonClass = 'h-auto min-h-9 max-w-full whitespace-normal';
@@ -15,11 +17,30 @@ interface Props {
   focusFirst?: boolean;
   focusQuestion?: string;
   showAll?: boolean;
+  template?: PackageTemplateV2;
+  savedAnswers?: PackageTemplateAnswers;
 }
 
-export function PackageIntakeQuestions({ program, answers, disabled, busy = false, onChange, focusFirst, focusQuestion, showAll = false }: Props) {
+export function PackageIntakeQuestions({ program, answers, disabled, busy = false, onChange, focusFirst, focusQuestion, showAll = false, template, savedAnswers }: Props) {
   const validationPrefix = useId();
   const { evaluation, questions, invalidLabels } = useMemo(() => intakeQuestions(program, answers), [program, answers]);
+  const [editedQuestion, setEditedQuestion] = useState<string>();
+  const membershipQuestions = useMemo(() => template && membershipQuestionIds(template.program, template.members), [template]);
+  const consequences = useMemo(() => {
+    const item = questions.find(question => question.key === editedQuestion);
+    if (!item || !membershipQuestions?.has(item.instance.questionId) || !template || !savedAnswers || invalidLabels.length || !item.instance.valid) return [];
+    const { questionId, scope, value } = item.instance;
+    const saved = scope ? savedAnswers.groups[scope.groupId]?.find(person => person.id === scope.participantId)?.answers : savedAnswers.values;
+    if (value === saved?.[questionId]) return [];
+    const before = listConditionalPackageInstances(template, withIntakeAnswer(answers, item.instance, saved?.[questionId]));
+    const previous = new Map(before.map(slot => [slot.key, slot.condition]));
+    return listConditionalPackageInstances(template, answers).flatMap(slot => {
+      const wasActive = previous.get(slot.key) === true;
+      if (wasActive === (slot.condition === true)) return [];
+      if (wasActive) return [{ key: slot.key, text: 'Review inclusion of ' + slot.label }];
+      return [{ key: slot.key, text: (slot.kind === 'attachment' ? 'File slot applies: ' : 'Document applies: ') + slot.label }];
+    });
+  }, [editedQuestion, questions, membershipQuestions, template, savedAnswers, answers, invalidLabels]);
   const [showAnswered, setShowAnswered] = useState(showAll), [search, setSearch] = useState(''), [page, setPage] = useState(() => {
     const index = questions.filter(item => item.instance.visibility === true && (showAll || !item.instance.answered || !item.instance.valid)).findIndex(item => item.key === focusQuestion);
     return Math.max(0, Math.floor(index / 25));
@@ -106,6 +127,7 @@ export function PackageIntakeQuestions({ program, answers, disabled, busy = fals
           'aria-describedby': !instance.valid ? errorId : undefined };
         const change = (value: string | boolean | undefined) => {
           if (!presented.has(item.key)) setPresented(previous => new Set([...previous, item.key]));
+          setEditedQuestion(item.key);
           onChange(withIntakeAnswer(answers, instance, value));
         };
         const ref = (node: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => { if (focusQuestion ? item.key === focusQuestion : index === 0) first.current = node; };
@@ -120,6 +142,10 @@ export function PackageIntakeQuestions({ program, answers, disabled, busy = fals
             maxLength={10000} autoComplete="off" onChange={event => change(event.target.value)} />
             : <input ref={ref} {...accessibility} aria-label={item.label} className={inputClass} value={typeof value === 'string' ? value : ''} maxLength={question.kind === 'identifier' ? 200 : 100}
               inputMode={question.kind === 'decimal' ? 'decimal' : undefined} placeholder={question.kind === 'date' ? 'YYYY-MM-DD' : undefined} autoComplete="off" onChange={event => change(event.target.value)} />}
+          {editedQuestion === item.key && consequences.length > 0 && <span role="status" className="mt-1 block text-xs text-muted-foreground">
+            {consequences.slice(0, 3).map(line => <span className="block" key={line.key}>{line.text}</span>)}
+            {consequences.length > 3 && <span>Review {consequences.length - 3} more in the change preview.</span>}
+          </span>}
           {!instance.valid && <span id={errorId} className="mt-1 block text-xs text-destructive">Enter a valid {question.kind} value.</span>}
         </label>;
       })}
