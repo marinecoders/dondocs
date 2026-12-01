@@ -610,6 +610,24 @@ export async function listActionPackages(id?: string, visibility: 'active' | 'tr
   for (const record of visible) await validatePackageReviewBaselines(record);
   return visible;
 }
+/** Read visible packages independently so one damaged record cannot hide healthy records. */
+export async function readPackageInventory() {
+  let unreadable = 0;
+  const values = await idbReadActionPackages(undefined, () => { unreadable += 1; });
+  const { validatePackageReviewBaselines } = await import('./packageReviewRounds');
+  const records: ActionPackage[] = [];
+  for (const value of values) {
+    const result = actionPackageSchema.safeParse(value);
+    if (!result.success) { unreadable += 1; continue; }
+    if (result.data.deletedAt) continue;
+    try {
+      await validatePackageReviewBaselines(result.data);
+      records.push(result.data);
+    } catch { unreadable += 1; }
+  }
+  return { records, unreadable };
+}
+
 export function packageAssets(record: ActionPackage): PackageAsset[] {
   return [...record.revisions, ...(record.reviewRounds ?? []).map(round => round.baseline)].flatMap((revision) => [
     ...revision.members.flatMap((member) =>
@@ -800,12 +818,12 @@ export async function renameActionPackage(
     signal,
   );
 }
-export function setPackageTrashed(record: ActionPackage, trash: boolean) {
+export function setPackageTrashed(record: ActionPackage, trash: boolean, signal?: AbortSignal) {
   if (Boolean(record.deletedAt) === trash) throw new Error('The package is already in that location.');
   const next = { ...record, sequence: record.sequence + 1 };
   if (trash) next.deletedAt = Date.now();
   else delete next.deletedAt;
-  return commitActionPackage(record, next);
+  return commitActionPackage(record, next, signal);
 }
 
 export async function permanentlyDeletePackage(record: ActionPackage, name: string) {

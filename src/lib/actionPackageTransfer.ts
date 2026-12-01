@@ -157,6 +157,15 @@ export async function parsePortableActionPackage(json: string) {
   );
   return { record: envelope.package, resources };
 }
+export class PackageImportInTrash extends Error {
+  readonly record: ActionPackage;
+
+  constructor(record: ActionPackage) {
+    super('This package is in Trash. Restore it before opening it or retrying the import.');
+    this.record = record;
+  }
+}
+
 export async function importPortableActionPackage(
   json: string,
   signal?: AbortSignal,
@@ -169,9 +178,8 @@ export async function importPortableActionPackage(
   assertCurrent();
   const { record, resources } = await parsePortableActionPackage(json);
   return withAttachmentStaging(async () => {
-    const existing = (await listActionPackages()).find(
-      (item) => item.id === record.id,
-    );
+    const [existing] = await listActionPackages(record.id, 'all');
+    if (existing?.deletedAt) throw new PackageImportInTrash(existing);
     const comparable = (value: ActionPackage) => {
       const copy = structuredClone(value);
       delete copy.workingCopies;

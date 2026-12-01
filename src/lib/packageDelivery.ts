@@ -45,7 +45,7 @@ export function assertPackageDeliveryPolicy(prepared: PreparedPackageDelivery, p
 export async function assertPackageDeliveryCurrent(prepared: PreparedPackageDelivery, policy: PolicyResolution, signal?: AbortSignal, isCurrent: () => boolean = () => true): Promise<void> {
   const owned = capture(prepared); signal?.throwIfAborted();
   if (!isCurrent() || identity(policy) !== owned.policy || identity(await getExportDeploymentPolicy()) !== owned.policy) throw new Error('This delivery or deployment changed. Prepare and review it again.');
-  const latest = (await listActionPackages()).find(record => record.id === owned.source.id);
+  const [latest] = await listActionPackages(owned.source.id);
   signal?.throwIfAborted();
   if (!isCurrent() || !sameReviewStoredValue(latest, owned.source)) throw new Error('The saved package changed. Prepare and review this delivery again.');
   assertPackageDeliveryPolicy(prepared, getExportDeploymentPolicySync());

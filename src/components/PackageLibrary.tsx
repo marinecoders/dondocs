@@ -95,7 +95,7 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
     </div>
     {recent && lastWorkspace && onContinue && !search && <div className="space-y-1">
       <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal break-words text-left" disabled={!loaded || disabled} onClick={() => onContinue(recent.record, lastWorkspace)}>
-        Continue {recent.record.name}{resumeReference ? ' · ' + resumeReference : ''}
+        <span className="min-w-0 [overflow-wrap:anywhere]">Continue {recent.record.name}{resumeReference ? ' · ' + resumeReference : ''}</span>
       </Button>
       <p className="text-xs text-muted-foreground">{packageSectionLabels[lastWorkspace.section]}
         {lastWorkspace.section === 'documents' && lastRevision && lastMember && ' · ' + packageDocumentName(lastRevision, lastMember)}

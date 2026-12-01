@@ -96,7 +96,7 @@ test('correspondence edits, previews and recovery stay with the selected package
   await newBlankPackage(workspace, 'Two letters');
   for (const count of [1, 2]) {
     await openAddDocuments(workspace);
-    await workspace.getByRole('button', { name: 'Add letter', exact: true }).click();
+    await workspace.getByRole('button', { name: /^Add Naval letter/ }).click();
     await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(count);
   }
   await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
@@ -229,7 +229,7 @@ test('Page 11 edits appear in the printable preview and survive returning to the
   const workspace = await openPackageWorkspace(page);
   await newBlankPackage(workspace, 'Page 11 editing');
   await packageSection(workspace, 'Documents');
-  await workspace.getByRole('button', { name: 'Add Page 11', exact: true }).click();
+  await workspace.getByRole('button', { name: /^Add Page 11/ }).click();
   await workspace.getByRole('button', { name: 'Edit form' }).click();
   const editor = page.getByRole('dialog', { name: 'Page 11 editing' });
   await expect(editor).toBeVisible();
@@ -371,7 +371,7 @@ test('delivery corrections preserve input after a failed save and advance to the
   await packageSection(workspace, 'Documents');
   for (let i = 0; i < 2; i++) {
     await openAddDocuments(workspace);
-    await workspace.getByRole('button', { name: 'Add letter', exact: true }).click();
+    await workspace.getByRole('button', { name: /^Add Naval letter/ }).click();
     await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(i + 1);
   }
   await packageSection(workspace, 'Delivery');
@@ -445,7 +445,7 @@ test('Review can open a correction, advance with the draft saved, and return to 
   await packageSection(workspace, 'Documents');
   for (let index = 0; index < 2; index++) {
     await openAddDocuments(workspace);
-    await workspace.getByRole('button', { name: 'Add letter', exact: true }).click();
+    await workspace.getByRole('button', { name: /^Add Naval letter/ }).click();
     await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1);
   }
   await packageSection(workspace, 'Review');
