@@ -78,14 +78,14 @@ export function PackageDocumentSignatures({ member, revision, disabled, onField,
     {(['Required', 'Conditional', 'Available field'] as const).map(group => {
       const entries = ordered.filter(([, requirement]) => requirement === group);
       if (!entries.length) return null;
-      const list = (<ul className="divide-y">{entries.map(([field, requirement]) => {
+      const list = (<ul className="divide-y">{entries.map(([field]) => {
         const slot = inspected.get(field);
         const label = labels.get(field) || packageSignatureFieldLabel(member, field);
         const status = slot?.signed ? slot.trusted ? 'Signed · trusted chain' : 'Signed · trust unconfirmed'
           : slot?.locked ? 'Locked' : member.kind !== 'native' && !inspection ? 'Requires inspection' : inspection && !slot ? 'Field not found' : 'Unsigned';
         return <li key={field} className="py-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span>{label === field ? slot?.label || label : label} · {requirement} · {status}</span>
+            <span>{label === field ? slot?.label || label : label} · {status}</span>
             {onField && !slot?.signed && !slot?.locked && (!inspection || slot) && <Button size="sm" variant="link" disabled={disabled}
               aria-label={'Review signature field: ' + label} onClick={() => onField(field)}>Review field</Button>}
           </div>
