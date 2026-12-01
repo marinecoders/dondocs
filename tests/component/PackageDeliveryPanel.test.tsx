@@ -30,7 +30,15 @@ async function fixture() {
 it('prepares exact scope, requires review, downloads captured bytes and clears its search scope when selection changes', async () => {
   const record = await fixture(), user = userEvent.setup(), onPreparedChange = vi.fn(), download = vi.spyOn(encoding, 'triggerDownload').mockImplementation(() => {});
   render(<PackageDeliveryPanel record={record} revision={getPackageRevision(record)} disabled={false} busy={false} run={async action => action()} signal={() => undefined} isCurrent={() => true} onPreparedChange={onPreparedChange} />);
+  expect(screen.getByLabelText('Delivery name')).toHaveValue('Complete package');
   await user.click(screen.getByLabelText('Include Second excluded.pdf'));
+  const deliveryName = screen.getByLabelText('Delivery name');
+  expect(deliveryName).toHaveValue('Selected files');
+  await user.clear(deliveryName);
+  await user.type(deliveryName, 'My delivery');
+  await user.selectOptions(screen.getByLabelText('Delivery scope'), 'complete');
+  await user.click(screen.getByLabelText('Include Second excluded.pdf'));
+  expect(deliveryName).toHaveValue('My delivery');
   await user.click(screen.getByRole('button', { name: 'Prepare selected delivery' }));
   const contents = await screen.findByRole('region', { name: 'Captured delivery contents' });
   expect(contents).toHaveTextContent('1 included document · 1 excluded');
@@ -42,7 +50,9 @@ it('prepares exact scope, requires review, downloads captured bytes and clears i
   expect(payload.package.revisions[0].members).toHaveLength(1); expect(JSON.stringify(payload.package)).not.toContain('Second excluded.pdf');
   await user.click(screen.getByRole('button', { name: 'Download reviewed delivery bundle' }));
   await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
-  const bundle = await parsePackageDeliveryBundle(download.mock.calls[1][0] as Uint8Array); expect(bundle.manifest.members).toHaveLength(1);
+  const bundle = await parsePackageDeliveryBundle(download.mock.calls[1][0] as Uint8Array);
+  expect(bundle.manifest.members).toHaveLength(1);
+  expect(bundle.manifest.name).toBe('My delivery');
   expect(onPreparedChange.mock.calls.some(([value]) => value?.members.length === 1)).toBe(true);
   await user.type(screen.getByLabelText('Delivery name'), ' revised');
   expect(screen.queryByRole('region', { name: 'Captured delivery contents' })).toBeNull(); expect(onPreparedChange).toHaveBeenLastCalledWith(null);

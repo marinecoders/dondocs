@@ -19,7 +19,7 @@ async function openGuides(region: Locator) {
 
 async function downloadEditablePackage(page: Page, workspace: Locator) {
   await packageSection(workspace, 'Delivery');
-  await workspace.getByRole('button', { name: 'Continue editing', exact: true }).click();
+  await workspace.getByRole('button', { name: 'Editable package', exact: true }).click();
   await workspace.getByRole('button', { name: 'Prepare editable package', exact: true }).click();
   const action = workspace.getByRole('button', { name: 'Download editable package', exact: true });
   await expect(action).toBeEnabled({ timeout: 90_000 });
@@ -189,7 +189,7 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
     expect(Buffer.from(resource.data, 'base64')).toEqual(bytes);
   }
   await packageSection(workspace, 'Delivery');
-  await workspace.getByRole('button', { name: 'Receive original files', exact: true }).click();
+  await workspace.getByRole('button', { name: 'Original files (.zip)', exact: true }).click();
   const scope = workspace.getByLabel('Delivery scope');
   await scope.selectOption({ label: 'Command file' });
   const order = workspace.getByRole('list', { name: 'Documents in delivery order' }).getByRole('listitem');
@@ -371,7 +371,7 @@ test('downloads the Forward appeal ZIP in filing order with the exact signed UPB
       await expect(signing).toBeHidden();
     }
     await packageSection(dialog, 'Delivery');
-    await dialog.getByRole('button', { name: 'Receive original files', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Original files (.zip)', exact: true }).click();
     const delivery = dialog.getByRole('region', { name: 'Recipient delivery', exact: true });
     await delivery.getByLabel('Delivery scope').selectOption({ label: 'Forward appeal' });
     await delivery.getByRole('button', { name: 'Prepare selected delivery' }).click();

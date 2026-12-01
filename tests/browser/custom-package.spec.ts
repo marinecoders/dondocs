@@ -169,7 +169,7 @@ test('recalls the exact files in two prepared deliveries from the same revision'
     await expect(await packageHeading(workspace, (index + 1) + '. ' + name)).toBeVisible();
   }
   await packageSection(workspace, 'Delivery');
-  await workspace.getByRole('button', { name: 'Receive original files' }).click();
+  await workspace.getByRole('button', { name: 'Original files (.zip)' }).click();
   const prepare = workspace.getByRole('button', { name: 'Prepare selected delivery' });
   await workspace.getByLabel('Delivery name').fill('Both documents');
   await prepare.click();

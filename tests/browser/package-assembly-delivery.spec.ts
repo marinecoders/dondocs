@@ -242,8 +242,8 @@ test('library history identifies the downloaded full editable package and assemb
   await packageSection(workspace, 'Delivery');
   const digests: string[] = [];
   for (const [purpose, prepare, download] of [
-    ['Continue editing', 'Prepare editable package', 'Download editable package'],
-    ['Read or print a PDF', 'Prepare PDF', 'Download PDF'],
+    ['Editable package', 'Prepare editable package', 'Download editable package'],
+    ['Combined PDF', 'Prepare PDF', 'Download PDF'],
   ]) {
     const back = workspace.getByRole('button', { name: 'Back to export options' });
     if (await back.isVisible()) await back.click();

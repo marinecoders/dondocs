@@ -45,7 +45,7 @@ test('edits an official Administrative Action inside a package and delivers its 
   await expect(editor.locator('#actionNo')).toHaveValue('PKG-10274');
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await packageSection(workspace, 'Delivery');
-  await workspace.getByRole('button', { name: 'Receive original files' }).click();
+  await workspace.getByRole('button', { name: 'Original files (.zip)' }).click();
   const delivery = workspace.getByRole('region', { name: 'Recipient delivery' });
   await delivery.getByLabel('Delivery scope').selectOption('selected');
   await delivery.getByRole('checkbox', { name: /^Include / }).first().check();
