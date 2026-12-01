@@ -257,11 +257,19 @@ test('library history identifies the downloaded full editable package and assemb
   }
   await showPackageLibrary(workspace);
   const library = workspace.getByRole('list', { name: 'Saved packages' });
-  await library.getByText('Prepared handoffs', { exact: true }).click();
-  const selected = library.getByLabel('Prepared delivery');
+  const actions = library.getByRole('button', { name: 'Actions for Synthetic handoffs' });
+  await actions.press('Enter');
+  const historyItem = page.getByRole('menuitem', { name: 'Prepared file history' });
+  await expect(historyItem).toBeFocused();
+  await historyItem.press('Enter');
+  const history = page.getByRole('dialog', { name: 'Prepared file history' });
+  const selected = history.getByLabel('Prepared delivery');
   await expect(selected.locator('option')).toHaveCount(2);
-  await library.getByText('File checksums', { exact: true }).click();
-  await expect(library.getByText(digests[1], { exact: false })).toBeVisible();
+  await history.getByText('File checksums', { exact: true }).click();
+  await expect(history.getByText(digests[1], { exact: false })).toBeVisible();
   await selected.selectOption({ index: 1 });
-  await expect(library.getByText(digests[0], { exact: false })).toBeVisible();
+  await expect(history.getByText(digests[0], { exact: false })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(history).toBeHidden();
+  await expect(actions).toBeFocused();
 });

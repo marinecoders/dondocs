@@ -2,14 +2,6 @@ import { useEffect, useState } from 'react';
 import { comparePackageHandoffs, handoffPurpose, listPackageHandoffs, type PackageHandoff } from '@/lib/packageHandoffHistory';
 
 export function PackageHandoffHistory({ packageId }: { packageId: string }) {
-  const [open, setOpen] = useState(false);
-  return <details className="mb-3 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-muted-foreground">Prepared handoffs</summary>
-    {open && <History key={packageId} packageId={packageId} />}
-  </details>;
-}
-
-function History({ packageId }: { packageId: string }) {
   const [records, setRecords] = useState<PackageHandoff[]>(), [error, setError] = useState('');
   const [showFiles, setShowFiles] = useState(false);
   const [selectedId, setSelectedId] = useState(''), [previousId, setPreviousId] = useState('');
@@ -27,13 +19,13 @@ function History({ packageId }: { packageId: string }) {
   const selected = records.find(item => item.id === selectedId)!;
   const previous = records.find(item => item.id === previousId);
   const options = records.map(item => <option key={item.id} value={item.id}>{item.label} · {new Date(item.createdAt).toLocaleString()} · {item.id.slice(-8)}</option>);
-  return <div className="space-y-2 py-2">
-    <label className="block">Prepared delivery <select value={selectedId} onChange={event => {
+  return <div className="min-w-0 space-y-2 break-words py-2">
+    <label className="block">Prepared delivery <select className="block w-full min-w-0" value={selectedId} onChange={event => {
       const id = event.target.value; setSelectedId(id);
       if (previousId === id) setPreviousId(selectedId);
     }}>{options}</select></label>
     <p>{handoffPurpose[selected.purpose]} · Revision {selected.revisionId.slice(-8)} · {selected.members.length} documents</p>
-    {records.length > 1 && <label className="block">Compare with <select value={previousId} onChange={event => setPreviousId(event.target.value)}>
+    {records.length > 1 && <label className="block">Compare with <select className="block w-full min-w-0" value={previousId} onChange={event => setPreviousId(event.target.value)}>
       <option value="">No comparison</option>{options.filter(option => option.key !== selectedId)}
     </select></label>}
     {selected.output && <p className="break-words">{selected.output.name}{previous?.output && (previous.output.sha256 === selected.output.sha256 ? ' · Same output bytes' : ' · Different output bytes')}</p>}

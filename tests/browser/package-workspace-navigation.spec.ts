@@ -244,19 +244,29 @@ test('moves a named package to Trash, undoes removal and restores it after reloa
   await newBlankPackage(workspace, name);
   await showPackageLibrary(workspace);
   const row = workspace.getByRole('list', { name: 'Saved packages' }).getByRole('listitem').filter({ hasText: name });
+  const actions = row.getByRole('button', { name: 'Actions for ' + name });
+  await actions.press('Enter');
+  const historyItem = page.getByRole('menuitem', { name: 'Prepared file history' });
+  await expect(historyItem).toBeFocused();
+  await historyItem.press('ArrowDown');
+  await page.getByRole('menuitem', { name: 'Move to Trash' }).press('Enter');
+  const cancel = page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeFocused();
+  await cancel.press('Enter');
+  await expect(actions).toBeFocused();
   async function remove() {
-    await row.locator('summary').filter({ hasText: 'More options' }).click();
-    await row.getByRole('button', { name: 'Move to Trash' }).click();
+    await actions.click();
+    await page.getByRole('menuitem', { name: 'Move to Trash' }).click();
     const confirmation = page.getByRole('alertdialog');
     await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await confirmation.getByRole('button', { name: 'Move to Trash' }).click();
     await expect(confirmation).toBeHidden();
-    await expect(workspace.getByRole('button', { name: 'Undo moving ' + name + ' to Trash' })).toBeEnabled();
+    await expect(workspace.getByRole('button', { name: 'Undo moving ' + name + ' to Trash' })).toBeFocused();
     await expect(row).toHaveCount(0);
   }
   await remove();
   await workspace.getByRole('button', { name: 'Undo moving ' + name + ' to Trash' }).click();
-  await expect(row).toBeVisible();
+  await expect(row.locator('button[data-package-id]')).toBeFocused();
   await remove();
   await page.reload();
   await openPackageWorkspace(page);
