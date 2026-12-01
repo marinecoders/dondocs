@@ -68,6 +68,31 @@ it('selects the request, returned decision, and final records independently by s
   expect(template.members.find(m => m.key === 'request')).toMatchObject({ kind: 'native', draft: { genericForm: { definition: { formId: 'dd0368' } } } });
 });
 
+it('checks the signing date for the selected signature against the exact request PDF', async () => {
+  const { getPackageRevision } = await import('@/lib/actionPackages');
+  const { startConditionalPackage } = await import('@/lib/packageConditional');
+  const { resolveExportDeploymentPolicy } = await import('@/lib/exportDeploymentPolicy');
+  const { checkPackageSigningPrerequisites } = await import('@/lib/packageSigningPrerequisites');
+  vi.stubGlobal('fetch', async (url: string) =>
+    new Response(new Uint8Array(await readFile('public' + decodeURIComponent(new URL(url, 'https://test.invalid').pathname)))));
+  const template = await maintainedPackageAction('conditional-release');
+  const policy = resolveExportDeploymentPolicy({ hostname: 'localhost', environment: null, runtime: { status: 'absent' } });
+  const revision = getPackageRevision(await startConditionalPackage(template, policy, undefined, () => true));
+  const request = revision.templateState!.instances.find(instance => instance.memberKey === 'request')!;
+  const definition = compileFormDefinition(JSON.parse(await readFile(directory + '/form.json', 'utf8')));
+  const original = await readFile(directory + '/original.pdf');
+  const field = (id: string) => definition.fields[id].sourceIds![0];
+  const withDate = async (answers: Record<string, string>) =>
+    Uint8Array.from(await fillNativeAcroForm({ definition, answers, rows: {}, answerRevision: 1 }, original)).buffer;
+  const memberOnly = await withDate({ member_date: '261231' });
+  const recruiterOnly = await withDate({ recruiter_date: '270101' });
+
+  await expect(checkPackageSigningPrerequisites(revision, request.memberId, field('member_signature'), memberOnly)).resolves.toBeUndefined();
+  await expect(checkPackageSigningPrerequisites(revision, request.memberId, field('recruiter_signature'), memberOnly)).rejects.toThrow('Item 4.d');
+  await expect(checkPackageSigningPrerequisites(revision, request.memberId, field('recruiter_signature'), recruiterOnly)).resolves.toBeUndefined();
+  await expect(checkPackageSigningPrerequisites(revision, request.memberId, field('member_signature'), recruiterOnly)).rejects.toThrow('Item 3.e');
+});
+
 it('preserves the received DD 368 exactly through transfer and blocks conflicting decision marks', async () => {
   const { captureOriginalPackageMember } = await import('@/lib/actionPackageAssets');
   const { createActionPackage, getPackageRevision, reviseActionPackage } = await import('@/lib/actionPackages');
@@ -188,7 +213,7 @@ it('compares the certification copy with the saved request and decision before d
   await expect(check({ edipi: '0000000002' })).rejects.toThrow('Member EDIPI must match');
   await expect(check({ valid_until: '271231' })).rejects.toThrow('Approval expiration must match');
   await expect(check({ approved: false, disapproved: true })).rejects.toThrow('Disapproval must be clear');
-  await expect(check({ certifier_date: '' })).rejects.toThrow('signedDate4');
+  await expect(check({ certifier_date: '' })).rejects.toThrow('Item 8.g certifier signing date');
   await expect(verifyRevisionForEvidence(await pdf(complete), [rule], { referenceRevision: revision })).rejects.toThrow(/sign or verify/i);
   const requestSlot = revision.templateState!.instances.find(item => item.memberKey === 'request')!;
   const anonymousId = await pdf({ target_component: 'USN', member_name: identity.member_name });

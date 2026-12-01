@@ -21,9 +21,17 @@ export async function conditionalRelease(): Promise<MaintainedRecipe> {
   const expiration = field('valid_until');
   const approvedMark = field('approved');
   const disapprovedMark = field('disapproved');
+  const memberSignature = field('member_signature');
+  const recruiterSignature = field('recruiter_signature');
+  const authoritySignature = field('authority_signature');
+  const certifierSignature = field('certifier_signature');
   const requestDates = [
-    { label: 'Item 3.e member signing date', alternatives: [[field('member_date')]] },
-    { label: 'Item 4.d recruiter signing date', alternatives: [[field('recruiter_date')]] },
+    { label: 'Item 3.e member signing date', alternatives: [[field('member_date')]], beforeSignatures: [memberSignature] },
+    { label: 'Item 4.d recruiter signing date', alternatives: [[field('recruiter_date')]], beforeSignatures: [recruiterSignature] },
+  ];
+  const certificationAnswers = [
+    { label: 'Item 7 service or component', alternatives: [[field('oath_component')]], beforeSignatures: [certifierSignature] },
+    { label: 'Item 8.g certifier signing date', alternatives: [[field('certifier_date')]], beforeSignatures: [certifierSignature] },
   ];
   const returnAddress = [
     ['authority_street', 'Item 6.d mailing street'],
@@ -37,7 +45,7 @@ export async function conditionalRelease(): Promise<MaintainedRecipe> {
     { name: field('authority_phone'), label: 'Item 6.c authority phone number' },
     ...returnAddress,
     { name: field('authority_date'), label: 'Item 6.f authority date' },
-  ].map(({ name, label }) => ({ label, alternatives: [[name]] }));
+  ].map(({ name, label }) => ({ label, alternatives: [[name]], beforeSignatures: [authoritySignature] }));
   const decisionSelections = (isApproved: boolean) => [
     { field: approvedMark, expected: isApproved, label: isApproved ? 'Approval must be selected.' : 'Approval must be clear.' },
     { field: disapprovedMark, expected: !isApproved, label: isApproved ? 'Disapproval must be clear.' : 'Disapproval must be selected.' },
@@ -54,12 +62,12 @@ export async function conditionalRelease(): Promise<MaintainedRecipe> {
         { id: 'request', label: 'Preparing the request' }, { id: 'approved', label: 'Release approved' },
         { id: 'disapproved', label: 'Release disapproved' }, { id: 'completed', label: 'Enlisted or appointed' },
       ] }),
-    ], { revision: '4', requirements: [
+    ], { revision: '5', requirements: [
       { id: 'endorsement-authority', kind: 'confirmation', label: 'Confirm the O-5 or O-6 commanding officer endorsed the request, or the general officer for a G-level command',
         operations: ['pdf'] },
       { id: 'request-signed', memberKey: 'request', kind: 'document', label: 'Member and recruiter signatures',
         operations: ['pdf'], completion: { expectedForm: edition, answerGroups: requestDates,
-          signatureFields: [field('member_signature'), field('recruiter_signature')] } },
+          signatureFields: [memberSignature, recruiterSignature] } },
       { id: 'approval', memberKey: 'decision-form', kind: 'document', label: 'Approved release and expiration',
         operations: ['pdf'], when: approvalOnFile, completion: { expectedForm: edition, requiredPdfFields: [expiration], pdfSelections: decisionSelections(true) } },
       { id: 'disapproval', memberKey: 'decision-form', kind: 'document', label: 'Disapproval and explanation in remarks',
@@ -79,12 +87,12 @@ export async function conditionalRelease(): Promise<MaintainedRecipe> {
         facts: { member_name: 'memberName', unit: 'unit', target_component: 'destination' },
         completion: { expectedForm: edition, requiredPdfFields: [field('member_name'), destination] } },
       { key: 'decision-form', kind: 'attachment', label: 'Signed DD Form 368 decision', role: 'supporting-document', required: true,
-        when: hasDecision, completion: { expectedForm: edition, answerGroups: authorityAnswers, matchingPdfFields: [{ memberKey: 'request', fields: sameRequest }], signatureFields: [field('authority_signature')] } },
+        when: hasDecision, completion: { expectedForm: edition, answerGroups: authorityAnswers, matchingPdfFields: [{ memberKey: 'request', fields: sameRequest }], signatureFields: [authoritySignature] } },
       { key: 'notification', kind: 'attachment', label: 'Completed DD Form 368 with Section III certification',
         role: 'supporting-document', required: true, when: completed, completion: { expectedForm: edition, signatureFields: [
-            field('member_signature'), field('recruiter_signature'), field('authority_signature'), field('certifier_signature'),
+            memberSignature, recruiterSignature, authoritySignature, certifierSignature,
           ],
-          answerGroups: [...requestDates, ...authorityAnswers], requiredPdfFields: [expiration, field('oath_component'), field('certifier_date')],
+          answerGroups: [...requestDates, ...authorityAnswers, ...certificationAnswers], requiredPdfFields: [expiration],
           pdfSelections: decisionSelections(true), matchingPdfFields: [
             { memberKey: 'request', fields: sameRequest },
             { memberKey: 'decision-form', fields: [
