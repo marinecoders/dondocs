@@ -105,3 +105,12 @@ export async function matchesExpectedForm(member: PackageMember, expected: NonNu
     !!definition && definition.nativePdfEdition === expected.edition &&
     await portableResourceDigest(new TextEncoder().encode(canonicalJson(definition)).buffer) === profile.definitionSha256;
 }
+
+export async function assertExpectedPackageForm(member: PackageMember, bytes: ArrayBuffer,
+  editions: NonNullable<FormCompletion['expectedForm']>[], signal?: AbortSignal) {
+  for (const edition of editions) {
+    const matches = await matchesExpectedForm(member, edition, bytes);
+    signal?.throwIfAborted();
+    if (!matches) throw new Error(`${member.label}: Attach the maintained form and edition required for this slot.`);
+  }
+}

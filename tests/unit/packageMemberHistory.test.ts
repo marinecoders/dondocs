@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { PDFDocument } from 'pdf-lib';
 import { expect, it, vi } from 'vitest';
 import { captureOriginalPackageMember, readPackageAsset } from '@/lib/actionPackageAssets';
-import { createActionPackage, getPackageRevision, listActionPackages, reviseActionPackage } from '@/lib/actionPackages';
+import { createActionPackage, getPackageRevision, listActionPackages, retainPackageConfirmations, reviseActionPackage } from '@/lib/actionPackages';
 import { packageMemberHistory, replacePackagePdf } from '@/lib/packageMemberHistory';
 
 vi.mock('@/stores/backupStore', () => ({ scheduleBackup: vi.fn() }));
@@ -50,4 +50,26 @@ it('prepares multiple custom originals in order without assigning two main docum
   expect(members.map(member => [member.label, member.role])).toEqual([['first.pdf', 'basic-letter'], ['second.pdf', 'supporting-document']]);
   expect(attachments.map(asset => asset.data.byteLength)).toEqual([bytes.length, bytes.length]);
   await expect(preparePackageUploads([...files, new File(['invalid'], 'third.pdf')], 'enclosure', false)).rejects.toThrow();
+});
+
+it('clears saved decisions when the official evidence bytes change', async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('Decision fixture');
+  const member = await captureOriginalPackageMember({ name: 'decision.pdf', data: new Uint8Array(await pdf.save()).buffer }, 'supporting-document', false);
+  if (member.kind !== 'original') throw new Error('Expected a PDF original.');
+  const revision = {
+    ...getPackageRevision(await createActionPackage('Evidence confirmation')),
+    members: [member],
+    requirements: { version: 1, items: [
+      { kind: 'document', id: 'decision', memberId: member.id, label: 'Signed decision',
+        condition: 'active', operations: ['pdf'], completion: { expectedForm: { id: 'dd_368', edition: 'fixture' } } },
+      { kind: 'confirmation', id: 'confirmed', label: 'Confirm decision',
+        condition: 'active', operations: ['pdf'], confirmed: true },
+    ] },
+  } satisfies import('@/lib/actionPackages').PackageRevision;
+  const identical = { ...member, revisionId: 'member-revision-recaptured' };
+  expect(retainPackageConfirmations(revision, [identical])).toBe(revision.requirements);
+  const replacement = { ...member, original: { ...member.original, sha256: 'f'.repeat(64) } };
+  expect(retainPackageConfirmations(revision, [replacement])?.items[1]).toMatchObject({ confirmed: false });
+  expect(retainPackageConfirmations(revision, [])?.items[1]).toMatchObject({ confirmed: false });
 });
