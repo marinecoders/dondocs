@@ -65,12 +65,13 @@ function caseReference(revision: PackageRevision) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, onResume, lastWorkspace, onContinue, onNextAction, onTrash }: {
+export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, onImport, onResume, lastWorkspace, onContinue, onNextAction, onTrash }: {
   records: readonly ActionPackage[];
   loaded: boolean;
   disabled: boolean;
   onOpen(record: ActionPackage): void;
   onCreate(): void;
+  onImport?(): void;
   onTrash?(record: ActionPackage): void;
   onNextAction?(record: ActionPackage, handoffId?: string): void;
   onResume?(): void;
@@ -93,6 +94,7 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
       <h1 id="package-library-title" className="text-2xl font-semibold tracking-tight">Packages</h1>
       <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}><Plus />New package</Button>
     </div>
+    {onImport && <Button variant="link" className="h-auto p-0" disabled={!loaded || disabled} onClick={onImport}>Import package</Button>}
     {recent && lastWorkspace && onContinue && !search && <div className="space-y-1">
       <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal break-words text-left" disabled={!loaded || disabled} onClick={() => onContinue(recent.record, lastWorkspace)}>
         <span className="min-w-0 [overflow-wrap:anywhere]">Continue {recent.record.name}{resumeReference ? ' · ' + resumeReference : ''}</span>

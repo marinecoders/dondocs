@@ -122,7 +122,7 @@ it('discards late saved-action inspection from the previously selected package',
   const user = userEvent.setup(), view = render(<PackageWorkPanel {...properties} record={first} revision={getPackageRevision(first)} />);
   await user.click(screen.getByRole('button', { name: 'Check next actions' }));
   view.rerender(<PackageWorkPanel {...properties} record={second} revision={getPackageRevision(second)} />);
-  await act(async () => { release({ operation: 'pdf', readyForOperation: true, computedBlockers: 0, pendingTasks: 0,
+  await act(async () => { release({ operation: 'pdf', readyForOperation: true, computedBlockers: 0, pendingTasks: 0, requiredAnswers: 0,
     actions: [{ id: 'old-ready', kind: 'delivery', label: 'Old package is ready', message: 'This belongs to the previous package.', blocking: false }] }); });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Check next actions' })).toBeEnabled());
   expect(screen.queryByText('Old package is ready')).toBeNull();
@@ -147,7 +147,7 @@ it('invalidates an outstanding owning inspection when the same revision becomes 
   const user = userEvent.setup(), view = render(<PackageWorkPanel {...properties} />);
   await user.click(screen.getByRole('button', { name: 'Check next actions' }));
   view.rerender(<PackageWorkPanel {...properties} disabled reviewBaseline />);
-  await act(async () => { release({ operation: 'review', readyForOperation: true, computedBlockers: 0, pendingTasks: 0,
+  await act(async () => { release({ operation: 'review', readyForOperation: true, computedBlockers: 0, pendingTasks: 0, requiredAnswers: 0,
     actions: [{ id: 'prepare-review', kind: 'delivery', label: 'Prepare a package review', message: 'Old owning inspection.', blocking: false }] }); });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Check next actions' })).toBeEnabled());
   expect(screen.queryByText('Prepare a package review')).toBeNull();

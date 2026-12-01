@@ -58,7 +58,7 @@ it('opens the exact missing signature and keeps read-only corrections on the sav
   vi.spyOn(requirements, 'assertDeliveryRequirements').mockRejectedValue(new requirements.PackageDeliveryBlocked([finding]));
   const action = { id: 'requirement-signed', kind: 'evidence' as const, blocking: true, label: finding.label, message: finding.message,
     destination: { panel: 'requirements' as const, memberId: member.id } };
-  const result = { operation: 'pdf' as const, readyForOperation: false, computedBlockers: 1, pendingTasks: 0, actions: [action] };
+  const result = { operation: 'pdf' as const, readyForOperation: false, computedBlockers: 1, pendingTasks: 0, requiredAnswers: 0, actions: [action] };
   const props = { revision, active: true, format: 'pdf' as const, canSign: true, disabled: false, pdfDisabled: false,
     checks: { result, error: undefined }, onFormat: vi.fn(), onPrepare: vi.fn(), onOpenDocument: vi.fn(), onNavigate: vi.fn() };
   const view = render(<PackageExportOptions {...props} />);
@@ -83,7 +83,7 @@ it('shows a package-wide intake correction once and keeps separate requirements 
   ];
   vi.spyOn(requirements, 'assertDeliveryRequirements').mockRejectedValue(new requirements.PackageDeliveryBlocked(findings));
   const action = { id: 'intake-0', kind: 'intake' as const, blocking: true, label: 'Resolve saved intake', message, destination: { panel: 'intake' as const } };
-  const result = { operation: 'pdf' as const, readyForOperation: false, computedBlockers: 2, pendingTasks: 0, actions: [action] };
+  const result = { operation: 'pdf' as const, readyForOperation: false, computedBlockers: 2, pendingTasks: 0, requiredAnswers: 0, actions: [action] };
   const onNavigate = vi.fn();
   render(<PackageExportOptions revision={revision} checks={{ result, error: undefined }} active canSign format="pdf" disabled={false}
     pdfDisabled={false} onPrepare={vi.fn()} onOpenDocument={vi.fn()} onFormat={vi.fn()} onNavigate={onNavigate} />);

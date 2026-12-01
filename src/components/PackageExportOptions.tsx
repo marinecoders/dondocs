@@ -101,7 +101,7 @@ export function PackageExportOptions({ revision, checks, format, disabled, pdfDi
     </fieldset>
     {format !== 'recipient' && <>
     <div className="flex flex-wrap items-center gap-4">
-      {firstDestination && firstAction && !pdfDisabled ? <div role="group" aria-label="Next delivery action" className="flex flex-wrap items-center gap-3">
+      {firstAction?.terminal ? <p role="status" className="text-sm">{firstAction.message} Use Editable package to keep a portable copy.</p> : firstDestination && firstAction && !pdfDisabled ? <div role="group" aria-label="Next delivery action" className="flex flex-wrap items-center gap-3">
         <Button disabled={disabled} onClick={() => onNavigate({ revisionId: revision.id, ...firstDestination })}>{actionLabel}</Button>
         <span className="text-sm text-muted-foreground">{firstAction.message}</span>
       </div> : <Button disabled={disabled || checking || format !== 'editable' && (pdfDisabled || !revision.members.length)} onClick={onPrepare}>{format === 'draft' ? 'Prepare draft PDF' : format === 'pdf' ? 'Prepare PDF' : 'Prepare editable package'}</Button>}
