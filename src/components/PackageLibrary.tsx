@@ -1,9 +1,43 @@
 import { PackageHandoffHistory } from './PackageHandoffHistory';
-import { useMemo, useState } from 'react';
+import { ArrowRight, Folder, History, MoreHorizontal, Plus, Search, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import type { ActionPackage, PackageRevision } from '@/lib/actionPackages';
 import { packageSectionLabels, type PackageWorkspaceContext } from '@/lib/packageWorkspaceContext';
 import { getPackageRevision, packageDocumentName } from '@/lib/actionPackages';
 import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
+
+function PackageActions({ record, reference, disabled, onTrash }: {
+  record: ActionPackage;
+  reference: string;
+  disabled: boolean;
+  onTrash?(record: ActionPackage): void;
+}) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const label = reference ? `${record.name} · ${reference}` : record.name;
+  return <>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button ref={trigger} variant="ghost" size="icon" className="size-11 text-muted-foreground"
+          disabled={disabled} aria-label={`Actions for ${label}`}><MoreHorizontal /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="[&_[role=menuitem]]:min-h-11">
+        <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />Prepared file history</DropdownMenuItem>
+        {onTrash && <><DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => onTrash(record)}><Trash2 />Move to Trash</DropdownMenuItem>
+        </>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+    {historyOpen && <Dialog open onOpenChange={setHistoryOpen}>
+      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>
+        <DialogHeader><DialogTitle>Prepared file history</DialogTitle><DialogDescription className="break-words">{label}</DialogDescription></DialogHeader>
+        <PackageHandoffHistory packageId={record.id} />
+      </DialogContent>
+    </Dialog>}
+  </>;
+}
 
 function caseReference(revision: PackageRevision) {
   const fact = revision.information?.facts.find(item => !item.participantId && item.label.trim().toLowerCase() === 'case reference');
@@ -37,7 +71,7 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
   return <section aria-labelledby="package-library-title" className="space-y-7">
     <div className="flex items-center justify-between gap-4">
       <h1 id="package-library-title" className="text-2xl font-semibold tracking-tight">Packages</h1>
-      <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}>New package</Button>
+      <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}><Plus />New package</Button>
     </div>
     {recent && lastWorkspace && onContinue && !search && <div className="space-y-1">
       <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal break-words text-left" disabled={!loaded || disabled} onClick={() => onContinue(recent.record, lastWorkspace)}>
@@ -51,9 +85,11 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
     {onResume && <Button variant="outline" disabled={!loaded || disabled} onClick={onResume}>Resume unfinished action</Button>}
     {!loaded ? <p role="status" className="text-sm text-muted-foreground">Loading packages…</p> : records.length === 0 ?
       <p className="py-10 text-sm text-muted-foreground">No packages yet. Create one to bring your documents together.</p> : <>
-        <label className="block max-w-md text-sm">Search packages
-          <input type="search" className="mt-2 w-full rounded-md border bg-background px-3 py-2" value={query}
-            onChange={event => setQuery(event.target.value)} />
+        <label className="flex items-center gap-2 rounded-md border bg-background px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
+          <Search className="size-4 shrink-0" aria-hidden="true" />
+          <span className="sr-only">Search packages</span>
+          <input type="search" placeholder="Search packages" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground outline-none"
+            value={query} onChange={event => setQuery(event.target.value)} />
         </label>
         <ul className="divide-y" aria-label="Saved packages">
           {filtered.map(({ record, revision, reference }) => {
@@ -62,23 +98,22 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
               .sort((a, b) => b.createdAt - a.createdAt)[0];
             const nextTask = !record.archived && revision.work?.tasks.filter(task => task.status === 'pending')
               .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))[0];
-            return <li key={record.id}>
-              <button type="button" data-package-id={record.id} disabled={disabled} onClick={() => onOpen(record)}
-                className="flex w-full items-center justify-between gap-6 py-5 text-left hover:bg-accent/30 disabled:opacity-50">
-                <span className="min-w-0"><span className="block break-words text-sm font-medium">{record.name}</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">{reference && <>Case reference {reference} · </>}{revision.members.length} document{revision.members.length === 1 ? '' : 's'}{record.archived ? ' · Archived' : ''}</span>
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">{new Date(revision.createdAt).toLocaleDateString()}</span>
-              </button>
-              {onNextAction && (outstanding || nextTask) && <Button variant="link" size="sm" className="h-auto max-w-full whitespace-normal px-0"
+            return <li key={record.id} className="py-3">
+              <div className="flex items-center gap-1">
+                <button type="button" data-package-id={record.id} disabled={disabled} onClick={() => onOpen(record)}
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-left hover:bg-accent/30 disabled:opacity-50">
+                  <span className="hidden size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground sm:flex"><Folder className="size-4" /></span>
+                  <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{record.name}</span>
+                    <span className="mt-1 block break-words text-xs text-muted-foreground">{reference && <><span className="sr-only">Case reference </span>{reference} · </>}{revision.members.length} document{revision.members.length === 1 ? '' : 's'}{record.archived ? ' · Archived' : ''}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{new Date(revision.createdAt).toLocaleDateString()}</span>
+                </button>
+                <PackageActions record={record} reference={reference} disabled={disabled} onTrash={onTrash} />
+              </div>
+              {onNextAction && (outstanding || nextTask) && <Button variant="link" size="sm" className="h-auto max-w-full whitespace-normal px-0 text-left sm:ml-12 sm:max-w-[calc(100%-3rem)]"
                 disabled={disabled} onClick={() => onNextAction(record, outstanding ? outstanding.id : undefined)}>
-                {outstanding ? 'Signing handoff prepared · Review handoff' : nextTask && `Open task · ${nextTask.title}`}
+                <span className="min-w-0 break-words">{outstanding ? 'Review signing handoff' : nextTask && nextTask.title}</span><ArrowRight className="size-3" />
               </Button>}
-              {onTrash && <details className="py-1 text-xs text-muted-foreground">
-                <summary className="w-fit cursor-pointer" aria-label={`Options for ${record.name}`}>More options</summary>
-                <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onTrash(record)}>Move to Trash</Button>
-              </details>}
-              <PackageHandoffHistory packageId={record.id} />
             </li>;
           })}
         </ul>

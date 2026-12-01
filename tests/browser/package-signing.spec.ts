@@ -94,7 +94,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await panel.getByRole('button', { name: 'Capture handoff in new package revision', exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Check signing applicability', exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Back to packages', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Signing handoff prepared · Review handoff' }).click();
+  await dialog.getByRole('button', { name: 'Review signing handoff' }).click();
   await expect(panel.getByLabel('Exact retained package handoff PDF').locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(panel.getByRole('checkbox', { name: /^I reviewed every retained source/ })).not.toBeChecked();
   await packageSection(dialog, 'Documents');

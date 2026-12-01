@@ -245,8 +245,8 @@ test('moves a named package to Trash, undoes removal and restores it after reloa
   await showPackageLibrary(workspace);
   const row = workspace.getByRole('list', { name: 'Saved packages' }).getByRole('listitem').filter({ hasText: name });
   async function remove() {
-    await row.locator('summary').filter({ hasText: 'More options' }).click();
-    await row.getByRole('button', { name: 'Move to Trash' }).click();
+    await row.getByRole('button', { name: 'Actions for ' + name }).click();
+    await page.getByRole('menuitem', { name: 'Move to Trash' }).click();
     const confirmation = page.getByRole('alertdialog');
     await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await confirmation.getByRole('button', { name: 'Move to Trash' }).click();

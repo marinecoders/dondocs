@@ -183,7 +183,9 @@ test('recalls the exact files in two prepared deliveries from the same revision'
   const reopened = await openPackageWorkspace(page);
   const back = reopened.getByRole('button', { name: 'Back to packages' });
   if (await back.isVisible()) await back.click();
-  await reopened.getByText('Prepared handoffs', { exact: true }).click();
-  await expect(reopened.getByLabel('Prepared delivery')).toContainText('First document only');
-  await expect(reopened.getByText('Removed', { exact: true }).locator('..').filter({ hasText: 'Second.pdf' })).toBeVisible();
+  await reopened.getByRole('button', { name: 'Actions for Training handoffs' }).click();
+  await page.getByRole('menuitem', { name: 'Prepared file history' }).click();
+  const history = page.getByRole('dialog', { name: 'Prepared file history' });
+  await expect(history.getByLabel('Prepared delivery')).toContainText('First document only');
+  await expect(history.getByText('Removed', { exact: true }).locator('..').filter({ hasText: 'Second.pdf' })).toBeVisible();
 });

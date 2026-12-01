@@ -18,7 +18,7 @@ it('distinguishes identically named packages by their current case reference', (
   expect(onContinue).toHaveBeenCalledWith(second, location);
   expect(screen.getByText('Review')).toBeVisible();
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'train-02' } });
-  const match = within(screen.getByRole('list', { name: 'Saved packages' })).getByRole('button');
+  const match = within(screen.getByRole('list', { name: 'Saved packages' })).getByRole('button', { name: /Case reference TRAIN-02/ });
   expect(match).toHaveTextContent('TRAIN-02');
   fireEvent.click(match);
   expect(onOpen).toHaveBeenCalledWith(second);
@@ -28,7 +28,7 @@ it('distinguishes identically named packages by their current case reference', (
   view.rerender(<PackageLibrary lastWorkspace={location} onContinue={onContinue} records={[updated]} loaded disabled={false} onOpen={onOpen} onCreate={vi.fn()} />);
   expect(screen.getByRole('button', { name: 'Continue Request · TRAIN-02' })).toBeVisible();
   expect(screen.getByText('Review · Saved version 1')).toBeVisible();
-  expect(within(screen.getByRole('list', { name: 'Saved packages' })).getByRole('button')).toHaveTextContent('TRAIN-03');
+  expect(within(screen.getByRole('list', { name: 'Saved packages' })).getByRole('button', { name: /Case reference TRAIN-03/ })).toHaveTextContent('TRAIN-03');
 });
 
 it('offers the earliest open task only on an active package', () => {
@@ -41,8 +41,17 @@ it('offers the earliest open task only on an active package', () => {
   const onNextAction = vi.fn();
   const props = { records: [record], loaded: true, disabled: false, onOpen: vi.fn(), onCreate: vi.fn(), onNextAction };
   const view = render(<PackageLibrary {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Open task · Check enclosure' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check enclosure' }));
   expect(onNextAction).toHaveBeenCalledWith(record, undefined);
   view.rerender(<PackageLibrary {...props} records={[{ ...record, archived: true }]} />);
-  expect(screen.queryByRole('button', { name: /Open task/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Check enclosure' })).toBeNull();
+});
+
+it('keeps the empty library focused on creating the first package', () => {
+  const onCreate = vi.fn();
+  render(<PackageLibrary records={[]} loaded disabled={false} onOpen={vi.fn()} onCreate={onCreate} />);
+  fireEvent.click(screen.getByRole('button', { name: 'New package' }));
+  expect(onCreate).toHaveBeenCalledOnce();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  expect(screen.queryByRole('searchbox')).toBeNull();
 });
