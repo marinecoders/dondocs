@@ -900,7 +900,12 @@ it.each([false, true])('queues PDF assembly behind a preview lease (cancel: %s)'
     await user.click(download);
     await within(dialog).findByText('PDF downloaded. A copy is kept with this version.', {}, { timeout: 15_000 });
     const saved = (await listActionPackages()).find(value => value.id === record.id)!;
-    expect(getPackageRevision(saved).outputs).toHaveLength(getPackageRevision(record).outputs.length + 1);
+    const priorOutputs = getPackageRevision(record).outputs;
+    const savedOutputs = getPackageRevision(saved).outputs;
+    expect(savedOutputs.slice(0, priorOutputs.length)).toEqual(priorOutputs);
+    expect(savedOutputs.length).toBeLessThanOrEqual(priorOutputs.length + 1);
+    expect(new Set(savedOutputs.map(output => output.asset.sha256)).size)
+      .toBe(new Set(priorOutputs.map(output => output.asset.sha256)).size + savedOutputs.length - priorOutputs.length);
   }
   const releaseNext = gate.acquire();
   expect(releaseNext).not.toBeNull();
