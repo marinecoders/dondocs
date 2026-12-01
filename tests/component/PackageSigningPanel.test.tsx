@@ -124,7 +124,8 @@ it('reviews and adopts a real associated return, then binds readonly download to
   const receipt = getPackageRevision(adopted).signing!.handoffs[0].returns![0];
   await user.selectOptions(screen.getByLabelText('Captured package signing return'), receipt.id);
   const download = screen.getByRole('button', { name: 'Download unchanged captured return' });
-  await user.click(screen.getByRole('checkbox', { name: /^I reviewed every retained source and handoff page/ }));
+  expect(screen.queryByLabelText('Exact retained package handoff PDF')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Download exact package signing handoff' })).toBeNull();
   expect(download).toBeDisabled();
   await user.click(screen.getByRole('button', { name: 'Preview captured signing return' }));
   await screen.findByLabelText('Exact retained package return PDF'); expect(download).toBeDisabled();
@@ -149,7 +150,8 @@ it('opens and focuses only a scoped signing destination and navigates to the exa
   const anchor = view.container.querySelector<HTMLElement>(`[data-package-signing-id="${entry.id}"]`)!;
   expect(anchor).not.toHaveFocus();
   view.rerender(<PackageSigningPanel {...props(record)} disabled destination={{ ...destination, requestId: 2, packageId: record.id }} onNavigate={onNavigate} />);
-  await waitFor(() => expect(anchor).toHaveFocus()); expect(anchor.closest('details')).toHaveAttribute('open');
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Exact retained signing handoff' })).toHaveFocus());
+  expect(anchor.closest('details')).toHaveAttribute('open');
   await user.click(screen.getByRole('button', { name: 'Inspect handed source revision' }));
   expect(onNavigate).toHaveBeenCalledWith({ revisionId: entry.sourceRevisionId, section: 'documents', memberId: entry.target.id });
   expect((await listActionPackages()).find(item => item.id === record.id)).toEqual(record);
