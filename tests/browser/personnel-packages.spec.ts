@@ -4,7 +4,7 @@ import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
 import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 import type { PackageDeliveryManifest } from '@/lib/packageDeliveryBundle';
-import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading, packageSection, packageTool } from './_helpers/packageWorkspace';
+import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading, packageTool } from './_helpers/packageWorkspace';
 
 async function startPackage(page: Page, name: string) {
   await page.goto('/');
@@ -58,8 +58,10 @@ test('delivers the attested application and written agreement as exact originals
   const delivery = await packageTool(workspace, 'Recipient delivery');
   await delivery.getByRole('button', { name: 'Prepare selected delivery' }).click();
   await expect(delivery.getByText(/Confirm in Documents: I verified the claimant/).first()).toBeVisible();
-  await packageSection(workspace, 'Documents');
+  await delivery.getByRole('button', { name: 'Confirm document signatures' }).click();
   const confirmation = workspace.getByRole('checkbox', { name: /I verified the claimant signed/ });
+  await expect(confirmation).toBeFocused();
+  await expect(confirmation).not.toBeChecked();
   await confirmation.click();
   await expect(confirmation).toBeChecked();
 

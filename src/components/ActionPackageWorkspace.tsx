@@ -593,7 +593,8 @@ function PackageDialog({
     if (!destination || record?.id !== destination.packageId || revision?.id !== destination.revisionId) return;
     if (editable && destination.correction && destination.memberId && destination.correction.kind !== 'edit') {
       const row = document.getElementById('package-member-' + destination.memberId);
-      const input = row?.querySelector<HTMLInputElement>(destination.correction.kind === 'printable' ? '[data-printable-input]' : '[data-replacement-input]');
+      const selector = { printable: '[data-printable-input]', replace: '[data-replacement-input]', attest: '[data-scan-attestation]' }[destination.correction.kind];
+      const input = row?.querySelector<HTMLInputElement>(selector);
       if (input) { const details = input.closest('details'); if (details) details.open = true; input.focus(); input.scrollIntoView({ block: 'center' }); return; }
     }
     if (destination.factId || destination.bindingId || destination.requirementId) return;
@@ -1613,6 +1614,7 @@ function PackageDialog({
 
                       {editable && member.kind === 'original' && scanReviews.length > 0 &&
                         <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || pendingPackageEdits}
+                          data-scan-attestation
                           checked={scanReviews.every(statement => !scanReviewIssue(member, statement))} onChange={event => {
                             const reviewed = event.target.checked;
                             void run(async () => {

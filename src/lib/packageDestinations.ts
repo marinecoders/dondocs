@@ -1,6 +1,6 @@
 export type PackageCorrection =
   | { kind: 'edit'; label: string; sectionId?: string; fieldKey?: string }
-  | { kind: 'printable' | 'replace'; label: string };
+  | { kind: 'printable' | 'replace' | 'attest'; label: string };
 
 export class PackageSigningRequirementError extends Error {
   readonly target?: PackageDestination;
