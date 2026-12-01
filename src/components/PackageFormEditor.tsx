@@ -68,24 +68,6 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
   const defaultLayout = useUIStore(s => s.formEditorLayout);
   const [sectionId, setSection] = useState(() => correction?.kind === 'edit' && correction.sectionId || readFormLocation(position));
   const [expanded, setExpanded] = useState(() => (readFormLocation(position + '/sections') || (defaultLayout === 'scroll' ? 'marine,content,signatures' : 'marine')).split(','));
-  const fields = useRef<HTMLFieldSetElement>(null);
-  const restoreField = useRef(!correction);
-  useEffect(() => {
-    if (!editor.ready || !restoreField.current || !fields.current) return;
-    restoreField.current = false;
-    const selector = readFormLocation(position + '/last-edit');
-    if (!selector) return;
-    // Only restore controls inside this member. Hidden responsive row copies cannot receive focus.
-    try {
-      const matches = fields.current.querySelectorAll<HTMLElement>(selector);
-      const field = Array.from(matches).find(element => element.getClientRects().length);
-      if (!field || fields.current.contains(document.activeElement)) return;
-      field.focus();
-      if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement && ['text', 'search', 'tel', 'url', 'password'].includes(field.type)) {
-        field.setSelectionRange(field.value.length, field.value.length);
-      }
-    } catch { /* An older location can refer to a field that no longer exists. */ }
-  }, [editor.ready, position]);
   const focusRequest = useRef(correction);
   useEffect(() => {
     if (!editor.ready || focusRequest.current?.kind !== 'edit') return;
@@ -152,16 +134,9 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
               <Button size="sm" variant="link" className="h-auto px-0" disabled={leaving}
                 onClick={() => void navigate(onSharedDetails)}>Open shared package details</Button>
             </div>
-            <fieldset ref={fields} onFocusCapture={event => setRegions(packageFieldRegions(event.target, definition, values))}
+            <fieldset onFocusCapture={event => setRegions(packageFieldRegions(event.target, definition, values))}
               onChangeCapture={event => {
                 const target = event.target;
-                if (target instanceof HTMLElement) {
-                  const row = target.closest<HTMLElement>('[data-binding-row][data-binding-group][data-binding-field]');
-                  const selector = row
-                    ? `[data-binding-group="${CSS.escape(row.dataset.bindingGroup!)}"][data-binding-row="${CSS.escape(row.dataset.bindingRow!)}"][data-binding-field="${CSS.escape(row.dataset.bindingField!)}"] ${target.tagName.toLowerCase()}`
-                    : target.id.startsWith('pkg-') ? '#' + CSS.escape(target.id) : '';
-                  if (selector) rememberFormLocation(position + '/last-edit', selector);
-                }
                 if (target instanceof HTMLSelectElement) setRegions(packageFieldRegions(target, definition, values));
               }}
               disabled={!editor.ready || leaving} className="min-w-0 space-y-4">

@@ -275,7 +275,7 @@ function PackageDialog({
   const [workDirty, setWorkDirty] = useState(false);
   const [formLocation, setFormLocation] = useState(() => readFormLocation('active'));
   const [externalReturn, setExternalReturn] = useState<{ packageId: string; revisionId: string; handoffId: string; file: File }>();
-  const [formSigning, setFormSigning] = useState<{ id: string; memberId: string; revisionId: string; documentId: string; base: string; context: { name: string; document: string; position: number; total: number; version: number }; signatureLabels: ReadonlyMap<string, string>; initialField?: string; returnedFile?: File }>();
+  const [formSigning, setFormSigning] = useState<{ id: string; memberId: string; revisionId: string; documentId: string; base: string; signatureLabels: ReadonlyMap<string, string>; initialField?: string; returnedFile?: File }>();
   const [signingDirty, setSigningDirty] = useState(false);
   const [assemblyDirty, setAssemblyDirty] = useState(false);
   useEffect(() => { if (!assemblyDirty) setError(previous => previous === "Save or discard assembly settings before closing this package." ? "" : previous); }, [assemblyDirty]);
@@ -432,12 +432,7 @@ function PackageDialog({
     return run(async () => {
       const signal = operation.current!.signal;
       const { checkMemberSigningSelections } = await import('@/lib/packageRequirements');
-      const source = getPackageRevision(record, revisionId || record.currentRevisionId);
-      const index = source.members.findIndex(item => item.id === member.id && item.revisionId === member.revisionId);
-      if (index < 0) throw new Error('Reopen the document in its saved package version.');
-      const context = { name: record.name, document: packageDocumentName(source, member), position: index + 1,
-        total: source.members.length, version: record.revisions.findIndex(item => item.id === source.id) + 1 };
-      const signatureLabels = await checkMemberSigningSelections(source, member, signal);
+      const signatureLabels = await checkMemberSigningSelections(getPackageRevision(record, revisionId || record.currentRevisionId), member, signal);
       const documentId = await signingMemberKey(record.id, member);
       let saved = (await officialSigningRecords()).find(entry => entry.sourceRevision?.documentId === documentId && (!returned || entry.id === returned.recordId));
       if (returned && !saved) throw new Error('The matched signing revision changed. Choose the returned PDF again.');
@@ -455,7 +450,7 @@ function PackageDialog({
           { documentId, epoch: 0, editSequence: 0, capturedAt: Date.now() });
       }
       signal.throwIfAborted();
-      setFormSigning({ id: saved.id, context, initialField, signatureLabels, returnedFile: returned?.file, memberId: member.id, revisionId: member.revisionId, documentId, base: saved.revisions[0].sha256 });
+      setFormSigning({ id: saved.id, initialField, signatureLabels, returnedFile: returned?.file, memberId: member.id, revisionId: member.revisionId, documentId, base: saved.revisions[0].sha256 });
     });
   }
   const [deliveryReturnPackage, setDeliveryReturnPackage] = useState<string>();
@@ -1156,7 +1151,7 @@ function PackageDialog({
         </details></div></details>
               </div>
               <div hidden={library}>
-                <header className={workspaceSection === 'documents' && !creating ? "mb-3" : "mb-8"}>
+                <header className="mb-8">
                   {!creating && <p className="mb-2 text-xs text-muted-foreground">{openedReview ? 'Review copy' : revision?.templateState ? 'Action package' : 'Package'}</p>}
                   <h1 className="break-words text-2xl font-semibold tracking-tight">{creating ? 'New package' : record?.name}</h1>
                   {editable && record && !creating && <details key={record.id} className="mt-1">
@@ -1456,11 +1451,19 @@ function PackageDialog({
               }} />
           </Suspense>
                   </fieldset>
-                  <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-3">
+                  <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-7">
                     <h2 className="text-base font-medium">Documents</h2>
+                    {workspaceSection === 'documents' && record && revision?.templateState && !library &&
+                      <PackageRecipeDocuments guidesHost={guidesHost} key={revision.id} record={readRecord!} revisionId={revision.id}
+                        onIntakeSlot={editable ? intakeSlot => followDestination({ section: 'documents', panel: 'intake', intakeSlot }) : undefined}
+                        onOpen={memberId => followDestination({ memberId })}
+                        onAttach={editable ? (memberId, files, signed) => void run(async () => {
+                          update(await attachPackageSlotFiles(record, revision.id, memberId, files, signed, operation.current?.signal));
+                          setActiveMemberId(memberId);
+                        }) : undefined}
+                        onCompleteDetails={editable ? intakeQuestion => followDestination({ section: 'documents', panel: 'intake', intakeQuestion }) : undefined} />}
                     <div ref={documentsRef} tabIndex={-1} className="min-w-0 scroll-mt-4 space-y-4">
-<div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 [&>details[open]]:basis-full">
-                {workspaceSection === 'documents' && packageSearch}
+{workspaceSection === 'documents' && packageSearch}
               <details data-add-package-document key={record.id + revision.members.length} hidden={!editable} open={!!scopedAdd || !revision.members.length && !revision.templateState || undefined}><summary className="cursor-pointer text-sm font-medium">Add documents</summary><div className="mt-4">{editable && (
                 <div className="space-y-2 rounded border p-3">
                   <label className="block text-sm">
@@ -1521,16 +1524,6 @@ function PackageDialog({
                   </>} />
                 </div>
               )}</div></details>
-              </div>
-                    {workspaceSection === 'documents' && record && revision?.templateState && !library &&
-                      <PackageRecipeDocuments guidesHost={guidesHost} key={revision.id} record={readRecord!} revisionId={revision.id}
-                        onIntakeSlot={editable ? intakeSlot => followDestination({ section: 'documents', panel: 'intake', intakeSlot }) : undefined}
-                        onOpen={memberId => followDestination({ memberId })}
-                        onAttach={editable ? (memberId, files, signed) => void run(async () => {
-                          update(await attachPackageSlotFiles(record, revision.id, memberId, files, signed, operation.current?.signal));
-                          setActiveMemberId(memberId);
-                        }) : undefined}
-                        onCompleteDetails={editable ? intakeQuestion => followDestination({ section: 'documents', panel: 'intake', intakeQuestion }) : undefined} />}
               {editable && previousOrder?.packageId === record.id && previousOrder.revisionId === revision.id && <Button variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => {
                 const byId = new Map(revision.members.map(member => [member.id, member]));
                 const restored = previousOrder.memberIds.map(id => byId.get(id)!);
@@ -2136,7 +2129,7 @@ function PackageDialog({
         </Dialog>
       </DialogContent>
     </Dialog>
-    {record && revision && formSigning && <Suspense fallback={<p role="status">Opening signing workspace…</p>}><OfficialSigningWorkspace open packageContext={formSigning.context} initialReturnFile={formSigning.returnedFile} initialRecordId={formSigning.id} initialField={formSigning.initialField} signatureLabels={formSigning.signatureLabels}
+    {record && revision && formSigning && <Suspense fallback={<p role="status">Opening signing workspace…</p>}><OfficialSigningWorkspace open initialReturnFile={formSigning.returnedFile} initialRecordId={formSigning.id} initialField={formSigning.initialField} signatureLabels={formSigning.signatureLabels}
               inspectExisting={revision.members.some(item => item.id === formSigning.memberId && item.kind === 'original' && item.signedOriginal)}
               onCorrect={(target, signatureField) => {
                 setFormSigning(undefined);
