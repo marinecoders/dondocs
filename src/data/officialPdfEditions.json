@@ -234,5 +234,67 @@
       "supplementalInfo": "form1[0].SuppInfo[0]",
       "continuation": "form1[0].ProcAct[0]"
     }
+  },
+  {
+    "formId": "dd0368",
+    "edition": "2011-08.upd20241126",
+    "label": "DD Form 368 – Request for Conditional Release",
+    "format": "hybrid",
+    "directory": "dd/0368/2024-11-26",
+    "file": "original.pdf",
+    "length": 61395,
+    "sha256": "52b10f59aa001aacae6b23f7c9aa57d5dd205b68dac04df9542fb810686e024c",
+    "definitionSha256": "7d46116c818de1faf6de6edb165ad896d26ed10e02416b71826cd4e1d29e97f4",
+    "pageSizes": [
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ]
+    ],
+    "answerRules": {
+      "shortDates": [
+        {
+          "field": "form1[0].#subform[0].signedDate[0]",
+          "label": "Member date"
+        },
+        {
+          "field": "form1[0].#subform[0].signedDate2[0]",
+          "label": "Recruiter date"
+        },
+        {
+          "field": "form1[0].#subform[0].TextField2[18]",
+          "label": "Release valid until"
+        },
+        {
+          "field": "form1[0].#subform[0].signedDate3[0]",
+          "label": "Authority date"
+        },
+        {
+          "field": "form1[0].#subform[0].signedDate4[0]",
+          "label": "Certifier date"
+        }
+      ],
+      "shortDateOrder": [
+        {
+          "earlier": "form1[0].#subform[0].signedDate3[0]",
+          "later": "form1[0].#subform[0].TextField2[18]",
+          "whenChecked": "form1[0].#subform[0].a5[0]",
+          "message": "The release expiration must be on or after the authority signing date."
+        }
+      ],
+      "exclusiveChecks": [
+        {
+          "fields": [
+            "form1[0].#subform[0].a5[0]",
+            "form1[0].#subform[0].b5[0]"
+          ],
+          "label": "Choose either approval or disapproval in Section II."
+        }
+      ]
+    }
   }
 ]

@@ -22,6 +22,10 @@ export const formCompletionSchema = z.object({
     eachStartedRow: z.literal(true).optional(),
     beforeSignatures: z.array(z.string().trim().min(1).max(250)).min(1).max(32).optional(),
   }).strict()).min(1).max(20).optional(),
+  matchingPdfFields: z.array(z.object({
+    memberKey: identity,
+    fields: z.array(z.object({ name: z.string().min(1).max(250), sourceName: z.string().min(1).max(250).optional(), label, optional: z.literal(true).optional() }).strict()).min(1).max(32),
+  }).strict()).min(1).max(8).optional(),
   pdfSelections: z.array(z.object({
     field: z.string().min(1).max(250), label,
     expected: z.union([z.null(), z.boolean(), z.array(z.string().min(1).max(500)).min(1).max(16)]),

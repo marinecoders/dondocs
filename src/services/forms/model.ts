@@ -1,4 +1,5 @@
-import { officialEdition } from './nativeCatalog';
+import { isValidCalendarDate, officialAnswerIssues } from './officialAnswerRules';
+import { hasNativeWidgets, officialEdition } from './nativeCatalog';
 import { z } from 'zod';
 import { assertFormConfig, type FormConfig, type FormValues, type FormRows } from '@/types/formConfig';
 
@@ -67,7 +68,7 @@ export function compileFormDefinition(input: unknown): FormDefinition {
   if (!Object.keys(d.fields).length && !Object.keys(d.rowGroups).length) fail('fields', 'form has no answers');
   if (d.nativePdfEdition) {
     const profile = officialEdition(d.formId, d.nativePdfEdition);
-    if (!profile || profile.format !== 'acroform' || d.directory !== profile.directory || d.templateRevision !== profile.sha256
+    if (!profile || !hasNativeWidgets(profile.format) || d.directory !== profile.directory || d.templateRevision !== profile.sha256
       || d.pages.length !== profile.pageSizes.length || d.pages.some((p, index) => p.file !== profile.file || p.sha256 !== profile.sha256
         || p.width !== profile.pageSizes[index][0] || p.height !== profile.pageSizes[index][1])) fail('nativePdfEdition', 'unrecognized official PDF edition');
   } else if (new Set(d.pages.map(p => p.file)).size !== d.pages.length) fail('pages', 'duplicate page filename');
@@ -134,12 +135,6 @@ function isEmptyAnswer(value: Answer | undefined): boolean {
     || (Array.isArray(value) && value.length === 0);
 }
 
-function isValidDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
-}
-
 export function validateAnswers(d: FormDefinition, answers: Answers, rows: AnswerRows, requireComplete = true): FormDiagnostic[] {
   const diagnostics: FormDiagnostic[] = [];
   const error = (path: string, code: string, message: string) => {
@@ -184,12 +179,20 @@ export function validateAnswers(d: FormDefinition, answers: Answers, rows: Answe
       if (field.kind === 'decimal' && !/^-?\d+(\.\d+)?$/.test(value)) {
         error(path, 'decimal', 'Enter a decimal number');
       }
-      if (field.kind === 'date' && !isValidDate(value)) {
+      if (field.kind === 'date' && !isValidCalendarDate(value)) {
         error(path, 'date', 'Enter a valid date');
       }
     }
   };
   check(d.fields, answers, '');
+  const rules = d.nativePdfEdition && officialEdition(d.formId, d.nativePdfEdition)?.answerRules;
+  if (rules) {
+    const keys = new Map(Object.entries(d.fields).flatMap(([key, field]) => (field.sourceIds ?? []).map(name => [name, key] as const)));
+    const answer = (name: string) => answers[keys.get(name) ?? ''];
+    for (const issue of officialAnswerIssues(rules, answer, name => answer(name) === true)) {
+      error(keys.get(issue.field) ?? issue.field, issue.code, issue.message);
+    }
+  }
   for (const key of Object.keys(rows)) {
     if (!Object.hasOwn(d.rowGroups, key)) error(key, 'unknown-group', 'Unknown row group');
   }
