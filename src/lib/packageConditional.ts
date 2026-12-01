@@ -9,7 +9,7 @@ import { reviewPackageSigningMetadata } from './actionPackageDisclosure';
 import { reviewPackageScans } from './actionPackageDisclosure';
 import { materializePackageRequirements } from './packageRequirementsModel';
 import { actionPackageSchema, commitActionPackage, getPackageRevision, listActionPackages, newPackageId, packageMemberLabel, packageAssets,
-  type ActionPackage, type NativePackageMember, type PackageAsset, type PackageMember, type PackageRevision } from './actionPackages';
+  retainPackageConfirmations, type ActionPackage, type NativePackageMember, type PackageAsset, type PackageMember, type PackageRevision } from './actionPackages';
 import { packageTemplateV2Schema, type PackageTemplateV2 } from './packageTemplateSchema';
 import { validatePackageTemplate, MAX_TEMPLATE_ACTION_BYTES, type TemplateAttachment } from './packageTemplateLibrary';
 import { evaluatePackageTemplateCondition, evaluatePackageTemplateProgram, packageTemplateAnswersSchema,
@@ -515,6 +515,15 @@ async function prepareConditionalPackageContext(input: ConditionalPackageInput, 
   for (const instance of state.instances) {
     signal?.throwIfAborted();
     const blueprint = template.members.find(member => member.key === instance.memberKey)!;
+    async function verifyOfficialEvidence(member: PackageMember, bytes: ArrayBuffer) {
+      const editions = requirementSlots.flatMap(slot => slot.memberId === instance.memberId && slot.condition === 'active'
+        && slot.completion?.expectedForm ? [slot.completion.expectedForm] : []);
+      const expected = blueprint.completion?.expectedForm;
+      if (expected && !editions.some(item => item.id === expected.id && item.edition === expected.edition)) editions.push(expected);
+      if (!editions.length) return;
+      const { assertExpectedPackageForm } = await import('./packageFormCompletion');
+      await assertExpectedPackageForm(member, bytes, editions, signal);
+    }
     const existing = members.find(member => member.id === instance.memberId), choice = selectedChoices[instance.key];
     clean.set(instance.memberId, !!existing && instance.generatedDigest === await memberDigest(existing));
     if (instance.condition === 'unknown') { issues.push(`Resolve the branch for ${instance.label}.`); changes.push({ key: instance.key, label: instance.label, memberId: instance.memberId, state: 'unresolved', message: 'This branch needs an explicit answer.' }); continue; }
@@ -535,6 +544,7 @@ async function prepareConditionalPackageContext(input: ConditionalPackageInput, 
       if (file) {
         if (existing.kind !== 'original' || blueprint.kind !== 'attachment' || 'reuse' in file) throw new Error('Choose a replacement PDF for an existing evidence slot.');
         const { replacement, attachment } = await preparePackagePdfReplacement(existing, file.name, file.data, file.signedOriginal, blueprint.completion?.blankSha256);
+        await verifyOfficialEvidence(replacement, file.data);
         attachments.push(attachment);
         if (attachments.reduce((sum, item) => sum + item.size, 0) > MAX_TEMPLATE_ACTION_BYTES) throw new Error('Prepared action files exceed the combined 64 MB limit.');
         reviews.push(await reviewPackageOriginal(file.data, file.name, policy));
@@ -624,11 +634,15 @@ async function prepareConditionalPackageContext(input: ConditionalPackageInput, 
         reviews.push(await reviewPackageOriginal(file.data, file.name, policy));
         const officialFormId = file.signedOriginal ? await identifyOfficialOriginal(file.data) : undefined;
         member = { ...identity, kind: 'original', signedOriginal: file.signedOriginal, ...(officialFormId && { officialFormId }), original: await stage(attachments, file.name, 'application/pdf', file.data) };
+        await verifyOfficialEvidence(member, file.data);
       }
       if (member.original.sha256 === blueprint.completion?.blankSha256) throw new Error('This is the blank form. Attach the completed original.');
     } else member = await nativeMember(blueprint, instance, template, answers, information, state, attachments, bindings);
     instance.generatedDigest = await memberDigest(member); instance.suppressed = false; clean.set(member.id, true); selectedMembers.push(member);
-    changes.push({ key: instance.key, label: instance.label, memberId: instance.memberId, state: 'add', message: 'reuse' in (input.attachments?.[instance.key] ?? {}) ? 'Use the selected saved PDF version, preserving its exact bytes.' : 'Add a fresh captured document from this exact template.' });
+    changes.push({ key: instance.key, label: instance.label, memberId: instance.memberId, state: 'add', message: blueprint.kind === 'attachment' ? 'reuse' in (input.attachments?.[instance.key] ?? {})
+      ? 'Use the selected saved PDF version, preserving its exact bytes.'
+      : 'Attach the uploaded original. Delivery checks any required signatures and confirmations.'
+      : 'Add a fresh captured document from this exact template.' });
   }
   if (issues.length) return early();
   // A stage can supply an unentered choice. An explicit answer or a signed original stays intact.
@@ -744,7 +758,9 @@ async function prepareConditionalPackageContext(input: ConditionalPackageInput, 
     const fact = information.facts.find(fact => fact.id === mapping.factId);
     if (fact) mapping.appliedValue = fact.value;
   }
-  const requirements = materializePackageRequirements({ version: 1, items: requirementSlots.map(({ key: _key, ...item }) => item) }, current?.requirements);
+  const proposedRequirements = { version: 1 as const, items: requirementSlots.map(({ key: _key, ...item }) => item) };
+  const requirements = materializePackageRequirements(proposedRequirements,
+    current && retainPackageConfirmations(current, ordered, materializePackageRequirements(proposedRequirements)));
   reviews.push(reviewPackageRequirements(requirements, policy));
   const revision: PackageRevision = { ...(current ? own(current) : { members: [], outputs: [] }), id: newPackageId('revision'),
     ...(current ? { parentId: current.id } : {}), createdAt: Date.now(), members: ordered, information, bindings: { version: 1, items: keptBindings },

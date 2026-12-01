@@ -43,6 +43,10 @@ export async function replacePackagePdf(record: ActionPackage, selected: Package
   }
   const { replacement, attachment } = await preparePackagePdfReplacement(member, file.name, await file.arrayBuffer(), signedOriginal, blankSha256);
   signal?.throwIfAborted();
+  const editions = revision.requirements?.items.flatMap(requirement => requirement.kind === 'document'
+    && requirement.memberId === member.id && requirement.condition === 'active' && requirement.completion?.expectedForm
+    ? [requirement.completion.expectedForm] : []) ?? [];
+  if (editions.length) await (await import('./packageFormCompletion')).assertExpectedPackageForm(replacement, attachment.data, editions, signal);
   return reviseActionPackage(record, revision.members.map(item => item.id === member.id ? replacement : item),
     signal, revision.citations, undefined, undefined, [attachment]);
 }

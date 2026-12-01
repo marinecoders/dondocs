@@ -713,6 +713,20 @@ export async function createActionPackage(
     signal,
   );
 }
+/** Manual intake confirmations must be revisited when their official evidence is replaced. */
+export function retainPackageConfirmations(previous: PackageRevision, members: readonly PackageMember[], next = previous.requirements) {
+  const requirements = previous.requirements;
+  if (!requirements?.items.some(item => item.kind === 'confirmation' && item.confirmed)) return requirements;
+  const evidenceIds = new Set([...(next?.items ?? []), ...requirements.items].flatMap(item =>
+    item.kind === 'document' && item.memberId && item.completion?.expectedForm && item.condition === 'active' ? [item.memberId] : []));
+  const digests = (values: readonly PackageMember[]) => new Map(values.flatMap(member =>
+    member.kind === 'original' && evidenceIds.has(member.id) ? [[member.id, member.original.sha256] as const] : []));
+  const before = digests(previous.members);
+  const after = digests(members);
+  if (before.size === after.size && [...before].every(([id, digest]) => after.get(id) === digest)) return requirements;
+  return { ...requirements, items: requirements.items.map(item => item.kind === 'confirmation' ? { ...item, confirmed: false } : item) };
+}
+
 export async function reviseActionPackage(
   record: ActionPackage,
   members: PackageMember[],
@@ -772,6 +786,13 @@ export async function reviseActionPackage(
       }
       if (revision.requirements) revision.requirements = { ...revision.requirements, items: revision.requirements.items.map(item =>
         item.kind === 'document' && item.memberId === oldId && !item.memberRevisionId ? { ...item, memberId: first.id } : item) };
+    }
+  }
+  if (revision.requirements) {
+    const retained = retainPackageConfirmations(current, revision.members, revision.requirements);
+    if (retained !== current.requirements && retained) {
+      revision.requirements = { ...revision.requirements, items: revision.requirements.items.map(item =>
+        item.kind === 'confirmation' ? { ...item, confirmed: false } : item) };
     }
   }
   const staged = [...(stagedAttachments ?? [])];
