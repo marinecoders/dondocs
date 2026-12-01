@@ -4,6 +4,10 @@ import { useMemo, useRef, useState } from 'react';
 import type { ActionPackage, PackageRevision } from '@/lib/actionPackages';
 import { packageSectionLabels, type PackageWorkspaceContext } from '@/lib/packageWorkspaceContext';
 import { getPackageRevision, packageDocumentName } from '@/lib/actionPackages';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from './ui/alert-dialog';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
@@ -14,9 +18,13 @@ function PackageActions({ record, reference, disabled, onTrash }: {
   disabled: boolean;
   onTrash?(record: ActionPackage): void;
 }) {
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [panel, setPanel] = useState<'history' | 'trash' | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const label = reference ? `${record.name} · ${reference}` : record.name;
+  function restoreFocus(event: Event) {
+    event.preventDefault();
+    trigger.current?.focus({ preventScroll: true });
+  }
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -24,18 +32,30 @@ function PackageActions({ record, reference, disabled, onTrash }: {
           disabled={disabled} aria-label={`Actions for ${label}`}><MoreHorizontal /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="[&_[role=menuitem]]:min-h-11">
-        <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />Prepared file history</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setPanel('history')}><History />Prepared file history</DropdownMenuItem>
         {onTrash && <><DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => onTrash(record)}><Trash2 />Move to Trash</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => setPanel('trash')}><Trash2 />Move to Trash</DropdownMenuItem>
         </>}
       </DropdownMenuContent>
     </DropdownMenu>
-    {historyOpen && <Dialog open onOpenChange={setHistoryOpen}>
-      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>
+    {panel === 'history' && <Dialog open onOpenChange={() => setPanel(null)}>
+      <DialogContent onCloseAutoFocus={restoreFocus}>
         <DialogHeader><DialogTitle>Prepared file history</DialogTitle><DialogDescription className="break-words">{label}</DialogDescription></DialogHeader>
         <PackageHandoffHistory packageId={record.id} />
       </DialogContent>
     </Dialog>}
+    {panel === 'trash' && onTrash && <AlertDialog open onOpenChange={() => setPanel(null)}>
+      <AlertDialogContent onCloseAutoFocus={restoreFocus}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Move “{label}” to Trash?</AlertDialogTitle>
+          <AlertDialogDescription>The package, its revisions and signed files can be restored from Trash.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={disabled} onClick={() => onTrash(record)}>Move to Trash</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>}
   </>;
 }
 

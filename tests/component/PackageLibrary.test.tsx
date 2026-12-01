@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { PackageLibrary } from '@/components/PackageLibrary';
 import type { ActionPackage } from '@/lib/actionPackages';
@@ -54,4 +55,17 @@ it('keeps the empty library focused on creating the first package', () => {
   expect(onCreate).toHaveBeenCalledOnce();
   expect(screen.getAllByRole('button')).toHaveLength(1);
   expect(screen.queryByRole('searchbox')).toBeNull();
+});
+
+it('confirms the selected case before moving either of two identically named packages to Trash', async () => {
+  const user = userEvent.setup();
+  const first = make('first', 'TRAIN-01'), second = make('second', 'TRAIN-02');
+  const onTrash = vi.fn();
+  render(<PackageLibrary records={[first, second]} loaded disabled={false} onOpen={vi.fn()} onCreate={vi.fn()} onTrash={onTrash} />);
+  await user.click(screen.getByRole('button', { name: 'Actions for Request · TRAIN-02' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Move to Trash' }));
+  const confirmation = await screen.findByRole('alertdialog', { name: 'Move “Request · TRAIN-02” to Trash?' });
+  expect(onTrash).not.toHaveBeenCalled();
+  await user.click(within(confirmation).getByRole('button', { name: 'Move to Trash' }));
+  expect(onTrash).toHaveBeenCalledExactlyOnceWith(second);
 });

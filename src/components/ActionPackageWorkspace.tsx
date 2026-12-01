@@ -251,6 +251,7 @@ function PackageDialog({
     policyIdentity: string;
     owner: string;
   } | null>(null);
+  const undoTrashRef = useRef<HTMLButtonElement>(null);
   const [trashedPackage, setTrashedPackage] = useState<ActionPackage>();
   const [records, setRecords] = useState<ActionPackage[]>([]),
     [selectedId, setSelectedId] = useState(""),
@@ -1104,21 +1105,25 @@ function PackageDialog({
               </div>
               <div hidden={!library} className="package-workspace-page">
                 {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="outline" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
-                {trashedPackage && <Button variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => void run(async () => {
+                {trashedPackage && <Button ref={undoTrashRef} variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => void run(async () => {
                   const { setPackageTrashed } = await import('@/lib/actionPackages');
                   const restored = await setPackageTrashed(trashedPackage, false);
                   setRecords(previous => [...previous.filter(item => item.id !== restored.id), restored]);
                   setTrashedPackage(undefined);
                   setNotice(`Restored “${restored.name}”.`);
+                  requestAnimationFrame(() => {
+                    const library = dialogRoot.current;
+                    const row = library?.querySelector<HTMLButtonElement>(`button[data-package-id="${CSS.escape(restored.id)}"]`);
+                    (row ?? library?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
+                  });
                 })}>Undo moving {trashedPackage.name} to Trash</Button>}
                 <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={select} onCreate={() => startNewPackage()}
                   onTrash={value => void run(async () => {
-                    const { showAppConfirm } = await import('@/stores/alertStore');
-                    if (!await showAppConfirm({ title: `Move “${value.name}” to Trash?`, message: 'The package, its revisions and signed files can be restored from Trash.', confirmLabel: 'Move to Trash', destructive: true })) return;
                     const { setPackageTrashed } = await import('@/lib/actionPackages');
                     setTrashedPackage(await setPackageTrashed(value, true));
                     setRecords(previous => previous.filter(item => item.id !== value.id));
                     setNotice(`Moved “${value.name}” to Trash.`);
+                    requestAnimationFrame(() => undoTrashRef.current?.focus());
                   })}
                   onNextAction={(value, signingId) => {
                     select(value);
