@@ -14,6 +14,12 @@ test('retains manual positions across reload and exports real rotated PDF signat
   await expect(dialog.getByText('Exact source PDF saved. Add the fields you need.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Add signature box', exact: true }).click();
   await dialog.getByLabel('Signer name', { exact: true }).fill('JANE EXAMPLE');
+  await dialog.getByText('Exact position and size', { exact: true }).click();
+  const boxButton = dialog.getByRole('button', { name: 'Select signature box for JANE EXAMPLE' });
+  await boxButton.press('ArrowLeft');
+  await expect(dialog.getByLabel('Left (%)', { exact: true })).toHaveValue('49.5');
+  await boxButton.press('Shift+ArrowRight');
+  await expect(dialog.getByLabel('Width (%)', { exact: true })).toHaveValue('30.5');
   await dialog.getByLabel('Left (%)', { exact: true }).fill('20');await dialog.getByLabel('Top (%)', { exact: true }).fill('30');
   await dialog.getByLabel('Width (%)', { exact: true }).fill('40');await dialog.getByLabel('Height (%)', { exact: true }).fill('10');
   await dialog.getByRole('button', { name: 'Save signature placement', exact: true }).click();

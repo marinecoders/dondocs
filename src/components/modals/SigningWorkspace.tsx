@@ -1,3 +1,4 @@
+import { ManualSignatureBox } from '../ManualSignatureBox';
 import { HandwrittenSigning, type AttachHandwritten } from '@/components/HandwrittenSigning';
 import type { BeforeOfficialSignature, SigningCorrection } from '../OfficialFormSigning';
 import type { OfficialInspection } from '@/services/forms/signingBridge';
@@ -275,9 +276,9 @@ function SigningEditor({ initialRecordId, initialHandoffId, initialReturnFile, o
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_15rem]">
         <div className="overflow-auto rounded border bg-muted p-2" role="region" tabIndex={0} aria-label="Signing PDF preview">
           <SigningPdfPreview key={sourceKey} data={record.source.data} page={page} width={previewWidth} height={previewHeight} onReadiness={previewReadiness}>
-            {fields.filter(value => value.page === page).map(value => <button ref={value.id === selected ? selectedBox : undefined} key={value.id} type="button" aria-label={`Select signature box for ${value.signer}`} aria-pressed={value.id === selected} onClick={() => setSelected(value.id)}
-              className={`absolute overflow-hidden border-2 px-1 text-left text-xs ${value.id === selected ? 'border-blue-700 bg-blue-100/80 text-blue-950' : 'border-slate-700 bg-white/80 text-slate-950'}`}
-              style={{ left: `${value.x * 100}%`, top: `${value.y * 100}%`, width: `${value.width * 100}%`, height: `${value.height * 100}%` }}>{value.signer}</button>)}
+            {fields.filter(value => value.page === page).map(value => <ManualSignatureBox key={value.id} field={value}
+              buttonRef={value.id === selected ? selectedBox : undefined} active={value.id === selected} disabled={busy}
+              onSelect={() => setSelected(value.id)} onMove={bounds => update(fields.map(item => item.id === value.id ? { ...item, ...bounds } : item))} />)}
           </SigningPdfPreview>
         </div>
         <div className="space-y-3">
@@ -285,10 +286,12 @@ function SigningEditor({ initialRecordId, initialHandoffId, initialReturnFile, o
           {field && <fieldset disabled={busy} className="space-y-3"><legend className="text-sm font-medium">Selected signature placement</legend>
             <label className="block text-sm">Signer name<input className="mt-1 w-full rounded border p-2" maxLength={120} value={field.signer} onChange={event => changeField({ signer: event.target.value })} /></label>
             <label className="block text-sm">Signature box page<select className="mt-1 w-full rounded border p-2" value={field.page} onChange={event => { const nextPage = Number(event.target.value);changeField({ page: nextPage });setPage(nextPage); }}>{record.source.pages.map((_, index) => <option key={index} value={index}>Page {index + 1}</option>)}</select></label>
+            <details><summary className="cursor-pointer text-sm">Exact position and size</summary>
             {(['x', 'y', 'width', 'height'] as const).map(key => <label key={key} className="block text-sm">{({ x: 'Left (%)', y: 'Top (%)', width: 'Width (%)', height: 'Height (%)' })[key]}<input className="mt-1 w-full rounded border p-2" type="number" step="0.1" min={key === 'width' || key === 'height' ? 1 : 0} max={100} value={Math.round(field[key] * 1000) / 10} onChange={event => changeField({ [key]: Number(event.target.value) / 100 })} /></label>)}
+            </details>
             <Button variant="outline" onClick={() => { update(fields.filter(value => value.id !== selected));setSelected(fields.find(value => value.id !== selected)?.id ?? ''); }}>Remove selected box</Button>
           </fieldset>}
-          <p className="text-xs text-muted-foreground">Positions use percentages from the displayed page’s top-left corner. Change Left/Top to move a box and Width/Height to resize it.</p>
+          <p className="text-xs text-muted-foreground">Drag the box to move it or drag its corner to resize. Use arrow keys to move and Shift + arrow keys to resize.</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void run(async () => { await save(); })}>Save signature placement</Button></div>
