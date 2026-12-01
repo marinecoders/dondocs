@@ -11,12 +11,13 @@ function caseReference(revision: PackageRevision) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, onResume, lastWorkspace, onContinue }: {
+export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, onResume, lastWorkspace, onContinue, onNextAction }: {
   records: readonly ActionPackage[];
   loaded: boolean;
   disabled: boolean;
   onOpen(record: ActionPackage): void;
   onCreate(): void;
+  onNextAction?(record: ActionPackage, handoffId?: string): void;
   onResume?(): void;
   lastWorkspace?: PackageWorkspaceContext | null;
   onContinue?(record: ActionPackage, location: PackageWorkspaceContext): void;
@@ -55,6 +56,11 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
         </label>
         <ul className="divide-y" aria-label="Saved packages">
           {filtered.map(({ record, revision, reference }) => {
+            const outstanding = !record.archived && revision.signing?.handoffs
+              .filter(item => !item.returns?.length)
+              .sort((a, b) => b.createdAt - a.createdAt)[0];
+            const nextTask = !record.archived && revision.work?.tasks.filter(task => task.status === 'pending')
+              .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))[0];
             return <li key={record.id}>
               <button type="button" data-package-id={record.id} disabled={disabled} onClick={() => onOpen(record)}
                 className="flex w-full items-center justify-between gap-6 py-5 text-left hover:bg-accent/30 disabled:opacity-50">
@@ -63,6 +69,10 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground">{new Date(revision.createdAt).toLocaleDateString()}</span>
               </button>
+              {onNextAction && (outstanding || nextTask) && <Button variant="link" size="sm" className="h-auto max-w-full whitespace-normal px-0"
+                disabled={disabled} onClick={() => onNextAction(record, outstanding ? outstanding.id : undefined)}>
+                {outstanding ? 'Signing handoff prepared · Review handoff' : nextTask && `Open task · ${nextTask.title}`}
+              </Button>}
               <PackageHandoffHistory packageId={record.id} />
             </li>;
           })}
