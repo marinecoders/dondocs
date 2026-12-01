@@ -30,22 +30,19 @@ interface SigningRecordsProps {
   inspectExisting?: boolean;
   signatureLabels?: ReadonlyMap<string, string>;
   packageScoped?: boolean;
-  packageContext?: { name: string; document: string; position: number; total: number; version: number };
   onAttachHandwritten?: AttachHandwritten;
   beforeSign?: BeforeOfficialSignature;
   onCorrect?: SigningCorrection;
   onAttach?(record: OfficialSigningRecord, inspection: OfficialInspection): Promise<void>;
 }
 
-export default function SigningWorkspace({ open, onOpenChange, packageContext, ...records }: SigningRecordsProps & { open: boolean; onOpenChange(open: boolean): void }) {
+export default function SigningWorkspace({ open, onOpenChange, ...records }: SigningRecordsProps & { open: boolean; onOpenChange(open: boolean): void }) {
   const navigation = useSigningLeavePrompt();
   return <SigningNavigationContext.Provider value={navigation}><Dialog open={open} onOpenChange={next => {
     if (next) onOpenChange(true);
     else navigation.navigate(() => onOpenChange(false));
   }}><DialogContent className="flex max-h-[95dvh] max-w-5xl flex-col overflow-hidden sm:max-w-5xl">
-    <DialogHeader><DialogTitle>Signing workspace</DialogTitle><DialogDescription>{packageContext
-      ? <><span className="block font-medium text-foreground">{packageContext.document}</span>{packageContext.name} · Document {packageContext.position} of {packageContext.total} · Package version {packageContext.version}</>
-      : 'Review the PDF revision, select a signature field, and save the signed original.'}</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Signing workspace</DialogTitle><DialogDescription>Review the PDF revision, select a signature field, and save the signed original.</DialogDescription></DialogHeader>
     {open && <SigningRecords key={records.initialRecordId} {...records} />}
   </DialogContent></Dialog>{navigation.prompt}</SigningNavigationContext.Provider>;
 }
