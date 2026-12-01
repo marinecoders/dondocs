@@ -41,8 +41,12 @@ export function PackageSigningPanel({ record, revision, disabled, busy, run, onA
   const [returnedRecord, setReturnedRecord] = useState<SigningRecord | null>(null), [returnId, setReturnId] = useState('');
   const [returnedPlan, setReturnedPlan] = useState<PreparedPackageSigningReturn | null>(null), [returnReviewed, setReturnReviewed] = useState(false), [returnMismatch, setReturnMismatch] = useState(false);
   const [capturedReturnId, setCapturedReturnId] = useState('');
-  const previewMatchesSelection = !retainedReview?.returnId || retainedReview.returnId === capturedReturnId;
+  const previewMatchesSelection = (retainedReview?.returnId ?? '') === capturedReturnId;
   const [workspaceId, setWorkspaceId] = useState(''), [pending, setPending] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (retainedReview) reviewHeading.current?.focus();
+  }, [retainedReview]);
   const ownerRef = useRef(owner), previousOwner = useRef(owner), generation = useRef(0), mounted = useRef(false), running = useRef(false), dirtyCallback = useRef(onDirtyChange);
   const editable = !disabled && !record.archived && revision.id === record.currentRevisionId && !record.reviewRounds?.some(round => round.ownerPackageId === undefined);
   const editableRef = useRef(editable), dirty = !!source || !!handoff || !!returnedPlan;
@@ -55,9 +59,13 @@ export function PackageSigningPanel({ record, revision, disabled, busy, run, onA
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; dirtyCallback.current?.(false); }; }, []);
   useLayoutEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => {
-    if (!matchesPackageDestination(destination, record.id, revision.id) || !destination.signingId || handledDestination.current === destination.requestId) return;
-    if (focusPackageDestination(content.current, 'data-package-signing-id', destination.signingId)) handledDestination.current = destination.requestId;
-  }, [destination, record.id, revision]);
+    if (busy || pending || dirty || running.current || !matchesPackageDestination(destination, record.id, revision.id)
+      || !destination.signingId || handledDestination.current === destination.requestId) return;
+    const entry = revision.signing?.handoffs.find(item => item.id === destination.signingId);
+    if (!entry || !focusPackageDestination(content.current, 'data-package-signing-id', entry.id)) return;
+    handledDestination.current = destination.requestId;
+    openRetainedHandoff(entry);
+  });
   useLayoutEffect(() => {
     if (previousOwner.current === owner) return;
     previousOwner.current = owner; generation.current++; setTargetKey(''); setSource(null); setSourceReviewed(false); setRecords([]); setRecordId(''); setHandoffId('');
@@ -80,6 +88,16 @@ export function PackageSigningPanel({ record, revision, disabled, busy, run, onA
     }); }
     catch (cause) { if (current()) setError(cause instanceof Error ? cause.message : 'The package signing operation could not start.'); }
     finally { running.current = false; if (mounted.current) setPending(false); }
+  }
+  function openRetainedHandoff(entry: PackageSigningHandoff) {
+    void perform(async current => {
+      setRetainedReview(null); setRetainedReviewed(false);
+      const policy = await getExportDeploymentPolicy();
+      if (policy.status !== 'ready') throw new Error(policy.message);
+      const reviews = await reviewPackageSigningCapture(entry, policy);
+      const captured = await readPackageSigningRecord(entry);
+      if (current()) { setRetainedReview({ entry, reviews, bytes: base64ToUint8Array(captured.handoffs![0].pdf.data), sourceBytes: base64ToUint8Array(captured.source.data), policyKey: JSON.stringify(policy.policy) }); setRetainedReviewed(false); setReturnedRecord(null); setReturnId(''); setReturnedPlan(null); setCapturedReturnId(''); }
+    }, false);
   }
   const matchedHandoff = retainedReview && retainedReview.entry.id === matchedReturn?.handoffId
     && retainedReview.entry.signingRecordId === workspaceId ? retainedReview.entry : undefined;
@@ -159,19 +177,12 @@ export function PackageSigningPanel({ record, revision, disabled, busy, run, onA
         <p className="break-all">Source revision: {entry.sourceRevisionId}</p><p className="break-words">Assigned fields: {entry.signers.join(', ') || 'No assigned signature fields'}</p>
         <p className="break-all text-xs">Exact handoff SHA-256: {entry.pdfs.handoff.sha256}</p>
         {entry.returns?.map((returned, returnIndex) => <p key={returned.id} className="break-words text-xs">Return {returnIndex + 1}: {returned.returnedAsset.name} · {returned.assessment} · associated, signer authenticity unverified</p>)}
-        <Button className={buttonClass} variant="outline" disabled={busy || pending || dirty} onClick={() => void perform(async current => {
-          setRetainedReview(null); setRetainedReviewed(false);
-          const policy = await getExportDeploymentPolicy();
-          if (policy.status !== 'ready') throw new Error(policy.message);
-          const reviews = await reviewPackageSigningCapture(entry, policy);
-          const captured = await readPackageSigningRecord(entry);
-          if (current()) { setRetainedReview({ entry, reviews, bytes: base64ToUint8Array(captured.handoffs![0].pdf.data), sourceBytes: base64ToUint8Array(captured.source.data), policyKey: JSON.stringify(policy.policy) }); setRetainedReviewed(false); setReturnedRecord(null); setReturnId(''); setReturnedPlan(null); setCapturedReturnId(''); }
-        }, false)}>Review retained handoff {index + 1}</Button>
+        <Button className={buttonClass} variant="outline" disabled={busy || pending || dirty} onClick={() => openRetainedHandoff(entry)}>Review retained handoff {index + 1}</Button>
       </div>
     </details>; })}
     {retainedReview && <div className="min-w-0 space-y-3 rounded border p-3 text-sm">
       {previewMatchesSelection ? <>
-        <h4 className="font-medium">{retainedReview.returnId ? 'Exact retained signing return' : 'Exact retained signing handoff'}</h4>{!returnedPlan && <PackageSigningPdfPreview bytes={retainedReview.bytes} label={retainedReview.returnId ? 'Exact retained package return PDF' : 'Exact retained package handoff PDF'} />}<PrivacyReview reviews={retainedReview.reviews} />
+        <h4 ref={reviewHeading} tabIndex={-1} className="font-medium">{retainedReview.returnId ? 'Exact retained signing return' : 'Exact retained signing handoff'}</h4>{!returnedPlan && <PackageSigningPdfPreview bytes={retainedReview.bytes} label={retainedReview.returnId ? 'Exact retained package return PDF' : 'Exact retained package handoff PDF'} />}<PrivacyReview reviews={retainedReview.reviews} />
         {!returnedPlan && <details className="min-w-0 rounded border p-2"><summary className="cursor-pointer font-medium">Inspect retained source PDF</summary>
           <div className="pt-3"><PackageSigningPdfPreview bytes={retainedReview.sourceBytes} label="Exact retained package signing source PDF" /></div>
         </details>}
@@ -196,7 +207,12 @@ export function PackageSigningPanel({ record, revision, disabled, busy, run, onA
         {retainedReview.returnId && !returnedPlan && <SignatureVerificationReport key={retainedReview.returnId} readPdf={() => retainedReview.bytes} />}
       </> : <p role="status">Choose and preview a retained return to review its PDF and verification report.</p>}
       {!!retainedReview.entry.returns?.length && <div className="space-y-3 border-t pt-3">
-        <label className="block">Captured returned file<select aria-label="Captured package signing return" className={inputClass} disabled={busy || pending || dirty} value={capturedReturnId} onChange={event => { generation.current++; setCapturedReturnId(event.target.value); setRetainedReviewed(false); }}>
+        <label className="block">Captured returned file<select aria-label="Captured package signing return" className={inputClass} disabled={busy || pending || dirty} value={capturedReturnId} onChange={event => {
+          generation.current++;
+          setCapturedReturnId(event.target.value);
+          setRetainedReviewed(false);
+          if (!event.target.value && retainedReview.returnId) openRetainedHandoff(retainedReview.entry);
+        }}>
           <option value="">Choose a preserved returned PDF</option>{retainedReview.entry.returns.map((returned, index) => <option key={returned.id} value={returned.id}>Return {index + 1}: {returned.returnedAsset.name}</option>)}
         </select></label>
         <Button className={buttonClass} variant="outline" disabled={busy || pending || dirty || !capturedReturnId} onClick={() => void perform(async current => {
