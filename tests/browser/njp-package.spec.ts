@@ -38,6 +38,15 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await newPackage(workspace);
   const intake = workspace.getByRole('region', { name: 'Action intake' });
   await intake.getByRole('button', { name: 'Start NJP' }).click();
+  await packageSection(workspace, 'Overview');
+  await expect(intake.getByText('6 required answers remaining.')).toBeVisible();
+  await expect(intake.getByText('Intake saved; document changes not applied.')).toHaveCount(0);
+  const education = intake.getByLabel('Include an education assistance notice?', { exact: true });
+  await education.selectOption('true');
+  await expect(intake.getByRole('status').filter({ hasText: /Document applies: .*education/i })).toBeVisible();
+  await education.selectOption('');
+  await expect(intake.getByText(/Document applies:/)).toHaveCount(0);
+  await packageSection(workspace, 'Documents');
   const blanks = workspace.getByRole('region', { name: 'Blank forms and guides' });
   await openGuides(blanks);
   await expect(blanks.getByRole('button')).toHaveCount(7, { timeout: 20_000 });
@@ -77,6 +86,8 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await expect(initial.getByLabel('Marine name', { exact: false }).first()).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await initial.getByRole('button', { name: 'Back to package' }).click();
   await packageSection(workspace, 'Overview');
+  await expect(intake.getByText('6 required answers remaining.')).toBeVisible();
+  await expect(intake.getByText('Intake saved; document changes not applied.')).toHaveCount(0);
   await intake.getByLabel('Package name', { exact: true }).fill('NJP training');
   await intake.getByLabel('Case reference', { exact: true }).fill('TRAINING-01');
   await intake.getByLabel('Unit', { exact: true }).fill('Training unit');

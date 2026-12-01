@@ -166,6 +166,21 @@ function evaluator(program: PackageTemplateProgram, answers: PackageTemplateAnsw
   }
   return { answer, visibility, condition };
 }
+/** Includes dependencies that control whether another membership answer is visible. */
+export function membershipQuestionIds(program: PackageTemplateProgram, members: readonly { when?: PackageTemplateCondition }[]) {
+  const questions = new Map(program.questions.map(question => [question.id, question]));
+  const ids = new Set<string>();
+  function include(condition: PackageTemplateCondition) {
+    for (const id of conditionReferences(condition)) {
+      if (ids.has(id)) continue;
+      ids.add(id);
+      const when = questions.get(id)?.when;
+      if (when) include(when);
+    }
+  }
+  for (const member of members) if (member.when) include(member.when);
+  return ids;
+}
 /** Find a question the user can answer to decide an unresolved member condition. */
 export function nextMembershipQuestion(program: PackageTemplateProgram, answers: PackageTemplateAnswers,
   members: readonly { when?: PackageTemplateCondition; repeatGroupId?: string }[], participantId?: string): Pick<PackageTemplateQuestionInstance, 'questionId' | 'scope'> | undefined {

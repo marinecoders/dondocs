@@ -306,6 +306,10 @@ export function PackageIntakePanel({ destination, record, revision, editable, di
     invalidate(); const next = { ...values }; if (value === undefined) delete next[key]; else next[key] = value; set(next);
   }
   const savedPending = workspace && mode === 'saved' && !!revision?.templateState?.pending && !dirty;
+  const starterIntake = savedPending && !!revision?.templateState?.instances.length && !revision.templateState.upgrades?.length
+    && sameReviewStoredValue(revision.templateState.answers, emptyAnswers())
+    && sameReviewStoredValue(revision.templateState.appliedAnswers ?? revision.templateState.answers, emptyAnswers())
+    && visibleQuestions.some(({ question, instance }) => question.required && !instance.answered);
   const reviewUpdates = <Button className={buttonClass} disabled={locked || !validShape || hasInactiveFiles || workspace && mode === 'saved' && !dirty && !needsReconciliation}
     onClick={() => void perform(async capture => {
       setFresh(false); setReviewed(false);
@@ -353,9 +357,9 @@ export function PackageIntakePanel({ destination, record, revision, editable, di
       {mode === 'new' && <Button className={buttonClass} variant="outline" disabled={viewDisabled} onClick={() => void backToActions()}>Back to actions</Button>}
       <h3 ref={heading} tabIndex={-1} className="break-words font-medium">{workspace && (mode === 'saved' || loading) ? 'Details' : loading ? 'Action intake' : template?.name ?? (maintainedPackageActions.length ? 'Start from an action' : 'Package templates')}</h3>
       {loading && <p role="status" className="text-sm">Loading the exact saved intake…</p>}
-      {!loading && template && <p role="status" className="text-xs text-muted-foreground">{workspace && dirty ? recovery.status === 'saved' ? 'Draft saved locally · not applied' : recovery.status === 'saving' ? 'Saving draft…' : 'Unapplied edits' : workspace && mode === 'new' ? '' : workspace && mode === 'saved' && !needsReconciliation ? '' : dirty ? 'Unapplied intake changes · not saved.' : mode === 'new' ? 'No intake answers changed yet.' : revision?.templateState?.pending
+      {!loading && template && !starterIntake && <p role="status" className="text-xs text-muted-foreground">{workspace && dirty ? recovery.status === 'saved' ? 'Draft saved locally · not applied' : recovery.status === 'saving' ? 'Saving draft…' : 'Unapplied edits' : workspace && mode === 'new' ? '' : workspace && mode === 'saved' && !needsReconciliation ? '' : dirty ? 'Unapplied intake changes · not saved.' : mode === 'new' ? 'No intake answers changed yet.' : revision?.templateState?.pending
         ? 'Intake saved; document changes not applied.' : "Showing this revision's saved intake and package values."}</p>}
-      {savedPending && editable && !loading && !fresh && reviewUpdates}
+      {savedPending && !starterIntake && editable && !loading && !fresh && reviewUpdates}
       {mode === 'new' && !workspace && <p className="text-sm text-muted-foreground">New action · creates a separate package with fresh answers.</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
@@ -393,7 +397,7 @@ export function PackageIntakePanel({ destination, record, revision, editable, di
         <label className="block text-sm">{workspace ? 'Package name' : 'Action name'}<input className={inputClass} value={name} maxLength={120} disabled={locked} autoComplete="off" onChange={event => { invalidate(); setName(event.target.value); }} /></label>
         {!view?.error && <PackageIntakeQuestions key={questionKey + ':' + (destination?.panel === 'intake' ? destination.requestId : '')}
           focusQuestion={questionTarget}
-          program={template.program} answers={answers} disabled={locked} busy={viewDisabled} onChange={editAnswers} focusFirst={focusQuestions} showAll={workspace} />}
+          program={template.program} template={workspace ? template : undefined} savedAnswers={baseline?.answers} answers={answers} disabled={locked} busy={viewDisabled} onChange={editAnswers} focusFirst={focusQuestions} showAll={workspace} />}
       </div>}
       {!workspace && template.members.some(member => member.kind === 'native' && member.role === 'basic-letter' && member.draft.documentCategory !== 'forms') && <p className="text-sm text-muted-foreground">Finish the letter's printed name and signing block in its native working-copy editor. Intake does not create a signature or approval.</p>}
       {files.error && <p role="alert" className="text-sm text-destructive">{files.error}</p>}
