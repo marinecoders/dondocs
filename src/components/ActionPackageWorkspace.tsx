@@ -1032,13 +1032,16 @@ function PackageDialog({
       assertOperationCurrent();
       assertPreparedPackagePolicy(prepared, getExportDeploymentPolicySync());
       if (!updated) {
-        triggerDownload(pdfOutput.blob, record.name + '-draft.pdf');
-        setNotice('Draft PDF downloaded.');
-        await recordArtifactHandoff('draft-pdf', record.name + '-draft.pdf', pdfOutput.sha256, pdfOutput.memberIds);
+        const draft = reviewMode === 'draft';
+        const filename = draft ? record.name + '-draft.pdf' : pdfOutput.filename;
+        triggerDownload(pdfOutput.blob, filename);
+        setNotice(draft ? 'Draft PDF downloaded.' : 'PDF downloaded. This version already has the maximum number of retained PDFs.');
+        await recordArtifactHandoff(draft ? 'draft-pdf' : 'pdf', filename, pdfOutput.sha256, pdfOutput.memberIds);
+        setPrepared(null);
         return;
       }
-      update(updated);
-      const output = getPackageRevision(updated, revision.id).outputs.at(-1)!;
+      update(updated.record);
+      const { output } = updated;
       setRevisionId(revision.id);
       setSelectedRetainedOutputId(output.id);
       setPdfUrl(URL.createObjectURL(pdfOutput.blob));

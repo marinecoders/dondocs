@@ -55,6 +55,7 @@ import {
 } from "./actionPackageAssets";
 import {
   commitActionPackage,
+  MAX_RETAINED_PACKAGE_PDFS,
   listActionPackages,
   getPackageRevision,
   newPackageId,
@@ -769,9 +770,16 @@ export async function preparePackagePdfOutput(prepared: PreparedPackageAssembly,
   await assertAssemblyPolicyCurrent(input);
   signal.throwIfAborted();
   const { after, asset, output } = captured;
+  const saved = getPackageRevision(input.record, input.revisionId).outputs;
+  const matching = !input.draftPdf && saved.find(item => item.asset.sha256 === output.asset.sha256
+    && item.renderer === output.renderer && item.policyIdentity === output.policyIdentity);
+  // Reuse an existing receipt only while its backing bytes are intact.
+  const identical = matching && await readPackageAsset(matching.asset).then(() => matching, () => undefined);
+  signal.throwIfAborted();
+  const atLimit = !input.draftPdf && !identical && saved.length >= MAX_RETAINED_PACKAGE_PDFS;
   const blob = new Blob([asset.data], { type: 'application/pdf' });
   return {
-    prepared, blob, pages: outputPageCount(output), entries: output.navigation ?? [],
+    prepared, blob, atLimit, filename: output.asset.name, pages: outputPageCount(output), entries: output.navigation ?? [],
     sha256: output.asset.sha256, memberIds: output.boundaries.map(boundary => boundary.memberId),
     async deliver(operation: AbortSignal) {
       const [latest] = await listActionPackages(input.record.id);
@@ -779,7 +787,10 @@ export async function preparePackagePdfOutput(prepared: PreparedPackageAssembly,
         throw new Error('The package changed after preparation. Open the latest version and prepare the PDF again.');
       await assertAssemblyPolicyCurrent(input);
       operation.throwIfAborted();
-      if (!input.draftPdf) return commitActionPackage(input.record, after, operation, () => assemblyPolicyCurrent(input), [asset]);
+      if (input.draftPdf || atLimit) return;
+      if (identical) return { record: latest, output: identical };
+      const record = await commitActionPackage(input.record, after, operation, () => assemblyPolicyCurrent(input), [asset]);
+      return { record, output };
     },
   };
 }

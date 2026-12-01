@@ -150,6 +150,7 @@ const outputSchema = z
   })
   .strict();
 export type PackageOutput = z.infer<typeof outputSchema>;
+export const MAX_RETAINED_PACKAGE_PDFS = 20;
 export const packageRevisionSchema = z
   .object({
     id,
@@ -157,7 +158,7 @@ export const packageRevisionSchema = z
     createdAt: z.number().int().nonnegative(),
     members: z.array(packageMemberSchema).max(100),
     documentNames: z.record(id, z.string().trim().min(1).max(120)).optional(),
-    outputs: z.array(outputSchema).max(20),
+    outputs: z.array(outputSchema).max(MAX_RETAINED_PACKAGE_PDFS),
     citations: packageCitationsSchema.optional(),
     information: packageInformationSchema.optional(),
     bindings: packageFieldBindingsSchema.optional(),
