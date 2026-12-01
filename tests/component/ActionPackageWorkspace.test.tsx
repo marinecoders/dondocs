@@ -213,13 +213,13 @@ it("distinguishes a native draft with no library source from a known captured so
 it("loads the package library before allowing package creation", async () => {
   const remembered = await createActionPackage("Previous package name");
   rememberPackageWorkspaceContext({ version: 1, packageId: remembered.id, revisionId: remembered.currentRevisionId, memberId: null, section: "overview" });
-  let resolveInventory!: (records: typeof remembered[]) => void;
-  vi.spyOn(packageRecords, "listActionPackages").mockImplementation(() => new Promise(resolve => { resolveInventory = resolve; }));
+  let resolveInventory!: (inventory: { records: typeof remembered[]; unreadable: number }) => void;
+  vi.spyOn(packageRecords, "readPackageInventory").mockImplementation(() => new Promise(resolve => { resolveInventory = resolve; }));
   useUIStore.setState({ actionPackagesOpen: true });
   render(<ActionPackageWorkspace exportGate={createExportGate()} ports={{ compile: vi.fn(), convertDocx: vi.fn(), waitForReady: async () => true }} />);
   const dialog = screen.getByRole("dialog", { name: "Action packages" }), user = userEvent.setup();
   expect(within(dialog).getByRole("button", { name: "New package" })).toBeDisabled();
-  await act(async () => resolveInventory([remembered]));
+  await act(async () => resolveInventory({ records: [remembered], unreadable: 0 }));
   expect(within(dialog).getByRole("heading", { name: "Packages", level: 1 })).toBeVisible();
   await startNewPackage(dialog, user);
   await expandDetails(dialog, user);
@@ -328,12 +328,12 @@ it("cancels a held render on close and never publishes into a reopened dialog or
     await createActionPackage("Cancellation package"),
     [member],
   );
-  const readPackages = packageRecords.listActionPackages;
+  const readInventory = packageRecords.readPackageInventory;
   let releaseInventory!: () => void;
   const inventory = new Promise<void>(resolve => { releaseInventory = resolve; });
-  vi.spyOn(packageRecords, "listActionPackages").mockImplementation(async () => {
+  vi.spyOn(packageRecords, "readPackageInventory").mockImplementation(async () => {
     await inventory;
-    return readPackages();
+    return readInventory();
   });
   let finish!: (bytes: Uint8Array) => void;
   const compile = vi.fn(

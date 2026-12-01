@@ -35,7 +35,7 @@ test('edits an official Administrative Action inside a package and delivers its 
   await openAddDocuments(workspace);
   await workspace.getByRole('button', { name: 'Forms', exact: true }).click();
   await workspace.getByRole('searchbox', { name: 'Search documents to add' }).fill('10274');
-  await workspace.getByRole('button', { name: 'Add NAVMC 10274 - Administrative Action' }).click();
+  await workspace.getByRole('button', { name: /^Add .*Administrative Action/i }).click();
   await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Training action', exact: true });
   await editor.locator('#actionNo').fill('PKG-10274');

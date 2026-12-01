@@ -14,7 +14,7 @@ test('assembles a custom letter and two PDFs and preserves their order on reload
   }
   await custom.getByLabel('Package name').fill('Training correspondence');
   await custom.getByRole('button', { name: 'Create package' }).click();
-  await workspace.getByRole('button', { name: 'Add letter', exact: true }).click();
+  await workspace.getByRole('button', { name: /^Add Naval letter/ }).click();
   await expect(workspace.getByRole('heading', { name: '1. Naval letter' })).toBeVisible();
   const actions = workspace.locator('header').filter({ has: page.getByRole('heading', { name: '1. Naval letter' }) });
   await expect(actions.getByRole('button')).toHaveText(['Edit document', 'Sign correspondence']);
@@ -85,7 +85,7 @@ test('promotion requires confirmation and saves one main document at the start',
   const custom = workspace.getByRole('group', { name: 'Custom package', exact: true });
   await custom.getByLabel('Package name').fill('Main document selection');
   await custom.getByRole('button', { name: 'Create package' }).click();
-  await workspace.getByRole('button', { name: 'Add letter', exact: true }).click();
+  await workspace.getByRole('button', { name: /^Add Naval letter/ }).click();
   await openAddDocuments(workspace);
   const pdf = await PDFDocument.create();
   pdf.addPage().drawText('New lead document');
@@ -118,7 +118,7 @@ test('places the first main letter ahead of existing supporting material', async
   await workspace.getByRole('button', { name: 'Add coordination page' }).click();
   await expect(workspace.getByRole('heading', { name: '1. Coordination page' })).toBeVisible();
   await openAddDocuments(workspace);
-  await workspace.getByRole('button', { name: 'Add letter', exact: true }).click();
+  await workspace.getByRole('button', { name: /^Add Naval letter/ }).click();
   await expect(workspace.getByRole('heading', { name: '1. Naval letter' })).toBeVisible();
   await expect(await packageHeading(workspace, '2. Coordination page')).toBeVisible();
 });
@@ -144,7 +144,7 @@ test('finds documents by type and form number without leaving the package', asyn
   await expect(workspace.getByRole('heading', { name: /^1\. Business Letter/i })).toBeVisible();
   await openAddDocuments(workspace);
   await search.fill('10132');
-  await workspace.getByRole('button', { name: 'Add Unit Punishment Book', exact: true }).click();
+  await workspace.getByRole('button', { name: /^Add Unit Punishment Book/ }).click();
   await expect(workspace.getByRole('heading', { name: '2. Unit Punishment Book' })).toBeVisible();
   await openAddDocuments(workspace);
   await workspace.getByRole('button', { name: 'My documents', exact: true }).click();

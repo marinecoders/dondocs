@@ -274,7 +274,7 @@ export async function applyPreparedPackageReviewApplication(prepared: PreparedPa
   if (!retained || retained.policy !== policyIdentity(policy)) throw new Error('Prepare and review this application again.');
   signal?.throwIfAborted();
   if (!isCurrent()) throw new Error('This package application is no longer current.');
-  const latest = (await listActionPackages()).find(item => item.id === retained.owner.id);
+  const [latest] = await listActionPackages(retained.owner.id);
   if (!sameReviewStoredValue(latest, retained.owner)) throw new Error('The saved package changed. Preview the feedback against its latest revision again.');
   const result = await withAttachmentStaging(() => commitActionPackage(retained.owner, retained.after, signal, isCurrent, retained.attachments));
   preparations.delete(prepared); return result;

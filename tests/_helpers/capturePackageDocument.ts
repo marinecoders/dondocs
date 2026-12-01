@@ -5,6 +5,6 @@ import { openAddDocuments, packageSection } from '../browser/_helpers/packageWor
 export async function capturePackageDocument(modal: Locator): Promise<void> {
   await packageSection(modal, 'Documents', true);
   await openAddDocuments(modal);
-  await modal.getByRole('button', { name: 'Capture current document', exact: true }).click();
+  await modal.getByRole('button', { name: /^Capture .*Open in editor/ }).click();
   await expect(modal).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
 }

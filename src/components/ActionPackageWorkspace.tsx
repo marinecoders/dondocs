@@ -64,6 +64,7 @@ import { preparePackageCitationReorder, type PackageCitationReorder as CitationR
 import {
   createActionPackage,
   listActionPackages,
+  readPackageInventory,
   getPackageRevision,
   reviseActionPackage,
   renameActionPackage, packageDocumentName, namePackageDocument,
@@ -90,6 +91,7 @@ import {
 import {
   buildPortableActionPackage,
   importPortableActionPackage,
+  PackageImportInTrash,
   MAX_PACKAGE_FILE_BYTES,
 } from "@/lib/actionPackageTransfer";
 import {
@@ -253,6 +255,10 @@ function PackageDialog({
   } | null>(null);
   const undoTrashRef = useRef<HTMLButtonElement>(null);
   const [trashedPackage, setTrashedPackage] = useState<ActionPackage>();
+  const [importedPackageInTrash, setImportedPackageInTrash] = useState<ActionPackage>();
+  const [inventoryFailure, setInventoryFailure] = useState('');
+  const [unreadablePackages, setUnreadablePackages] = useState(0);
+  const [inventoryRetry, setInventoryRetry] = useState(0);
   const [records, setRecords] = useState<ActionPackage[]>([]),
     [selectedId, setSelectedId] = useState(""),
     [revisionId, setRevisionId] = useState("");
@@ -553,7 +559,7 @@ function PackageDialog({
       if (!round || target.revisionId && round.revisionId !== target.revisionId) { setNotice("That exact review is not included in this package."); return; }
       const owner = selectionOwner;
       void run(async () => {
-        const latest = (await listActionPackages()).find(item => item.id === record.id);
+        const [latest] = await listActionPackages(record.id);
         if (!latest) throw new Error("This saved package is unavailable.");
         const captured = await openPackageReview(latest, round.id);
         assertOperationCurrent();
@@ -665,9 +671,11 @@ function PackageDialog({
     // Abort before loading inventory so late results cannot publish during that read.
     if (requestedPackageId) operation.current?.abort(RECEIVED_PACKAGE_SELECTION);
     let live = true;
-    void listActionPackages()
-      .then((records) => {
+    void readPackageInventory()
+      .then(({ records, unreadable }) => {
         if (live) {
+          setInventoryFailure('');
+          setUnreadablePackages(unreadable);
           setRecords(records);
           setLoaded(true);
           inventoryLoaded.current = true;
@@ -709,12 +717,16 @@ function PackageDialog({
         }
       })
       .catch((error) => {
-        if (live) setError(error.message);
+        if (live) {
+          setLoaded(true);
+          setInventoryFailure(error instanceof Error ? error.message : 'The package library could not be loaded.');
+          inventoryLoaded.current = true;
+        }
       });
     return () => {
       live = false;
     };
-  }, [requestedPackageId, requestedRevisionId, typedDirty, informationDirty, intakeDirty, requirementsDirty, consistencyDirty, workDirty, pendingPackageEdits, savedWorkspace, resumeWorkspace]);
+  }, [inventoryRetry, requestedPackageId, requestedRevisionId, typedDirty, informationDirty, intakeDirty, requirementsDirty, consistencyDirty, workDirty, pendingPackageEdits, savedWorkspace, resumeWorkspace]);
   useEffect(
     () => () => {
       if (pdfUrl) URL.revokeObjectURL(pdfUrl);
@@ -965,7 +977,7 @@ function PackageDialog({
       assertOperationCurrent();
       assertPreparedPackagePolicy(prepared, await getExportDeploymentPolicy());
       assertOperationCurrent();
-      const current = (await listActionPackages()).find(item => item.id === record.id);
+      const [current] = await listActionPackages(record.id);
       if (!current || current.sequence !== record.sequence || current.currentRevisionId !== record.currentRevisionId)
         throw new Error("The package changed during comparison. Reopen it and review the selected revision again.");
       assertPreparedPackagePolicy(prepared, getExportDeploymentPolicySync());
@@ -1122,13 +1134,25 @@ function PackageDialog({
               <div className="package-workspace-feedback" aria-live="polite">
                 {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
                 {notice && <p role="status" className="break-words text-sm">{notice}</p>}
+                {importedPackageInTrash && <div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
+                  <p role="status" className="min-w-0 flex-1 break-words">“{importedPackageInTrash.name}” is in Trash.</p>
+                  <Button size="sm" variant="outline" disabled={busy || pendingPackageEdits} onClick={() => void run(async () => {
+                    const { showAppConfirm } = await import('@/stores/alertStore');
+                    if (!await showAppConfirm({ title: `Restore “${importedPackageInTrash.name}” from Trash?`, message: 'This restores the saved package and opens its current revision.', confirmLabel: 'Restore package' })) return;
+                    assertOperationCurrent();
+                    const { setPackageTrashed } = await import('@/lib/actionPackages');
+                    update(await setPackageTrashed(importedPackageInTrash, false, operation.current?.signal));
+                    setImportedPackageInTrash(undefined);
+                  })}>Restore from Trash</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setImportedPackageInTrash(undefined)}>Dismiss</Button>
+                </div>}
                 {busy && <div className="flex items-center justify-between gap-4"><span role="status" className="text-sm">Preparing package content…</span><Button variant="outline" size="sm" onClick={() => operation.current?.abort()}>Cancel operation</Button></div>}
               </div>
               <div hidden={!library} className="package-workspace-page">
                 {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="outline" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
                 {trashedPackage && <Button ref={undoTrashRef} variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => void run(async () => {
                   const { setPackageTrashed } = await import('@/lib/actionPackages');
-                  const restored = await setPackageTrashed(trashedPackage, false);
+                  const restored = await setPackageTrashed(trashedPackage, false, operation.current?.signal);
                   setRecords(previous => [...previous.filter(item => item.id !== restored.id), restored]);
                   setTrashedPackage(undefined);
                   setNotice(`Restored “${restored.name}”.`);
@@ -1138,10 +1162,23 @@ function PackageDialog({
                     (row ?? library?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
                   });
                 })}>Undo moving {trashedPackage.name} to Trash</Button>}
+                {inventoryFailure ? <div className="space-y-3">
+                  <h1 className="text-2xl font-semibold">Packages</h1>
+                  <p role="alert">{inventoryFailure}</p>
+                  <Button variant="outline" onClick={() => {
+                    setInventoryFailure('');
+                    setLoaded(false);
+                    inventoryLoaded.current = false;
+                    setInventoryRetry(value => value + 1);
+                  }}>Retry loading packages</Button>
+                </div> : <>
+                {unreadablePackages > 0 && <p role="status" className="mb-5 text-sm text-muted-foreground">
+                  {unreadablePackages} saved {unreadablePackages === 1 ? 'package is' : 'packages are'} unreadable. Keep a workspace backup before recovery.
+                </p>}
                 <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={value => void run(async () => { await selectLatest(value); })} onCreate={() => startNewPackage()}
                   onTrash={value => void run(async () => {
                     const { setPackageTrashed } = await import('@/lib/actionPackages');
-                    setTrashedPackage(await setPackageTrashed(value, true));
+                    setTrashedPackage(await setPackageTrashed(value, true, operation.current?.signal));
                     setRecords(previous => previous.filter(item => item.id !== value.id));
                     setNotice(`Moved “${value.name}” to Trash.`);
                     requestAnimationFrame(() => undoTrashRef.current?.focus());
@@ -1167,6 +1204,7 @@ function PackageDialog({
                     if (!saved) setNotice('The previous version is unavailable. Opened the current package.');
                   })}
                   onResume={unfinishedAction ? () => startNewPackage(unfinishedAction) : undefined} />
+                </>}
                 <details className="mt-10 border-t pt-5"><summary className="text-sm">Advanced</summary><div className="mt-5 space-y-5">
                   <Button size="sm" variant="outline" disabled={busy || pendingPackageEdits} onClick={() => {
                     onClose();
@@ -1277,6 +1315,7 @@ function PackageDialog({
                   event.target.value = "";
                   if (file)
                     void run(async () => {
+                      setImportedPackageInTrash(undefined);
                       if (/\.zip$/i.test(file.name) || file.type === "application/zip") {
                         const { importPackageDeliveryBundle, MAX_PACKAGE_DELIVERY_BUNDLE_BYTES } = await import("@/lib/packageDeliveryBundle");
                         if (file.size > MAX_PACKAGE_DELIVERY_BUNDLE_BYTES) throw new Error("Delivery bundles are limited to 200 MB.");
@@ -1296,12 +1335,13 @@ function PackageDialog({
                         return;
                       }
                       if (file.size > MAX_PACKAGE_FILE_BYTES) throw new Error("Editable packages are limited to 100 MB.");
-                      update(
-                        await importPortableActionPackage(
-                          json,
-                          operation.current?.signal,
-                        ),
-                      );
+                      try {
+                        update(await importPortableActionPackage(json, operation.current?.signal));
+                      } catch (error) {
+                        if (!(error instanceof PackageImportInTrash)) throw error;
+                        assertOperationCurrent();
+                        setImportedPackageInTrash(error.record);
+                      }
                     });
                 }}
               />
@@ -1437,7 +1477,7 @@ function PackageDialog({
                   assertOperationCurrent(); setOpenedReview(round); setRevisionId(round.revisionId); setReviewCopyRequest(round.id);
                 })}
                 onOpen={roundId => void run(async () => {
-                  const latest = (await listActionPackages()).find(value => value.id === record.id);
+                  const [latest] = await listActionPackages(record.id);
                   if (!latest) throw new Error("This saved package is unavailable.");
                   const round = await openPackageReview(latest, roundId);
                   update(latest); setOpenedReview(round); setRevisionId(round.revisionId);

@@ -218,7 +218,7 @@ async function guardedCommit(before: ActionPackage | null, after: ActionPackage,
     } catch (cause) { error = cause; return false; }
   };
   if (!current()) throw error;
-  const stored = (await listActionPackages()).find(record => record.id === after.id) ?? null;
+  const [stored = null] = await listActionPackages(after.id);
   if (!sameReviewStoredValue(stored, before)) throw new Error('The saved package changed. Review its latest revision before applying intake.');
   try { return await withAttachmentStaging(() => commitActionPackage(before, after, signal, current, attachments, undefined, rosterPublish)); }
   catch (cause) { throw error ?? cause; }
