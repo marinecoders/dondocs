@@ -1679,7 +1679,8 @@ function PackageDialog({
                       className="package-workspace-member space-y-5 outline-none"
                     >
                       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <h3 className="min-w-0 flex-auto break-words text-lg font-semibold">{index + 1}. {packageDocumentName(revision, member)}</h3>
+                        <h3 className="min-w-0 flex-auto break-words text-lg font-semibold">{index + 1}. {packageDocumentName(revision, member)}</h3>{member.kind !== 'native' && member.original.name !== packageDocumentName(revision, member)
+                        && <p className="mt-1 break-all text-xs text-muted-foreground">Current original · {member.original.name}</p>}
                         {editable && <div className="flex flex-wrap items-center gap-2 empty:hidden">
                           {isEditableOfficialForm(member) && !working ? (
                             <Button size="sm" disabled={busy || pendingPackageEdits} onClick={() => openMemberEditor(member.id)}>Edit form</Button>
@@ -2004,7 +2005,7 @@ function PackageDialog({
                   </fieldset>
                   <section hidden={workspaceSection !== 'delivery'} className="package-workspace-page space-y-7">
                   <fieldset disabled={busy || pendingPackageEdits && !signingDirty && !assemblyDirty} className="min-w-0 space-y-7">
-                    <h2 className="text-base font-medium">Export</h2>
+                    <h2 className="text-base font-medium">Delivery</h2>
                     <div ref={deliveryRef} tabIndex={-1} className="outline-none">{pdfUrl || prepared ? <Button variant="link" className="h-auto p-0" disabled={busy} onClick={cancelExport}><ArrowLeft aria-hidden="true" className="size-4" />Back to export options</Button> : <PackageExportOptions onReviewCopy={openedReview || !record.archived && !record.reviewRounds?.some(round => round.ownerPackageId === undefined) ? () => {
                       navigate('review');
                       requestAnimationFrame(() => reviewRef.current?.querySelector<HTMLElement>('[data-package-review-entry]')?.focus());

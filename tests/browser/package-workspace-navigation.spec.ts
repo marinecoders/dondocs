@@ -248,7 +248,7 @@ test('moves a named package to Trash, undoes removal and restores it after reloa
   await actions.press('Enter');
   const historyItem = page.getByRole('menuitem', { name: 'Prepared file history' });
   await expect(historyItem).toBeFocused();
-  await historyItem.press('ArrowDown');
+  await historyItem.press('End');
   await page.getByRole('menuitem', { name: 'Move to Trash' }).press('Enter');
   const cancel = page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' });
   await expect(cancel).toBeFocused();
