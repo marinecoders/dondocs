@@ -29,6 +29,13 @@ it('checks actual fields on a received PDF even when the recipe accepts any edit
     operations: ['pdf'], condition: 'active', completion: { requiredPdfFields: [field] } })) };
   expect((await inspectPackageRequirements(revision, 'pdf')).items.map(item => item.state)).toEqual(['satisfied', 'missing', 'missing', 'missing']);
   expect((await inspectPackageRequirements(revision, 'portable')).ready).toBe(true);
+  for (const rule of revision.requirements.items) {
+    if (rule.kind === 'document' && rule.completion) rule.completion.reviewedScan = true;
+  }
+  const reviewed = await inspectPackageRequirements(revision, 'pdf');
+  expect(reviewed.items.map(item => item.corrections?.map(action => action.kind))).toEqual([
+    ['attest'], ['attest', 'replace'], ['attest', 'replace'], ['attest', 'replace'],
+  ]);
 });
 
 it('checks the actual signing bytes and the captured return against the same checkbox rule', async () => {

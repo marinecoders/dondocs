@@ -86,7 +86,7 @@ export function officialFormCompletionIssues(member: PackageMember, rule?: FormC
   if (rule?.handwrittenSignature && (member.kind !== 'original' || !member.handwrittenSourceSha256))
     add('Add a handwritten signature to this document.');
   const scanIssue = scanReviewIssue(member, rule?.reviewedScan);
-  if (scanIssue) add(scanIssue);
+  if (scanIssue) add(scanIssue, member.kind === 'original' ? { kind: 'attest', label: 'Confirm document signatures' } : undefined);
   if (rule?.writtenContent && member.kind === 'native' && !member.session.paragraphs?.some(p => p.text?.trim()))
     add('Write the body of this case record before delivery.', { kind: 'edit', sectionId: 'body', label: 'Write body' });
   return issues;

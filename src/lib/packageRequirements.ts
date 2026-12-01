@@ -109,7 +109,11 @@ async function inspectResolvedRequirements(revision: PackageRevision, requiremen
       const originalBytes = await validation; options.signal?.throwIfAborted();
       if (operation === 'review' && typeof requirement.completion?.reviewedScan === 'string') {
         const issue = scanReviewIssue(member, requirement.completion.reviewedScan);
-        if (issue) { items.push({ ...base, state: 'missing', message: issue }); continue; }
+        if (issue) {
+          items.push({ ...base, state: 'missing', message: issue, corrections: member.kind === 'original'
+            ? [{ kind: 'attest', label: 'Confirm document signatures' }] : undefined });
+          continue;
+        }
       }
       if (operation === 'pdf') {
         const rule = requirement.completion;
@@ -120,14 +124,15 @@ async function inspectResolvedRequirements(revision: PackageRevision, requiremen
           if (member.kind === 'original' && !member.signedOriginal) corrections.push({ kind: 'replace', label: 'Replace PDF' });
         } else if ((rule?.requiredPdfFields?.length || rule?.answerGroups?.length || rule?.pdfSelections?.length) && originalBytes) {
           const fields = await readAnswers(member, originalBytes);
-          issues.push(...missingAnswerGroups(rule.answerGroups, fields.answered).map(group => group.label));
+          const answerIssues = missingAnswerGroups(rule.answerGroups, fields.answered).map(group => group.label);
           if (rule.pdfSelections?.length) {
             const { missingPdfSelections } = await import('@/services/forms/readRequiredPdfFields');
-            issues.push(...missingPdfSelections(fields, rule.pdfSelections).map(selection => selection.label));
+            answerIssues.push(...missingPdfSelections(fields, rule.pdfSelections).map(selection => selection.label));
           }
           const missing = (rule.requiredPdfFields ?? []).filter(field => !fields.answered.has(field));
-          if (missing.length) issues.push('The saved PDF is missing required answers: ' + missing.join(', ') + '.');
-          if (issues.length && member.kind === 'original' && !member.signedOriginal) corrections.push({ kind: 'replace', label: 'Replace PDF' });
+          if (missing.length) answerIssues.push('The saved PDF is missing required answers: ' + missing.join(', ') + '.');
+          issues.push(...answerIssues);
+          if (answerIssues.length && member.kind === 'original' && !member.signedOriginal) corrections.push({ kind: 'replace', label: 'Replace PDF' });
         } else if ((rule?.requiredPdfFields?.length || rule?.answerGroups?.length || rule?.pdfSelections?.length) && !(member.kind === 'native' && member.session.genericForm)) {
           issues.push('The required fields cannot be verified on this document.');
         }
