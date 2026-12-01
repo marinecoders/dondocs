@@ -755,6 +755,17 @@ function PackageDialog({
     setSelectedRetainedOutputId("");
     setRenderComparison(null);
   }
+  async function selectLatest(value: ActionPackage) {
+    const [latest] = await listActionPackages(value.id);
+    assertOperationCurrent();
+    if (!latest) {
+      setRecords(previous => previous.filter(item => item.id !== value.id));
+      throw new Error('This package is no longer in the library.');
+    }
+    setRecords(previous => previous.map(item => item.id === latest.id ? latest : item));
+    select(latest);
+    return latest;
+  }
   function showLibrary() {
     setReviewIssue(undefined);
     setActivePackageWorkspace(null);
@@ -989,6 +1000,13 @@ function PackageDialog({
       assertPreparedPackagePolicy(prepared, await getExportDeploymentPolicy());
       assertOperationCurrent();
       assertPreparedPackagePolicy(prepared, getExportDeploymentPolicySync());
+      if (!openedReview && revision.id === record.currentRevisionId) {
+        const [latest] = await listActionPackages(record.id);
+        assertOperationCurrent();
+        if (!latest || latest.sequence !== record.sequence || latest.currentRevisionId !== revision.id)
+          throw new Error('This package changed. Go back to Packages, reopen it, and prepare the latest editable package.');
+      }
+      assertPreparedPackagePolicy(prepared, getExportDeploymentPolicySync());
       const bytes = new TextEncoder().encode(json);
       const filename = `${record.name.replace(/[^a-z0-9_-]/gi, "_")}.dondocs-package.json`;
       triggerDownload(bytes, filename, "application/json");
@@ -1117,7 +1135,7 @@ function PackageDialog({
                     (row ?? library?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
                   });
                 })}>Undo moving {trashedPackage.name} to Trash</Button>}
-                <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={select} onCreate={() => startNewPackage()}
+                <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={value => void run(async () => { await selectLatest(value); })} onCreate={() => startNewPackage()}
                   onTrash={value => void run(async () => {
                     const { setPackageTrashed } = await import('@/lib/actionPackages');
                     setTrashedPackage(await setPackageTrashed(value, true));
@@ -1125,22 +1143,26 @@ function PackageDialog({
                     setNotice(`Moved “${value.name}” to Trash.`);
                     requestAnimationFrame(() => undoTrashRef.current?.focus());
                   })}
-                  onNextAction={(value, signingId) => {
-                    select(value);
+                  onNextAction={(value, signingId) => void run(async () => {
+                    const latest = await selectLatest(value);
+                    if (latest.sequence !== value.sequence) {
+                      setNotice('Opened the latest package. Review its current next actions.');
+                      return;
+                    }
                     const section = signingId ? 'delivery' : 'overview';
                     setWorkspaceSection(section);
                     setDestination({ section, panel: signingId ? undefined : 'work', packageId: value.id, revisionId: value.currentRevisionId,
                       signingId, requestId: ++destinationSequence.current });
-                  }}
-                  lastWorkspace={libraryResume} onContinue={(value, location) => {
-                    select(value);
-                    const saved = value.revisions.find(item => item.id === location.revisionId);
-                    const target = saved ?? getPackageRevision(value);
+                  })}
+                  lastWorkspace={libraryResume} onContinue={(value, location) => void run(async () => {
+                    const latest = await selectLatest(value);
+                    const saved = latest.revisions.find(item => item.id === location.revisionId);
+                    const target = saved ?? getPackageRevision(latest);
                     setRevisionId(target.id);
                     setWorkspaceSection(location.section);
                     setActiveMemberId(target.members.find(member => member.id === location.memberId)?.id ?? null);
                     if (!saved) setNotice('The previous version is unavailable. Opened the current package.');
-                  }}
+                  })}
                   onResume={unfinishedAction ? () => startNewPackage(unfinishedAction) : undefined} />
                 <details className="mt-10 border-t pt-5"><summary className="text-sm">Advanced</summary><div className="mt-5 space-y-5">
                   <Button size="sm" variant="outline" disabled={busy || pendingPackageEdits} onClick={() => {
