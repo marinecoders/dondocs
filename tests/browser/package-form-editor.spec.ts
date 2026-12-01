@@ -195,6 +195,8 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await page.reload();
   await expect(picker).toHaveValue(second, { timeout: 30_000 });
   await expect(remarks).toHaveValue('Second member only', { timeout: 30_000 });
+  await expect(remarks).toBeFocused();
+  expect(await remarks.evaluate(node => (node as HTMLTextAreaElement).selectionStart)).toBe('Second member only'.length);
   await page.evaluate(() => sessionStorage.setItem('test-fail-package-write', '1'));
   await remarks.fill('Recover this exact input');
   await picker.selectOption(first);
