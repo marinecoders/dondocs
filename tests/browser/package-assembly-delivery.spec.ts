@@ -247,7 +247,7 @@ test('library history identifies the downloaded full editable package and assemb
   ]) {
     const back = workspace.getByRole('button', { name: 'Back to export options' });
     if (await back.isVisible()) await back.click();
-    await workspace.getByRole('button', { name: purpose, exact: true }).click();
+    await workspace.getByRole('button', { name: purpose }).click();
     await workspace.getByRole('button', { name: prepare, exact: true }).click();
     const [file] = await Promise.all([page.waitForEvent('download'), workspace.getByRole('button', { name: download, exact: true }).click()]);
     const hash = createHash('sha256');

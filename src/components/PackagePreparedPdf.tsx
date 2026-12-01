@@ -13,7 +13,8 @@ export function PackagePreparedPdf({ output, draft, hasSignedOriginal, onSendOri
     {output.atLimit && <p className="text-sm text-muted-foreground">This version has reached its retained PDF limit. You can still download this PDF.</p>}
     {hasSignedOriginal && <p className="text-sm">This combined PDF is unsigned. <Button size="sm" variant="link" className="h-auto p-0" onClick={onSendOriginals}>Send the signed originals unchanged</Button></p>}
     <ol className="divide-y">{output.entries.map(entry => <li key={entry.memberId}>
-      <Button size="sm" variant="link" onClick={() => setRequest({ page: entry.startPage })}>{entry.label} · {entry.pageCount === 1 ? 'Page ' + entry.startPage : 'Pages ' + entry.startPage + '–' + (entry.startPage + entry.pageCount - 1)}</Button>
+      <Button size="sm" variant="link" className="h-auto min-h-9 max-w-full whitespace-normal break-words text-left" onClick={() => setRequest({ page: entry.startPage })}>{entry.label} · {entry.pageCount === 1 ? 'Page ' + entry.startPage : 'Pages ' + entry.startPage + '–' + (entry.startPage + entry.pageCount - 1)}</Button>
+      {output.placementReasons.has(entry.memberId) && <p className="break-words px-3 pb-2 text-xs text-muted-foreground">{output.placementReasons.get(entry.memberId)}</p>}
     </li>)}</ol>
     <div className="h-[55dvh] min-h-72">
       <Suspense fallback={<p role="status">Opening prepared PDF…</p>}><PdfViewer key={output.url} pdfUrl={output.url} pageRequest={request}

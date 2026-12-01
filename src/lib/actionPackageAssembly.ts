@@ -780,6 +780,7 @@ export async function preparePackagePdfOutput(prepared: PreparedPackageAssembly,
   const blob = new Blob([asset.data], { type: 'application/pdf' });
   return {
     prepared, blob, atLimit, filename: output.asset.name, pages: outputPageCount(output), entries: output.navigation ?? [],
+    placementReasons: new Map(output.assembly?.placements?.map(item => [item.memberId, item.reason])),
     sha256: output.asset.sha256, memberIds: output.boundaries.map(boundary => boundary.memberId),
     async deliver(operation: AbortSignal) {
       const [latest] = await listActionPackages(input.record.id);

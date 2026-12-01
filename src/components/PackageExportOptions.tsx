@@ -89,16 +89,24 @@ export function PackageExportOptions({ revision, checks, format, disabled, pdfDi
   const reviewItems = (items: PackageRequirementFinding[]) => <PackageDeliveryFindings documents={documents} revision={revision} findings={items} onNavigate={onNavigate} disabled={disabled} canSign={canSign} />;
   return <div className="max-w-4xl space-y-5">
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Delivery format</legend>
+      <legend className="text-sm font-medium">What are you preparing?</legend>
       <div className="flex flex-wrap gap-2">
-        {([['pdf', 'Combined PDF'], ['recipient', 'Original files (.zip)'], ['editable', 'Editable package']] as const).map(([value, label]) => {
+        {([
+          ['pdf', 'Make a reading copy', 'Combined PDF'],
+          ['recipient', 'Deliver originals', 'Original files (.zip)'],
+          ['editable', 'Continue editing elsewhere', 'Editable package'],
+        ] as const).map(([value, purpose, label]) => {
           const selected = format === value || value === 'pdf' && format === 'draft';
           return <Button key={value} variant={selected ? 'secondary' : 'outline'} aria-pressed={selected}
-            disabled={disabled} onClick={() => onFormat(value)}>{label}</Button>;
+            className="h-auto flex-col items-start gap-0.5 whitespace-normal text-left" disabled={disabled} onClick={() => onFormat(value)}>
+            {purpose}<span className="text-xs font-normal text-muted-foreground">{label}</span>
+          </Button>;
         })}
-        {onReviewCopy && <Button variant="outline" disabled={disabled} onClick={onReviewCopy}>Review copy</Button>}
+        {onReviewCopy && <Button variant="outline" className="h-auto flex-col items-start gap-0.5 whitespace-normal text-left"
+          disabled={disabled} onClick={onReviewCopy}>Send for review<span className="text-xs font-normal text-muted-foreground">Review copy</span></Button>}
       </div>
     </fieldset>
+    <p className="text-xs text-muted-foreground">Saved revision {revision.id.slice(-8)} · {revision.members.length} {revision.members.length === 1 ? 'document' : 'documents'}</p>
     {format !== 'recipient' && <>
     <div className="flex flex-wrap items-center gap-4">
       {firstAction?.terminal ? <p role="status" className="text-sm">{firstAction.message} Use Editable package to keep a portable copy.</p> : firstDestination && firstAction && !pdfDisabled ? <div role="group" aria-label="Next delivery action" className="flex flex-wrap items-center gap-3">
