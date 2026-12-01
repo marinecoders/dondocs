@@ -294,6 +294,7 @@ export const actionPackageSchema = z
     historyScope: z.enum(["complete", "selected-revision"]).optional(),
     name: z.string().trim().min(1).max(120),
     archived: z.boolean(),
+    deletedAt: z.number().int().positive().optional(),
     sequence: z.number().int().nonnegative(),
     currentRevisionId: id,
     // Local versions stay available to review rounds, signing returns and version history.
@@ -601,11 +602,12 @@ export function getPackageRevision(
   return structuredClone(revision);
 }
 /** Failed or corrupt inventory reads must never look like an empty workspace. */
-export async function listActionPackages(id?: string): Promise<ActionPackage[]> {
+export async function listActionPackages(id?: string, visibility: 'active' | 'trash' | 'all' = 'active'): Promise<ActionPackage[]> {
   const records = (await idbReadActionPackages(id)).map(value => actionPackageSchema.parse(value));
   const { validatePackageReviewBaselines } = await import("./packageReviewRounds");
-  for (const record of records) await validatePackageReviewBaselines(record);
-  return records;
+  const visible = records.filter(record => visibility === 'all' || (visibility === 'trash') === Boolean(record.deletedAt));
+  for (const record of visible) await validatePackageReviewBaselines(record);
+  return visible;
 }
 export function packageAssets(record: ActionPackage): PackageAsset[] {
   return [...record.revisions, ...(record.reviewRounds ?? []).map(round => round.baseline)].flatMap((revision) => [
@@ -797,6 +799,21 @@ export async function renameActionPackage(
     signal,
   );
 }
+export function setPackageTrashed(record: ActionPackage, trash: boolean) {
+  if (Boolean(record.deletedAt) === trash) throw new Error('The package is already in that location.');
+  const next = { ...record, sequence: record.sequence + 1 };
+  if (trash) next.deletedAt = Date.now();
+  else delete next.deletedAt;
+  return commitActionPackage(record, next);
+}
+
+export async function permanentlyDeletePackage(record: ActionPackage, name: string) {
+  if (!record.deletedAt || name !== record.name) throw new Error('Enter the exact name of the package in Trash.');
+  const { idbPurgeTrashedPackage } = await import('./documentsDb');
+  if (!await idbPurgeTrashedPackage(record)) throw new Error('The package changed. Reopen Trash before trying again.');
+  scheduleBackup();
+}
+
 export async function archiveActionPackage(
   record: ActionPackage,
   archived: boolean,
@@ -848,6 +865,10 @@ export function validPackageTransition(
     after.revisions.length < before.revisions.length
   )
     return false;
+  if (before.deletedAt || after.deletedAt) {
+    return Boolean(before.deletedAt) !== Boolean(after.deletedAt)
+      && sameReviewStoredValue({ ...before, sequence: 0, deletedAt: null }, { ...after, sequence: 0, deletedAt: null });
+  }
   const previousFields = before.fieldReviewApplications ?? [], fields = after.fieldReviewApplications ?? [];
   if (fields.length < previousFields.length || fields.length > previousFields.length + 1
     || !sameReviewStoredValue(previousFields, fields.slice(0, previousFields.length))) return false;

@@ -11,12 +11,13 @@ function caseReference(revision: PackageRevision) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, onResume, lastWorkspace, onContinue, onNextAction }: {
+export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, onResume, lastWorkspace, onContinue, onNextAction, onTrash }: {
   records: readonly ActionPackage[];
   loaded: boolean;
   disabled: boolean;
   onOpen(record: ActionPackage): void;
   onCreate(): void;
+  onTrash?(record: ActionPackage): void;
   onNextAction?(record: ActionPackage, handoffId?: string): void;
   onResume?(): void;
   lastWorkspace?: PackageWorkspaceContext | null;
@@ -73,6 +74,10 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
                 disabled={disabled} onClick={() => onNextAction(record, outstanding ? outstanding.id : undefined)}>
                 {outstanding ? 'Signing handoff prepared · Review handoff' : nextTask && `Open task · ${nextTask.title}`}
               </Button>}
+              {onTrash && <details className="py-1 text-xs text-muted-foreground">
+                <summary className="w-fit cursor-pointer" aria-label={`Options for ${record.name}`}>More options</summary>
+                <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onTrash(record)}>Move to Trash</Button>
+              </details>}
               <PackageHandoffHistory packageId={record.id} />
             </li>;
           })}

@@ -20,7 +20,7 @@ export function packageRecoveryRecord(input: ActionPackage): ActionPackage {
   return record;
 }
 export async function capturePackageBackup(): Promise<ActionPackage[]> {
-  const records = await listActionPackages();
+  const records = await listActionPackages(undefined, 'all');
   for (const record of records)
     await validateActionPackageResources(record, readPackageAsset);
   return records.map(packageRecoveryRecord);
@@ -45,7 +45,7 @@ export async function validatePackageBackup(
 export async function restorePackageBackup(
   records: ActionPackage[],
 ): Promise<number> {
-  const existing = await listActionPackages();
+  const existing = await listActionPackages(undefined, 'all');
   for (const record of records) {
     const local = existing.find((local) => local.id === record.id);
     if (

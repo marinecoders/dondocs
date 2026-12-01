@@ -84,7 +84,7 @@ async function collectKnownAttachmentIds(): Promise<Set<string> | null> {
 
   const live = new Set<string>();
   try {
-    for (const record of await listActionPackages()) {
+    for (const record of await listActionPackages(undefined, 'all')) {
       for (const asset of packageAssets(record)) live.add(asset.id);
       for (const revision of [...record.revisions, ...(record.reviewRounds ?? []).map(round => round.baseline)]) for (const member of revision.members) if (member.kind === 'native') collectSessionRefs(member.session, live);
     }
