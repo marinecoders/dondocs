@@ -9,6 +9,7 @@ const member = z.object({
 }).strict();
 const receipt = z.object({
   id: identity, packageId: identity, revisionId: identity, label: z.string().min(1).max(255), createdAt: z.number().int().nonnegative(),
+  downloadedAt: z.number().int().nonnegative().optional(),
   purpose: z.enum(['recipient', 'editable', 'pdf', 'draft-pdf']), members: z.array(member).max(100),
   output: file.optional(),
 }).strict().refine(value => new Set(value.members.map(item => item.id)).size === value.members.length, 'Duplicate document in history.');

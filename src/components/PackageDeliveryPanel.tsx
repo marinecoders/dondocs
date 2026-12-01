@@ -109,6 +109,10 @@ function DeliveryProfile({ record, revision, disabled, busy, ports, run, signal,
     }); } catch (cause) { if (mounted.current && generation.current === captured && isCurrent()) setError(cause instanceof Error ? cause.message : 'The package operation could not start.'); }
     finally { running.current = false; if (mounted.current) setPending(false); }
   }
+  async function recordDownload(delivery: PreparedPackageDelivery, current: () => boolean) {
+    try { await rememberPackageHandoff({ ...describePreparedHandoff(delivery), downloadedAt: Date.now() }); }
+    catch { if (current()) setError('Download started. Its history could not be saved on this device.'); }
+  }
   return <section aria-labelledby={heading} className="min-w-0 max-w-4xl space-y-4 border-t pt-4 text-sm" aria-busy={pending}>
     <h3 id={heading} className="font-medium">Recipient delivery</h3>
     <p className="text-xs text-muted-foreground">{purpose === 'editable' ? 'This editable ZIP includes saved answers and embedded attachments for the selected documents.' : 'The ZIP includes the selected documents. Original files retain their signatures.'}</p>
@@ -179,11 +183,11 @@ function DeliveryProfile({ record, revision, disabled, busy, ports, run, signal,
       </label>}
       <Button className="h-auto min-h-9 max-w-full whitespace-normal" disabled={locked || !acknowledged} onClick={() => void perform(async (current, operationSignal) => {
         const bundle = await buildPackageDeliveryBundle(prepared, await getExportDeploymentPolicy(), acknowledged, operationSignal, current);
-        if (current()) { assertPackageDeliveryPolicy(prepared, getExportDeploymentPolicySync()); triggerDownload(bundle.bytes, bundle.filename, 'application/zip'); }
+        if (current()) { assertPackageDeliveryPolicy(prepared, getExportDeploymentPolicySync()); triggerDownload(bundle.bytes, bundle.filename, 'application/zip'); await recordDownload(prepared, current); }
       })}>Download reviewed delivery bundle</Button>
       <Button className="h-auto min-h-9 max-w-full whitespace-normal" variant="outline" disabled={locked || !acknowledged} onClick={() => void perform(async (current, operationSignal) => {
         const json = await buildPackageDeliveryFile(prepared, await getExportDeploymentPolicy(), acknowledged, operationSignal, current);
-        if (current()) { assertPackageDeliveryPolicy(prepared, getExportDeploymentPolicySync()); triggerDownload(new TextEncoder().encode(json), 'selected-delivery.dondocs-package.json', 'application/json'); }
+        if (current()) { assertPackageDeliveryPolicy(prepared, getExportDeploymentPolicySync()); triggerDownload(new TextEncoder().encode(json), 'selected-delivery.dondocs-package.json', 'application/json'); await recordDownload(prepared, current); }
       })}>Download reviewed delivery package</Button>
     </section>}
   </section>;
