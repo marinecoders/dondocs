@@ -1,3 +1,4 @@
+import { PackageActivity } from './PackageActivity';
 import { PackageHandoffHistory } from './PackageHandoffHistory';
 import { ArrowRight, Folder, History, MoreHorizontal, Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -18,7 +19,7 @@ function PackageActions({ record, reference, disabled, onTrash }: {
   disabled: boolean;
   onTrash?(record: ActionPackage): void;
 }) {
-  const [panel, setPanel] = useState<'history' | 'trash' | null>(null);
+  const [panel, setPanel] = useState<'history' | 'activity' | 'trash' | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const label = reference ? `${record.name} · ${reference}` : record.name;
   function restoreFocus(event: Event) {
@@ -33,15 +34,16 @@ function PackageActions({ record, reference, disabled, onTrash }: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="[&_[role=menuitem]]:min-h-11">
         <DropdownMenuItem onSelect={() => setPanel('history')}><History />Prepared file history</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setPanel('activity')}>Package activity</DropdownMenuItem>
         {onTrash && <><DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setPanel('trash')}><Trash2 />Move to Trash</DropdownMenuItem>
         </>}
       </DropdownMenuContent>
     </DropdownMenu>
-    {panel === 'history' && <Dialog open onOpenChange={() => setPanel(null)}>
+    {(panel === 'history' || panel === 'activity') && <Dialog open onOpenChange={() => setPanel(null)}>
       <DialogContent onCloseAutoFocus={restoreFocus}>
-        <DialogHeader><DialogTitle>Prepared file history</DialogTitle><DialogDescription className="break-words">{label}</DialogDescription></DialogHeader>
-        <PackageHandoffHistory packageId={record.id} />
+        <DialogHeader><DialogTitle>{panel === 'history' ? 'Prepared file history' : 'Package activity'}</DialogTitle><DialogDescription className="break-words">{label}</DialogDescription></DialogHeader>
+        {panel === 'history' ? <PackageHandoffHistory packageId={record.id} /> : <PackageActivity record={record} />}
       </DialogContent>
     </Dialog>}
     {panel === 'trash' && onTrash && <AlertDialog open onOpenChange={() => setPanel(null)}>
@@ -58,6 +60,9 @@ function PackageActions({ record, reference, disabled, onTrash }: {
     </AlertDialog>}
   </>;
 }
+
+const packageStatuses = ['All packages', 'Needs action', 'PDF retained', 'Return recorded', 'Archived'] as const;
+type PackageStatus = typeof packageStatuses[number];
 
 function caseReference(revision: PackageRevision) {
   const fact = revision.information?.facts.find(item => !item.participantId && item.label.trim().toLowerCase() === 'case reference');
@@ -79,12 +84,23 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
   onContinue?(record: ActionPackage, location: PackageWorkspaceContext): void;
 }) {
   const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<PackageStatus>('All packages');
   const rows = useMemo(() => records.map(record => {
     const revision = getPackageRevision(record);
-    return { record, revision, reference: caseReference(revision) };
+    const handoffs = revision.signing?.handoffs ?? [];
+    const outstanding = !record.archived && handoffs.filter(item => !item.returns?.length)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    const nextTask = !record.archived && revision.work?.tasks.filter(task => task.status === 'pending')
+      .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))[0];
+    const statuses: PackageStatus[] = record.archived ? ['Archived'] : [];
+    if (outstanding || nextTask || !record.archived && revision.templateState?.pending) statuses.push('Needs action');
+    if (revision.outputs.length) statuses.push('PDF retained');
+    if (handoffs.some(item => item.returns?.length)) statuses.push('Return recorded');
+    return { record, revision, reference: caseReference(revision), outstanding, nextTask, statuses };
   }).sort((a, b) => b.revision.createdAt - a.revision.createdAt), [records]);
   const search = query.trim().toLocaleLowerCase();
-  const filtered = rows.filter(({ record, reference }) => [record.name, reference].some(value => value.toLocaleLowerCase().includes(search)));
+  const filtered = rows.filter(({ record, reference, statuses }) => (status === 'All packages' || statuses.includes(status))
+    && [record.name, reference].some(value => value.toLocaleLowerCase().includes(search)));
   const recent = lastWorkspace && rows.find(row => row.record.id === lastWorkspace.packageId && !row.record.archived);
   const lastRevision = (recent || undefined)?.record.revisions.find(revision => revision.id === lastWorkspace?.revisionId);
   const resumeReference = lastRevision ? caseReference(lastRevision) : recent?.reference;
@@ -95,7 +111,7 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
       <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}><Plus />New package</Button>
     </div>
     {onImport && <Button variant="link" className="h-auto p-0" disabled={!loaded || disabled} onClick={onImport}>Import package</Button>}
-    {recent && lastWorkspace && onContinue && !search && <div className="space-y-1">
+    {recent && lastWorkspace && onContinue && !search && status === 'All packages' && <div className="space-y-1">
       <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal break-words text-left" disabled={!loaded || disabled} onClick={() => onContinue(recent.record, lastWorkspace)}>
         <span className="min-w-0 [overflow-wrap:anywhere]">Continue {recent.record.name}{resumeReference ? ' · ' + resumeReference : ''}</span>
       </Button>
@@ -113,20 +129,22 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
           <input type="search" placeholder="Search packages" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground outline-none"
             value={query} onChange={event => setQuery(event.target.value)} />
         </label>
+        <label className="flex w-fit flex-wrap items-center gap-2 text-sm">
+          Status
+          <select className="rounded-md border bg-background px-2 py-1" value={status}
+            onChange={event => setStatus(event.target.value as PackageStatus)}>
+            {packageStatuses.map(value => <option key={value}>{value}</option>)}
+          </select>
+        </label>
         <ul className="divide-y" aria-label="Saved packages">
-          {filtered.map(({ record, revision, reference }) => {
-            const outstanding = !record.archived && revision.signing?.handoffs
-              .filter(item => !item.returns?.length)
-              .sort((a, b) => b.createdAt - a.createdAt)[0];
-            const nextTask = !record.archived && revision.work?.tasks.filter(task => task.status === 'pending')
-              .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))[0];
+          {filtered.map(({ record, revision, reference, outstanding, nextTask, statuses }) => {
             return <li key={record.id} className="py-3">
               <div className="flex items-center gap-1">
                 <button type="button" data-package-id={record.id} disabled={disabled} onClick={() => onOpen(record)}
                   className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-left hover:bg-accent/30 disabled:opacity-50">
                   <span className="hidden size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground sm:flex"><Folder className="size-4" /></span>
                   <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{record.name}</span>
-                    <span className="mt-1 block break-words text-xs text-muted-foreground">{reference && <><span className="sr-only">Case reference </span>{reference} · </>}{revision.members.length} document{revision.members.length === 1 ? '' : 's'}{record.archived ? ' · Archived' : ''}</span>
+                    <span className="mt-1 block break-words text-xs text-muted-foreground">{reference && <><span className="sr-only">Case reference </span>{reference} · </>}{revision.members.length} document{revision.members.length === 1 ? '' : 's'}{statuses.length ? ' · ' + statuses.join(' · ') : ''}</span>
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">{new Date(revision.createdAt).toLocaleDateString()}</span>
                 </button>

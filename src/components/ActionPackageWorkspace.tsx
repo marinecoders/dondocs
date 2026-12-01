@@ -961,7 +961,7 @@ function PackageDialog({
       const { documentHandoffMembers, rememberPackageHandoff } = await import('@/lib/packageHandoffHistory');
       const sha256 = typeof digest === 'string' ? digest : await (await import('@/lib/portableResources')).portableResourceDigest(digest.buffer);
       await rememberPackageHandoff({ id: crypto.randomUUID(), packageId: record.id, revisionId: revision.id, label: record.name,
-        createdAt: Date.now(), purpose, members: documentHandoffMembers(revision, purpose === 'editable', memberIds), output: { name: filename, sha256 } });
+        createdAt: Date.now(), downloadedAt: Date.now(), purpose, members: documentHandoffMembers(revision, purpose === 'editable', memberIds), output: { name: filename, sha256 } });
     } catch {
       if (active.current && !operation.current?.signal.aborted) setNotice(previous => previous + ' Handoff history could not be saved on this device.');
     }
