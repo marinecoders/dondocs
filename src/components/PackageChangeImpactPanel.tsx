@@ -62,6 +62,6 @@ export function PackageChangeImpactPanel({ record, revision, disabled, busy, run
         }).finally(() => { running.current = false; if (mounted.current) setPending(false); });
       }}>{previousOnly ? 'Compare with previous version' : 'Compare saved revisions'}</Button>
     </div>}
-    {report && <PackageChangeImpactSummary compact={previousOnly && !report.limited} impact={report} disabled={locked} onNavigate={onNavigate} />}
+    {report && <PackageChangeImpactSummary savedComparison compact={previousOnly && !report.limited} impact={report} disabled={locked} onNavigate={onNavigate} />}
   </section>;
 }

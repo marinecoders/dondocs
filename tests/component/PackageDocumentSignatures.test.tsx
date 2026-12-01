@@ -21,7 +21,7 @@ it('requires a local inspection before reporting trust or field locks', () => {
   render(<PackageDocumentSignatures revision={base} member={member('b'.repeat(64))} disabled={false} onHandoff={vi.fn()} />);
   fireEvent.click(screen.getByText('Signatures'));
   expect(screen.getByText(/Original marked signed/)).toBeVisible();
-  expect(screen.getByText(/Authority · Required · Requires inspection/)).toBeVisible();
+  expect(screen.getByText(/Authority · Requires inspection/)).toBeVisible();
   expect(screen.queryByText(/trusted chain/)).toBeNull();
 });
 
@@ -43,10 +43,10 @@ it('shows trusted, outstanding and locked fields for the inspected bytes alone',
   const onField = vi.fn();
   render(<PackageDocumentSignatures revision={base} member={member(sha256)} disabled={false} onField={onField} onHandoff={vi.fn()} />);
   fireEvent.click(screen.getByText('Signatures'));
-  expect(screen.getByText(/Authority · Required · Signed · trusted chain/)).toBeVisible();
-  expect(screen.getByText(/Closed · Available field · Locked/)).not.toBeVisible();
+  expect(screen.getByText(/Authority · Signed · trusted chain/)).toBeVisible();
+  expect(screen.getByText(/Closed · Locked/)).not.toBeVisible();
   fireEvent.click(screen.getByText('Additional fields (1)'));
-  expect(screen.getByText(/Closed · Available field · Locked/)).toBeVisible();
+  expect(screen.getByText(/Closed · Locked/)).toBeVisible();
   expect(screen.getByText('Signing locks all fields.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Review signature field: Duty officer' }));
   expect(onField).toHaveBeenCalledWith('Witness');

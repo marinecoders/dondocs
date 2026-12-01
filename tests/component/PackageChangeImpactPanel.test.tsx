@@ -80,3 +80,12 @@ it('does not present unknown evidence as an all-clear and bounds the initially r
   await user.click(screen.getByRole('button', { name: 'Show more retained pdfs' }));
   expect(screen.getByText('Saved output 40 · Needs inspection')).toBeVisible();
 });
+
+it('reports reordered documents in the saved version summary', () => {
+  const report: impact.PackageChangeImpact = { version: 1, beforeRevisionId: 'a', afterRevisionId: 'b', changed: true, limited: false,
+    summary: { changedMembers: 0, movedMembers: 2, changedFacts: 0, affectedOutputs: 0, affectedReviews: 0, unknownEvidence: 0 },
+    sections: [], notices: [] };
+  render(<PackageChangeImpactSummary compact savedComparison impact={report} />);
+  expect(screen.getByText('2 documents moved')).toBeVisible();
+  expect(screen.queryByText('0 documents changed')).toBeNull();
+});
