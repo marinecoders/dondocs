@@ -29,6 +29,7 @@ export interface PackageRequirementFinding {
   signatureFields?: string[];
   signatureLabels?: Record<string, string>;
   fromIntake?: boolean;
+  terminal?: boolean;
   question?: import('./packageQuestionFindings').PackageQuestionFinding;
 }
 export interface PackageRequirementsInspection {
@@ -147,6 +148,10 @@ async function inspectResolvedRequirements(revision: PackageRevision, requiremen
     if (requirement.kind === 'confirmation') {
       items.push({ ...base, state: requirement.confirmed === true ? 'satisfied' : 'missing', message: requirement.confirmed === true
         ? 'User-declared confirmation. This is not an approval or independent verification.' : 'A user-declared confirmation is still needed.' }); continue;
+    }
+    if (requirement.completion?.deliveryBlockReason) {
+      items.push({ ...base, state: 'missing', message: requirement.completion.deliveryBlockReason, terminal: true });
+      continue;
     }
     const member = requirement.memberId ? members.get(requirement.memberId) : undefined;
     if (!member) { items.push({ ...base, state: 'missing', message: 'Assign an actual captured document or PDF to this evidence slot.' }); continue; }

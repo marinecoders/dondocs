@@ -1,3 +1,4 @@
+import { intakeQuestions } from './conditionalIntakeView';
 import { actionPackageSchema, getPackageRevision, type ActionPackage } from './actionPackages';
 import { packageCorrectionKey } from './packageDestinations';
 import { inspectPackageRequirements } from './packageRequirements';
@@ -23,6 +24,7 @@ export interface PackageNextAction {
   label: string;
   message: string;
   blocking: boolean;
+  terminal?: boolean;
   destination?: PackageWorkDestination;
   affectedDocuments?: string[];
   taskId?: string;
@@ -57,6 +59,7 @@ export interface PackageNextActions {
   actions: PackageNextAction[];
   computedBlockers: number;
   pendingTasks: number;
+  requiredAnswers: number;
 }
 export interface PackageNextActionOptions {
   operation?: PackageRequirementOperation;
@@ -87,8 +90,13 @@ export async function derivePackageNextActions(input: ActionPackage, revisionId 
     else if (actions[duplicate].kind === 'inspection' && action.kind !== 'inspection') actions[duplicate] = action;
   };
   let readinessInspected = true;
+  let requiredAnswers = 0;
   try {
     const source = revision.templateState && await loadConditionalPackageSource(revision);
+    if (source && revision.templateState) {
+      requiredAnswers = intakeQuestions(source.template.program, revision.templateState.answers).questions
+        .filter(item => item.question.required && item.instance.visibility === true && !item.instance.answered).length;
+    }
     const questions = source ? packageQuestionFindings(source.template, revision) : new Map<string, PackageQuestionFinding>();
     const membership = conditionalMembershipFindings(revision);
     const affected = new Map(groupIntakeReviewBlockers(revision, questions, membership)
@@ -114,7 +122,7 @@ export async function derivePackageNextActions(input: ActionPackage, revisionId 
       const question = finding.state === 'unknown' && questions.get(finding.id);
       if (question) { ask(question, true); continue; }
       add({
-      id: `requirement-${finding.id}`, kind: 'evidence', label: finding.label, message: `${finding.label}: ${finding.message}`, blocking: true,
+      id: `requirement-${finding.id}`, kind: 'evidence', terminal: finding.terminal, label: finding.label, message: `${finding.label}: ${finding.message}`, blocking: true,
       destination: finding.memberId && finding.corrections?.length ? { section: 'documents', memberId: finding.memberId, correction: finding.corrections[0] } : { section: 'overview', panel: 'requirements',
         ...(revision.requirements?.items.some(item => item.id === finding.id) ? { requirementId: finding.id } : {}),
         ...(finding.memberId ? { memberId: finding.memberId } : {}) },
@@ -146,9 +154,10 @@ export async function derivePackageNextActions(input: ActionPackage, revisionId 
       const assembly = await preparePackageAssembly(record, revision.id, policy, { signal: options.signal, includeRetainedDraftText: operation === 'portable' });
       for (const [index, finding] of assembly.readiness.findings.entries()) if (finding.severity === 'error') {
         if (finding.question) { ask(finding.question, true); continue; }
+        const emptyPackage = !revision.members.length && finding.message === 'Add a basic letter or main document before PDF assembly.';
         add({
-        id: `readiness-${index}`, kind: 'inspection', label: 'Resolve a package check', message: finding.message, blocking: true,
-        destination: { correction: finding.correction, section: finding.memberId ? 'documents' : 'delivery', ...(finding.memberId ? { memberId: finding.memberId } : {}) },
+        id: `readiness-${index}`, kind: 'inspection', label: emptyPackage ? 'Add a main document' : 'Resolve a package check', message: finding.message, blocking: true,
+        destination: { correction: finding.correction, section: finding.memberId || emptyPackage ? 'documents' : 'delivery', ...(finding.memberId ? { memberId: finding.memberId } : {}) },
       });
       }
     }
@@ -205,8 +214,8 @@ export async function derivePackageNextActions(input: ActionPackage, revisionId 
     label: operation === 'review' ? 'Prepare a package review' : operation === 'portable' ? 'Prepare an editable handoff' : 'Prepare PDF assembly',
     message: 'The inspected operation checks have no unresolved blockers. Review the captured content before continuing.',
     blocking: false, destination: { section: operation === 'review' ? 'review' : 'delivery' } });
-  const priority = (action: PackageNextAction) => action.blocking ? 0 : action.kind === 'task' && action.overdue ? 1 : action.kind === 'review' || action.kind === 'impact' ? 2 : action.kind === 'task' ? 3 : 4;
+  const priority = (action: PackageNextAction) => action.terminal ? -1 : action.blocking ? 0 : action.kind === 'task' && action.overdue ? 1 : action.kind === 'review' || action.kind === 'impact' ? 2 : action.kind === 'task' ? 3 : 4;
   actions.sort((left, right) => priority(left) - priority(right));
   options.signal?.throwIfAborted();
-  return { operation, readyForOperation: readinessInspected && blockers === 0, actions, computedBlockers: blockers, pendingTasks: pendingTasks.length };
+  return { operation, readyForOperation: readinessInspected && blockers === 0, actions, computedBlockers: blockers, pendingTasks: pendingTasks.length, requiredAnswers };
 }

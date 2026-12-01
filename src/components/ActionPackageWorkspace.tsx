@@ -253,6 +253,7 @@ function PackageDialog({
     policyIdentity: string;
     owner: string;
   } | null>(null);
+  const importPackageRef = useRef<HTMLInputElement>(null);
   const undoTrashRef = useRef<HTMLButtonElement>(null);
   const [trashedPackage, setTrashedPackage] = useState<ActionPackage>();
   const [importedPackageInTrash, setImportedPackageInTrash] = useState<ActionPackage>();
@@ -1175,7 +1176,7 @@ function PackageDialog({
                 {unreadablePackages > 0 && <p role="status" className="mb-5 text-sm text-muted-foreground">
                   {unreadablePackages} saved {unreadablePackages === 1 ? 'package is' : 'packages are'} unreadable. Keep a workspace backup before recovery.
                 </p>}
-                <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={value => void run(async () => { await selectLatest(value); })} onCreate={() => startNewPackage()}
+                <PackageLibrary records={records} loaded={loaded} disabled={busy || pendingPackageEdits} onOpen={value => void run(async () => { await selectLatest(value); })} onCreate={() => startNewPackage()} onImport={() => importPackageRef.current?.click()}
                   onTrash={value => void run(async () => {
                     const { setPackageTrashed } = await import('@/lib/actionPackages');
                     setTrashedPackage(await setPackageTrashed(value, true, operation.current?.signal));
@@ -1252,6 +1253,14 @@ function PackageDialog({
                   {record && revision && revision.id !== record.currentRevisionId && !openedReview && <Button variant="link" className="mt-3 h-auto p-0 text-sm" disabled={busy || pendingPackageEdits} onClick={() => changeRevision(record.currentRevisionId)}><ArrowLeft aria-hidden="true" className="size-4" />Back to current version</Button>}
                   {record && openedReview && <Button variant="link" className="mt-3 h-auto p-0 text-sm" disabled={busy || pendingPackageEdits} onClick={() => { select(record); mainScroll.current?.scrollTo?.({ top: 0 }); }}><ArrowLeft aria-hidden="true" className="size-4" />Back to current package</Button>}
                 </header>
+                {pendingPackageEdits && !((workspaceSection === 'overview' || documentsIntake) && editingIntake && intakeDirty) && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm" role="status"><span>Apply or discard your edits before preparing files.</span><Button variant="link" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
+                <div hidden={workspaceSection !== 'overview' && !documentsIntake} className="mb-5 empty:hidden">
+                  {(creating || revision?.templateState) && <Suspense fallback={<p>Loading action intake…</p>}>
+          <PackageIntakePanel workspace destination={destination} resume={creating ? actionToResume : undefined} record={record} revision={revision ?? undefined} editable={editable} disabled={!loaded || typedDirty || informationDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || templateDirty || upgradeDirty || rosterDirty}
+            busy={busy} run={run} onApply={update} onStartWithDocuments={value => { update(value); setWorkspaceSection("documents"); }} onDirtyChange={setIntakeDirty} onRecoveryChange={setIntakeRecoverable} onNewActionChange={setCreatingAction} onEditingChange={setEditingIntake}
+            signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
+        </Suspense>}
+                </div>
                   {creating && !creatingAction && <fieldset disabled={!loaded || busy || pendingPackageEdits} className="mb-6 max-w-lg min-w-0 space-y-2">
           <legend className="text-sm font-medium">Custom package</legend>
           <div className="flex flex-wrap items-end gap-2">
@@ -1285,14 +1294,6 @@ function PackageDialog({
             </Button>
           </div>
                     </fieldset>}
-                {pendingPackageEdits && !((workspaceSection === 'overview' || documentsIntake) && editingIntake && intakeDirty) && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm" role="status"><span>Apply or discard your edits before preparing files.</span><Button variant="link" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
-                <div hidden={workspaceSection !== 'overview' && !documentsIntake} className="mb-5 empty:hidden">
-                  {(creating || revision?.templateState) && <Suspense fallback={<p>Loading action intake…</p>}>
-          <PackageIntakePanel workspace destination={destination} resume={creating ? actionToResume : undefined} record={record} revision={revision ?? undefined} editable={editable} disabled={!loaded || typedDirty || informationDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || templateDirty || upgradeDirty || rosterDirty}
-            busy={busy} run={run} onApply={update} onStartWithDocuments={value => { update(value); setWorkspaceSection("documents"); }} onDirtyChange={setIntakeDirty} onRecoveryChange={setIntakeRecoverable} onNewActionChange={setCreatingAction} onEditingChange={setEditingIntake}
-            signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
-        </Suspense>}
-                </div>
                 <div ref={overviewRef} role="region" aria-label="Package overview" tabIndex={-1} hidden={workspaceSection !== 'overview'} className="package-workspace-page space-y-7 outline-none">
                   {record && revision && <PackageNextActions checks={packageChecks} quiet={editingIntake || informationDirty} record={readRecord!} revision={revision} disabled={busy || pendingPackageEdits} reviewBaseline={!!openedReview} onNavigate={followDestination} onPrepare={() => void run(() => review('assemble'))} />}
 
@@ -1305,6 +1306,7 @@ function PackageDialog({
             <label className="cursor-pointer rounded border p-2 text-sm">
               Import editable package
               <input
+                ref={importPackageRef}
                 aria-label="Import editable package"
                 type="file"
                 accept=".json,.zip,application/zip"
@@ -1533,6 +1535,21 @@ function PackageDialog({
                   </fieldset>
                   <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-3">
                     <h2 className="text-base font-medium">Documents</h2>
+                    {editable && !documentsIntake && !pendingPackageEdits && (() => {
+                      const first = pdfBlockers.find(action => action.terminal || action.destination);
+                      const required = packageChecks.result?.requiredAnswers ?? 0;
+                      if (first?.terminal) return <p className="text-sm text-muted-foreground">{first.message}</p>;
+                      const destination = first?.destination;
+                      if (!revision.members.length || (!required && !destination)) return null;
+                      return <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm">
+                        <span className="text-muted-foreground">Next required action</span>
+                        <Button variant="link" className="h-auto p-0" onClick={() => {
+                          if (required) followDestination(destination?.panel === 'intake' ? destination : { section: 'documents', panel: 'intake' });
+                          else if (destination) followDestination(destination);
+                        }}>{required ? `Answer ${required} required ${required === 1 ? 'question' : 'questions'}`
+                          : destination?.correction?.label ?? first?.label}</Button>
+                      </div>;
+                    })()}
                     {!selectedMember && recipeActions}
                     <div ref={documentsRef} tabIndex={-1} className="min-w-0 scroll-mt-4 space-y-4">
 <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 [&>details[open]]:basis-full">

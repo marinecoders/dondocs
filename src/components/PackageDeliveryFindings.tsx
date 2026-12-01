@@ -18,6 +18,11 @@ interface Props {
 export function PackageDeliveryFindings({ revision, documents, findings, onNavigate, disabled, canSign = true }: Props) {
   const { members, slots } = documents ?? indexDeliveryDocuments(revision);
   const groups = new Map<string, PackageRequirementFinding[]>();
+  const terminal = findings.filter(item => item.terminal);
+  if (terminal.length) return <div role="status" className="space-y-1">
+    {terminal.map(item => <p key={item.id}>{item.message}</p>)}
+    <p className="text-sm text-muted-foreground">Use Editable package to keep a portable copy of this work.</p>
+  </div>;
   for (const item of findings) {
     const byDocument = item.memberId && members.has(item.memberId) && !item.fromIntake && !(item.state === 'unknown' && revision.templateState);
     const intakeSlot = item.memberId && slots.get(item.memberId);

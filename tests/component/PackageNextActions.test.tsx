@@ -5,7 +5,7 @@ import { PackageNextActions } from '@/components/PackageNextActions';
 import { type ActionPackage, getPackageRevision } from '@/lib/actionPackages';
 
 vi.mock('@/lib/packageNextActions', () => ({ derivePackageNextActions: async () => ({
-  operation: 'pdf', readyForOperation: true, actions: [], computedBlockers: 0, pendingTasks: 0,
+  operation: 'pdf', readyForOperation: true, actions: [], computedBlockers: 0, pendingTasks: 0, requiredAnswers: 0,
 }) }));
 
 it.each([false, true])('respects PDF preparation authority in a review baseline: %s', async reviewBaseline => {

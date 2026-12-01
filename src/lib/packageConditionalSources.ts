@@ -147,7 +147,12 @@ export function conditionalMembershipFindings(revision: PackageRevision): Array<
   const state = revision.templateState;
   if (!state) return [];
   const findings: Array<{ message: string; memberId?: string }> = [];
-  if (state.pending) findings.push({ message: 'Apply the saved intake changes before reviewing or assembling this package.' });
+  if (state.pending) {
+    const answered = Object.keys(state.answers.values).length || Object.values(state.answers.groups).some(group => group.length);
+    findings.push({ message: answered
+      ? 'Apply the saved intake changes before reviewing or assembling this package.'
+      : 'Answer the required package questions before preparing files.' });
+  }
   const applied = state.appliedAnswers ?? state.answers;
   for (const mapping of state.facts) {
     const value = mapping.appliedValue ?? (mapping.participantId ? Object.values(applied.groups).flat().find(person => person.id === mapping.participantId)?.answers[mapping.questionId]

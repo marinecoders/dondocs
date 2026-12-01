@@ -290,7 +290,7 @@ export async function preparePackageAssembly(
   const primary = primaryKey && revision.templateState?.instances.find(slot => slot.memberKey === primaryKey);
   const first = revision.members[0];
   const validPrimary = primaryKey ? primary && first && first.id === primary.memberId : first?.role === 'basic-letter';
-  if (!validPrimary || revision.members.slice(1).some(member => member.role === 'basic-letter')) {
+  if (revision.members.length && (!validPrimary || revision.members.slice(1).some(member => member.role === 'basic-letter'))) {
     completeness("The package must start with exactly one basic letter or main document.");
   }
   try {
