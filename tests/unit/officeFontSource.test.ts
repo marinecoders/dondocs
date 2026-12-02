@@ -1,9 +1,26 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { loadLocalOfficeFonts, OFFICE_FONT_CONTENT_TYPE, OFFICE_FONT_FILES } from '@/services/officeFonts';
+import { loadBrowserOfficeFonts, loadLocalOfficeFonts, OFFICE_FONT_CONTENT_TYPE, OFFICE_FONT_FILES } from '@/services/officeFonts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+it('loads production assets only when enabled and confines requests to the application origin', async () => {
+  vi.stubEnv('DEV', false);
+  vi.stubEnv('BASE_URL', '/don/');
+  vi.stubGlobal('location', new URL('https://office.example/don/'));
+  const fetchFonts = vi.fn(async () => new Response(new Uint8Array([1]), { headers: { 'Content-Type': OFFICE_FONT_CONTENT_TYPE } }));
+  vi.stubGlobal('fetch', fetchFonts);
+  expect(loadBrowserOfficeFonts()).toBeUndefined();
+  expect(fetchFonts).not.toHaveBeenCalled();
+  vi.stubEnv('VITE_DEPLOYED_OFFICE_FONTS', '1');
+  const source = await loadBrowserOfficeFonts();
+  expect(source?.readFace('times', 'regular')).toEqual(new Uint8Array([1]));
+  expect(fetchFonts).toHaveBeenCalledWith('https://office.example/don/__office_fonts/office-ptmr.ttf',
+    { credentials: 'same-origin', redirect: 'error', cache: 'no-store' });
+  vi.stubEnv('BASE_URL', 'https://other.example/');
+  expect(() => loadBrowserOfficeFonts()).toThrow('application origin');
 });
 
 it('shares one font load, retries a failed load, and gives renderers independent buffers', async () => {

@@ -14,6 +14,19 @@ npm run preview
 
 `dist/` is the normal site's output. npm's prebuild stages vendor assets/icons and postbuild runs packaging/no-CDN checks. Invoke the npm build rather than bypassing those hooks with Vite directly. Initial dependency and Pandoc/vendor staging requires network access. Use `npm run dev` for development; preview is not a production server.
 
+## Authorized Office fonts for PDF export
+
+To use Times New Roman in a production Chapter 12 PDF, prepare a font pack from an authorized Office font installation and TeX Live. The preparation command checks the expected font names and PDF embedding metadata. The deployment operator must have rights to embed the fonts and serve the asset files to its intended users.
+
+```sh
+DONDOCS_LOCAL_OFFICE_FONT_DIR=/absolute/path/to/installed/fonts \
+DONDOCS_LOCAL_KPSEWHICH=/absolute/path/to/kpsewhich \
+node --experimental-strip-types scripts/prepare-office-font-assets.ts /absolute/path/to/new/font-pack
+VITE_DEPLOYED_OFFICE_FONTS=1 npm run build
+```
+
+Serve the generated files from `__office_fonts/` under the application's base URL, on the same origin, with `application/octet-stream` and `Cache-Control: no-store`. Keep the pack outside the distributed application assets. The configured browser needs access to this directory when starting the PDF engine. Verify the embedded Times New Roman face and body size in an exported PDF before qualifying the deployment. The default deployment uses its bundled substitute fonts.
+
 ## Docker source-build path
 
 From the repository root:
