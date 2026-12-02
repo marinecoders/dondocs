@@ -40,7 +40,7 @@ import { keepTypedSpaces, latexLineBreaks, wrapAddressLines } from './escaper';
 import { LAYOUT, TEXT_WIDTH_IN } from '@/services/docx/layout-config';
 import { composeBasicLetterId, enclosureStartNumber, pageStartNumber } from '@/lib/endorsement';
 import { paragraphMark, delimitParagraphMark, isUnderlinedLevel } from './paragraphLabel';
-import { ancestorLabelsPerParagraph, headquartersAddressIndentIn, type LabelFont } from './subparagraphIndent';
+import { ancestorLabelsPerParagraph, headquartersAddressIndentIn, textWidthMilliEm, type LabelFont } from './subparagraphIndent';
 import { assertAppendedEndorsementsAddressed, resolveAppendedEndorsements } from '@/lib/appendedEndorsement';
 import { splitAddressForLetterhead } from '@/lib/unitAddress';
 import { formatViaLines } from '@/lib/viaLines';
@@ -307,6 +307,8 @@ function buildPreamble(data: Partial<DocumentData>, docType: string): string {
 \\AtBeginDocument{%
 \\providecommand{\\dondocstitleletterhead}{}%
 \\providecommand{\\dondocsaddressbreak}{\\newline}%
+\\providecommand{\\dondocssenderwidth}[1]{}%
+\\providecommand{\\dondocsreplycaption}[1]{{\\fontsize{5pt}{6pt}\\selectfont IN REPLY REFER TO}}%
 \\providecommand{\\dondocshangindent}[1]{}%
 \\providecommand{\\dondocsfirstindent}[1]{}%
 \\providecommand{\\dondocsindent}[1]{}%
@@ -439,8 +441,27 @@ ${trailingSpace ? '\\vspace{12pt}' : ''}
 `;
 }
 
-/** Right-aligned SSIC/Serial/Date block using tabularX */
-function buildSSICBlock(data: Partial<DocumentData>, alignRight = true, directive?: ReturnType<typeof directiveLayout>): string {
+const LEFT_ALIGNED_SENDER_TYPES = new Set(['naval_letter', 'standard_letter', 'multiple_address_letter']);
+
+/** Ch 7 §2(3): position the sender block on the right and align its rows under the SSIC. */
+function buildLetterSenderSymbols(data: Partial<DocumentData>): string {
+  const symbols = [data.ssic, composeSenderSymbol(data.officeCode, data.serial), data.date]
+    .filter((value): value is string => !!value?.trim());
+  if (!symbols.length && !data.inReplyTo) return '';
+
+  const font = bodyFont(data);
+  const size = bodySizePt(data);
+  const width = Math.min(TEXT_WIDTH_IN * 72, Math.max(72,
+    Math.ceil(Math.max(0, ...symbols.map(symbol => textWidthMilliEm(symbol, font) * size / 1000)) + 2)));
+  const widthFraction = Math.round(width / (TEXT_WIDTH_IN * 72) * 10_000);
+  const reply = data.inReplyTo ? ['\\dondocsreplycaption{}'] : [];
+  const rows = [...reply, ...symbols.map(escapeTabular)].map((value, index) =>
+    `${index === 0 ? `\\dondocssenderwidth{${widthFraction}}` : ''} & ${value} \\\\`).join('\n');
+
+  return `\\noindent\n\\begin{tabular}{@{}p{${TEXT_WIDTH_IN * 72 - width}pt}@{}p{${width}pt}@{}}\n${rows}\n\\end{tabular}\n\n\\vspace{12pt}\n`;
+}
+
+function buildSSICBlock(data: Partial<DocumentData>, directive?: ReturnType<typeof directiveLayout>): string {
   const items: string[] = [];
   // Heads the sender's symbols, as in the PDF (SECNAV M-5216.5 ¶7-2.3, App C ¶3.a).
   if (!directive && data.inReplyTo) items.push('IN REPLY REFER TO');
@@ -456,29 +477,11 @@ function buildSSICBlock(data: Partial<DocumentData>, alignRight = true, directiv
 
   if (items.length === 0) return '';
 
-  if (alignRight) {
-    const rows = items.map(item => ` & ${item} \\\\`).join('\n');
-    // The second column MUST be `r`, not `l`: dondocs.lua classifies a 2-column
-    // table by its second column's alignment, and only AlignRight reaches the
-    // SSIC branch (75/25). As `l` this fell through to has_empty_first_column()
-    // and was formatted as a *signature block* — an even 50/50 split that put
-    // the SSIC, serial and date in the middle of the Word page instead of at
-    // the right margin.
-    return `\\noindent
+  const rows = items.map(item => ` & ${item} \\\\`).join('\n');
+  return `\\noindent
 \\begin{tabularx}{\\textwidth}{@{}Xr@{}}
 ${rows}
 \\end{tabularx}
-
-\\vspace{12pt}
-`;
-  }
-
-  // Left-aligned: simple tabular (matches PDF templates that use \hfill at paragraph boundary)
-  const rows = items.map(item => `${item} \\\\`).join('\n');
-  return `\\noindent
-\\begin{tabular}{@{}l@{}}
-${rows}
-\\end{tabular}
 
 \\vspace{12pt}
 `;
@@ -1429,7 +1432,10 @@ function buildStandardLayout(store: DocumentStore, config: DocTypeConfig): strin
   if (window) content += buildWindowEnvelopeOpening(store, config, window);
   else if (config.letterhead) content += buildLetterhead(data, config, store.docType);
   const directive = directiveLayout(store.docType, data, escapeFlat);
-  if (!window && config.ssic) content += buildSSICBlock(data, true, directive);
+  if (!window && config.ssic) {
+    content += LEFT_ALIGNED_SENDER_TYPES.has(store.docType)
+      ? buildLetterSenderSymbols(data) : buildSSICBlock(data, directive);
+  }
   if (directive) content += '\\noindent\\underline{' + directive.designation + '}\\par\n\n\\vspace{12pt}\n\n';
 
   // New-page endorsement: header comes AFTER letterhead/SSIC per SECNAV spec

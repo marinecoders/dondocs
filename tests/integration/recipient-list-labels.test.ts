@@ -9,7 +9,7 @@ import { pdfTextLayout } from '../_helpers/pdfTextLayout';
 import { hasPdfToolchain } from '../_helpers/pdfToolchain';
 
 const marker = (index: number) => `RECIPIENT ${String(index).padStart(3, '0')}`;
-const wrappedRecipient = ' This recipient line includes a long office title and several supporting offices under the same activity for readiness and correspondence records.';
+const wrappedRecipient = ' This recipient line includes a long office title and several supporting offices under the same activity for readiness and correspondence records. It also includes three associated commands for training records and exercise coordination.';
 
 function listFixture() {
   const source = buildBaseline('naval_letter');

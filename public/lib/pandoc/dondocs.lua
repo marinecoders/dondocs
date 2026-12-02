@@ -17,6 +17,7 @@ local title_letterhead_id = 230000
 --   3-col + Image in cell 1    → LETTERHEAD (seal | center | spacer)
 --   3-col + no Image           → MOA/JOINT SSIC (equal thirds, or left/spacer/right)
 --   2-col + Image in cell 1    → JOINT LETTERHEAD (dual seals, 50/50)
+--   2-col + marked sender     → LETTER SYMBOLS (left spacer | left-aligned content)
 --   2-col + col2=AlignRight    → SSIC (left spacer | right content)
 --   2-col + both Left + empty1 → SIGNATURE (indent | content)
 --   2-col + both Left + addr   → ADDRESS (label | content) — detected by From/To/Subj labels
@@ -198,9 +199,20 @@ local function apply_table(tbl)
   local new_colspecs = {}
   local executive_caption = nil
   local business_caption_width = nil
+  local sender_width = nil
   for _, body in ipairs(tbl.bodies) do
     for _, row in ipairs(body.body) do
       if #row.cells == 2 then
+        for _, block in ipairs(row.cells[1].contents) do
+          if block.t == "Plain" or block.t == "Para" then
+            for _, inline in ipairs(block.content) do
+              if inline.t == "RawInline" and inline.format == "latex" then
+                local width = inline.text:match("^\\dondocssenderwidth%{(%d+)%}$")
+                if width then sender_width = math.min(9999, tonumber(width)) / 10000 end
+              end
+            end
+          end
+        end
         local label = pandoc.utils.stringify(row.cells[1].contents)
         if label == "Enclosure:" or label == "Enclosures:" then business_caption_width = 0.9 / 6.5 end
         if label == "Separate Mailing:" then business_caption_width = 1.3 / 6.5 end
@@ -221,7 +233,9 @@ local function apply_table(tbl)
     local align1 = tbl.colspecs[1][1]
     local align2 = tbl.colspecs[2][1]
 
-    if business_caption_width then
+    if sender_width then
+      new_colspecs = {{pandoc.AlignLeft, 1 - sender_width}, {pandoc.AlignLeft, sender_width}}
+    elseif business_caption_width then
       new_colspecs = {{align1, business_caption_width}, {align2, 1 - business_caption_width}}
     elseif executive_caption then
       local width = executive_caption == "Reference(s):" and L.refs_caption or L.ref_caption
@@ -474,6 +488,10 @@ local function handle_raw_inline(el)
 
   if text:match("^\\dondocsclosingtail%{%}$") then
     return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="110000" w:name="DonDocsClosingTail"/><w:bookmarkEnd w:id="110000"/>')
+  end
+
+  if text:match("^\\dondocsreplycaption%{%}$") then
+    return pandoc.RawInline("openxml", '<w:r><w:rPr><w:sz w:val="10"/><w:szCs w:val="10"/></w:rPr><w:t>IN REPLY REFER TO</w:t></w:r>')
   end
 
   if text:match("^\\dondocsaddressbreak%{%}$") then
