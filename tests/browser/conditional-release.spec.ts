@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readSavedCurrentDocument } from '../_helpers/readSavedCurrentDocument';
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
@@ -40,7 +41,7 @@ test('opens DD Form 368 standalone from the form picker', async ({ page }) => {
   await page.getByLabel('Search forms').fill('368');
   await page.getByRole('option', { name: /Request for Conditional Release/ }).click();
   const name = page.getByLabel('Member name (last, first, middle initial)', { exact: true });
-  await name.fill('EXAMPLE, STANDALONE');
+  await replaceInputText(name, 'EXAMPLE, STANDALONE');
   await expect.poll(async () => (await readSavedCurrentDocument(page))?.genericForm?.answers.member_name,
     { timeout: 15_000 }).toBe('EXAMPLE, STANDALONE');
   await page.reload();

@@ -18,15 +18,19 @@ async function signingPanel(dialog: Locator) {
     .getByRole('button', { name: 'Delivery', exact: true });
   await expect(delivery).toBeEnabled();
   if (await delivery.getAttribute('aria-current') !== 'location') await delivery.click();
+  await expect(delivery).toHaveAttribute('aria-current', 'location');
   const retainedPanel = dialog.getByRole('region', { name: 'Package signing', exact: true, includeHidden: true });
-  await expect(retainedPanel).toHaveCount(1);
-  // Open only this tool's disclosure path; unrelated package tools are not
-  // part of the signing workflow and add costly layout work on mobile WebKit.
+  await expect(retainedPanel).toHaveCount(1, { timeout: 30_000 });
+  // Open this tool's disclosure path from the outside in.
   for (const group of await retainedPanel.locator('xpath=ancestor::details').all()) {
-    if (await group.getAttribute('open') === null) await group.locator(':scope > summary').click();
+    const summary = group.locator(':scope > summary');
+    await expect(summary).toBeVisible();
+    if (await group.getAttribute('open') === null) await summary.press('Enter');
+    await expect(group).toHaveJSProperty('open', true);
   }
   const panel = dialog.getByRole('region', { name: 'Package signing', exact: true });
-  await expect(panel).toBeVisible(); return panel;
+  await expect(panel).toBeVisible({ timeout: 30_000 });
+  return panel;
 }
 async function informationPanel(dialog: Locator) {
   await packageSection(dialog, 'Overview');

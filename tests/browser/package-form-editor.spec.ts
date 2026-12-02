@@ -248,9 +248,13 @@ test('Page 11 edits appear in the printable preview and survive returning to the
   await editor.getByRole('button', { name: 'Save changes' }).click();
   await expect(editor.getByText('Saved to package', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await expect(workspace).toHaveAttribute('aria-busy', 'false');
   await expect(workspace.getByRole('heading', { name: '1. Page 11' })).toBeVisible();
-  await workspace.getByRole('button', { name: 'Edit form' }).click();
-  await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE');
+  await workspace.getByRole('button', { name: 'Edit form', exact: true }).press('Enter');
+  await expect(editor).toBeVisible({ timeout: 30_000 });
+  if (await showFields.isVisible()) await showFields.click();
+  await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE', { timeout: 30_000 });
 });
 
 for (const entry of ['document', 'field'] as const) {

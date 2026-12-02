@@ -1,4 +1,5 @@
 import { importSavedRequest } from './_helpers/retiredPackageFixtures';
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { blockedPackagePdf, openPackagePreparation, packageSection, expandPackageTools, packageVersion, selectedPackageRevision, preparePackageExport, packageTool, openPackageWorkspace, choosePackage } from './_helpers/packageWorkspace';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -88,7 +89,10 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await packageSection(dialog, 'Overview', true);
   await expect(relationships.getByRole('textbox', { name: 'Relationship label 1' })).toBeDisabled();
   await packageVersion(dialog, exceptionRevision);
-  await dialog.getByRole('region', { name: /^(Details|Package information)$/ }).getByLabel(`Value ${first}`, { exact: true }).fill('2026-11-20');
+  await expect(dialog).toHaveAttribute('data-revision-id', exceptionRevision);
+  const startDate = information.getByLabel(`Value ${first}`, { exact: true });
+  await expect(startDate).toHaveValue('2026-11-19');
+  await replaceInputText(startDate, '2026-11-20');
   await saveInformation(dialog);
   await relationships.getByRole('button', { name: 'Check declared relationships', exact: true }).click();
   await expect(relationships.getByText('The saved exception does not apply to these current values.', { exact: true })).toBeVisible();
