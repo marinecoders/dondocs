@@ -16,8 +16,10 @@ export function projectWordLayout(source: readonly WordBlock[], trailing: Readon
   const claim = (block: WordBlock, fields: WordHeaderFields) => candidates.push({ blocks: [block], fields });
   const firstBody = source.findIndex(block => !block.paragraph.figure && !block.paragraph.bodyTable && (block.numbered || /^\s*\d+\.\s+/.test(block.plainText)));
   const limit = firstBody < 0 ? source.length : firstBody;
+  const hasDistribution = [...trailing].some(block => /^distribution\s*:/i.test(block.plainText.trim()));
+  const requiredAddressLabels = hasDistribution ? ['from:', 'subj:'] : ['from:', 'to:', 'subj:'];
   const addressingIndex = source.findIndex((block, index) => index < limit && block.tablePlainRows?.every(row => row.length === 2)
-    && ['from:', 'to:', 'subj:'].every(label => block.tablePlainRows!.some(row => row[0].trim().toLowerCase().replace('subject:', 'subj:') === label)));
+    && requiredAddressLabels.every(label => block.tablePlainRows!.some(row => row[0].trim().toLowerCase().replace('subject:', 'subj:') === label)));
   const meaningful = source.filter(block => block.plainText.trim() || block.paragraph.figure);
   for (const [index, block] of source.entries()) {
     const rows = block.tablePlainRows;
@@ -26,7 +28,7 @@ export function projectWordLayout(source: readonly WordBlock[], trailing: Readon
     if (values.every(row => row.length === 2)) {
       const nonempty = values.filter(row => row.some(Boolean));
       const keys = nonempty.map(row => fieldNames[row[0].toLowerCase() as keyof typeof fieldNames]);
-      if (keys.includes('from') && keys.includes('to') && keys.includes('subject') && keys.every(Boolean) && new Set(keys).size === keys.length && nonempty.every(row => row[1])) {
+      if (keys.includes('from') && (keys.includes('to') || hasDistribution) && keys.includes('subject') && keys.every(Boolean) && new Set(keys).size === keys.length && nonempty.every(row => row[1])) {
         const fields: WordHeaderFields = {};
         for (const [i, row] of nonempty.entries()) fields[keys[i]] = row[1];
         claim(block, fields);continue;

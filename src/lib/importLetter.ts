@@ -87,7 +87,8 @@ export function hasParsedContent(p: ParsedLetter): boolean {
       p.subject ||
       p.paragraphs.length > 0 ||
       p.references.length > 0 ||
-      p.enclosures.length > 0
+      p.enclosures.length > 0 ||
+      p.distributions?.length
   );
 }
 

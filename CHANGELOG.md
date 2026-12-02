@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.417]
+
+### Fixed
+
+- Preserve action recipients, subject, and body when reimporting distribution-only letters from PDF or Word.
+
 ## [1.3.416]
 
 ### Fixed
