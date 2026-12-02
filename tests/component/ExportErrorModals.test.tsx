@@ -8,6 +8,12 @@ import { useLogStore } from '@/stores/logStore';
 beforeEach(() => useLogStore.setState({ isOpen: false }));
 
 describe('export and preview error recovery', () => {
+  it('reports completion without calling a download ready to sign', () => {
+    render(<DownloadProgressModal phase={{ kind: 'success' }} onClose={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Downloaded' })).toBeVisible();
+    expect(screen.queryByText(/ready to sign/i)).not.toBeInTheDocument();
+  });
+
   it('exposes the compile log and opens the log viewer without reporting externally', async () => {
     const close = vi.fn();
     render(<CompileErrorModal open error="Synthetic compile failure" compileLog="QA line 1\nQA line 2" onClose={close} />);

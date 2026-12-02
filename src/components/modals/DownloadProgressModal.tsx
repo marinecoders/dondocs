@@ -167,7 +167,7 @@ function phaseCopy(phase: DownloadProgressPhase): PhaseCopy {
     case 'success':
       return {
         title: 'Downloaded',
-        description: 'Ready to sign — nothing left your device.',
+        description: 'The export stayed on your device.',
       };
     // --- Error ---
     case 'error':

@@ -30,6 +30,7 @@ import type { ClassificationLevel } from './domainClassification';
 import { assertEnclosureMarkingPolicy, cuiTransmittalIssue, inspectEnclosureMarkings } from './enclosureMarkings';
 import { normalizeCuiRegistryMarkings } from './cuiRegistryMarkings';
 import { WINDOW_ENVELOPE_MAILING_NOTICE, windowEnvelopeLayout, windowEnvelopeProblems } from './windowEnvelope';
+import { classifiedLetterSerialIssue } from './classifiedLetterSerial';
 
 export type ExportTarget = 'pdf' | 'docx' | 'tex';
 const preparedBrand = Symbol('prepared-export');
@@ -61,6 +62,7 @@ interface PreparedContent {
   captured: CapturedDocument;
   policy: ExportDeploymentPolicy;
   marking: ClassificationInfo | undefined;
+  signingIssue?: string;
   review: ExportReview;
   formTemplates?: FormExportTemplates;
 }
@@ -101,6 +103,10 @@ export function copyPreparedFormTemplates(job: ReadyExportJob) {
 export function preparedExportMarking(job: ReadyExportJob): ClassificationInfo | undefined {
   assertReadyExport(job);
   return structuredClone(content(job.job).marking);
+}
+export function assertPreparedSigning(job: PreparedExportJob): void {
+  const issue = content(job).signingIssue;
+  if (issue) throw new Error(issue);
 }
 
 /** No stores, clock, engine, or modal: all decisions belong to the supplied inputs. */
@@ -161,6 +167,7 @@ export function prepareExport(input: {
     const windowEnvelope = output.kind === 'correspondence' && windowEnvelopeLayout(snapshot.docType, snapshot.formData);
     const layoutReview = generatedDla && snapshot.documentMode === 'custom' || !!windowEnvelope;
     let marking: ClassificationInfo | undefined;
+    let signingIssue: string | undefined;
     if (output.kind === 'correspondence') {
       assertAppendedEndorsementsAddressed(snapshot.docType, snapshot.formData);
       if (isDirective(snapshot.docType)) {
@@ -231,6 +238,11 @@ export function prepareExport(input: {
         return error('The SECNAV directives system excludes Top Secret material.');
       }
       if (!input.policy.policy.allowedLevels.includes(effectiveLevel)) return error(`The prepared ${effectiveLevel.replaceAll('_', ' ').toUpperCase()} marking is outside this deployment's configured levels.`);
+      signingIssue = classifiedLetterSerialIssue(snapshot.docType, snapshot.formData, effectiveLevel);
+      if (signingIssue) {
+        notices.push(`${signingIssue} Until then, export this correspondence as a draft.`);
+        markingReview = true;
+      }
       if (level === 'custom' && classificationRank(portionLevel)! > classificationRank(selectedLevel)!) {
         notices.push('Review the custom banner against the higher portion markings.');
         markingReview = true;
@@ -269,7 +281,7 @@ export function prepareExport(input: {
     const job: PreparedExportJob = Object.freeze({ [preparedBrand]: true as const, id: input.id, source: output.source, kind: output.kind, target: input.target,
       ...(input.incompleteFormPreview && { incompleteFormPreview: true as const }),
       ...(officialSigning ? { officialForm: true as const } : {}), ...(input.pdfAccessibility ? { pdfAccessibility: input.pdfAccessibility } : {}), ...(input.wordEnclosurePages ? { wordEnclosurePages: true } : {}), ...(input.wordProofreadComments ? { wordProofreadComments: true } : {}), ...(input.target === 'tex' ? { texMode: input.texMode ?? 'configuration' } : {}), filename: input.filename, policyIdentity: input.policy.policy.identity });
-    prepared.set(job, { captured: output, policy: input.policy.policy, marking, formTemplates: input.formTemplates, review: { privacy, structure, notices, markingReview, ...(layoutReview ? { layoutReview: true } : {}) } });
+    prepared.set(job, { captured: output, policy: input.policy.policy, marking, signingIssue, formTemplates: input.formTemplates, review: { privacy, structure, notices, markingReview, ...(layoutReview ? { layoutReview: true } : {}) } });
     return privacy.found || structure.length || markingReview || layoutReview
       ? Object.freeze({ status: 'needs-review', job })
       : Object.freeze({ status: 'ready', job: acknowledgePreparedExport(job) });

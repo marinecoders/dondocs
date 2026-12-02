@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.413]
+
+### Fixed
+
+- Keep download completion separate from signing readiness and review classified standard-letter serials before signing.
+
 ## [1.3.403]
 
 - Prepare a conditional release with the official DD Form 368, command endorsement, and verified transfer records.
