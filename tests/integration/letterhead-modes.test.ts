@@ -33,11 +33,12 @@ describe.skipIf(!available('pdflatex') || !available('pandoc'))('letterhead mode
       const blob = await postProcessDocx(new Blob([result.docxBytes! as BlobPart]), { docType: store.docType, letterheadMode: mode, letterheadColor: 'blue' });
       const zip = await JSZip.loadAsync(await blob.arrayBuffer());
       const xml = await zip.file('word/document.xml')!.async('string');
+      const opening = mode === 'full' ? await zip.file('word/header1.xml')!.async('string') : xml;
       expect(xml).toContain('BODYPROBE');
-      expect(xml.includes('COMMAND-TITLE')).toBe(mode !== 'preprinted');
-      expect(xml.includes('SECONDARY-UNIT')).toBe(mode === 'full');
-      expect(xml.includes('HIDDEN-STREET')).toBe(mode === 'full');
-      expect(xml.includes('<w:drawing>')).toBe(mode === 'full');
+      expect(opening.includes('COMMAND-TITLE')).toBe(mode !== 'preprinted');
+      expect(opening.includes('SECONDARY-UNIT')).toBe(mode === 'full');
+      expect(opening.includes('HIDDEN-STREET')).toBe(mode === 'full');
+      expect(opening.includes('<w:drawing>')).toBe(mode === 'full');
       if (mode === 'title-only') expect(xml).toContain('DonDocsTitleLetterhead');
       await writeFile(`${result.workDir}/qualified.docx`, new Uint8Array(await blob.arrayBuffer()));
     }
@@ -109,12 +110,13 @@ describe.skipIf(!available('pdflatex') || !available('pandoc'))('letterhead mode
   it.each(['naval_letter', 'business_letter', 'executive_correspondence', 'mf'])('embeds the selected seal and styles the companion %s full header without changing body text', async docType => {
     const bytes = await renderDocx({ docType, unit: { name: 'FULL HEADER PROBE', address: '123 TEST ADDRESS', letterheadMode: 'full', letterheadColor: 'black', seal: 'dod' }, subject: 'Full letterhead qualification', paragraphs: [{ text: 'BODYPROBE Keep the body at twelve points.' }] });
     const zip = await JSZip.loadAsync(bytes), xml = await zip.file('word/document.xml')!.async('string');
-    const header = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/)![0];
+    const opening = docType === 'naval_letter' ? await zip.file('word/header1.xml')!.async('string') : xml;
+    const header = opening.match(/<w:tbl>[\s\S]*?<\/w:tbl>/)![0];
     expect(header).toContain('<w:drawing>');
     expect(header).toContain('distL="0" distR="0" distT="0" distB="0"');
     expect(header).toContain('<w:tblInd w:type="dxa" w:w="-720"/>');
     expect(header).toContain('<w:left w:w="0" w:type="dxa"/>');
-    expect(xml).toMatch(/<w:pgMar[^>]*w:top="720"/);
+    expect(xml).toMatch(new RegExp(`<w:pgMar[^>]*w:top="${docType === 'naval_letter' ? '1440' : '720'}"`));
     expect(Object.keys(zip.files).filter(path => path.startsWith('word/media/') && !zip.files[path].dir)).toHaveLength(1);
     expect(header).toContain('<w:sz w:val="20"/>');
     expect(header).toContain('<w:sz w:val="16"/>');

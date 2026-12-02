@@ -175,7 +175,7 @@ export const letterSchema = z.object({
   inReplyTo: z.boolean().optional().describe('Standard letters: print the "In Reply Refer To" line.'),
   coordination: z.string().optional().describe('information_memorandum, and action_memorandum in DOCX output: the coordination line.'),
   preparedBy: z.string().optional().describe('information_memorandum, and action_memorandum in DOCX output: who prepared it, e.g. "CAPT J. Smith, USN".'),
-  pageNumbering: z.enum(['none', 'simple', 'xofy']).optional().describe('Defaults to none.'),
+  pageNumbering: z.enum(['none', 'simple', 'xofy']).optional().describe('Defaults to simple for formats with prescribed continuation numbers, otherwise none.'),
 // Stripping an unnamed field silently is how a classification marking went
 // missing from a document that asked for one; refusing it by name is how a
 // caller finds out. Every nested object above is strict for the same reason.

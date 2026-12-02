@@ -20,7 +20,7 @@ import { generateFlatLatex } from '@/services/latex/flat-generator';
 import { loadFigureFiles } from '@/services/latex/figureAssets';
 import { finishCorrespondencePdf } from '@/services/pdf/finishCorrespondencePdf';
 import type { DocxConversionOptions, DocxProgressCallback } from '@/services/docx/pandoc-converter';
-import { resolvePageNumbering } from '@/lib/pageNumbering';
+import { resolveContinuationSubject, resolvePageNumbering } from '@/lib/pageNumbering';
 import { pageStartNumber } from '@/lib/endorsement';
 import { inspectRasterImage, prepareDocxImages, supportsCorrespondenceSignatureImage } from '@/services/docx/imageAssets';
 import { renderPublicationDocx } from '@/services/docx/publication';
@@ -98,7 +98,7 @@ export async function renderPreparedCorrespondence(ready: ReadyExportJob, ports:
         stationerySize: data.stationerySize,
         letterheadMode: resolveLetterheadMode(DOC_TYPE_CONFIG[document.docType], data),
         fontFamily: data.fontFamily, fontSize: data.fontSize, classLevel: resolvedLevel, customClassification: data.customClassification,
-        showSubjectOnContinuation: data.showSubjectOnContinuation && (document.docType !== 'business_letter' || document.documentMode === 'custom'),
+        showSubjectOnContinuation: resolveContinuationSubject(document.docType, document.documentMode, data.showSubjectOnContinuation),
         businessIdentification: businessLetterContinuation(document.docType, data),
         directiveContinuation: directiveContinuation(document.docType, data),
         pageNumbering: resolvePageNumbering(document.docType, document.documentMode, data.pageNumbering),

@@ -22,8 +22,57 @@ function escapeXmlText(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
+const XML_TEXT_ENTITIES: Readonly<Record<string, string>> = {
+  lt: '<', gt: '>', quot: '"', apos: "'", amp: '&',
+};
+
+// Decode one XML layer, including decimal/hexadecimal character references.
+// A single pass keeps both "&amp;lt;" and "&#38;lt;" as literal "&lt;".
+export function decodeXmlText(s: string): string {
+  return s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-fA-F]+);/g, (entity, reference: string) => {
+    if (!reference.startsWith('#')) return XML_TEXT_ENTITIES[reference] ?? entity;
+    const hexadecimal = reference.startsWith('#x');
+    const point = Number.parseInt(reference.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
+    const valid = point === 9 || point === 10 || point === 13
+      || point >= 0x20 && point <= 0xD7FF || point >= 0xE000 && point <= 0xFFFD
+      || point >= 0x10000 && point <= 0x10FFFF;
+    return valid ? String.fromCodePoint(point) : entity;
+  });
+}
+
+/** Recover the rendered heading, including text after Word line breaks. */
+const SUBJECT_LABELS = ['Subj:', 'SUBJECT:'];
+
+export function extractSubjectFromDocument(xml: string): string {
+  // Read only text nodes: a loose `w:t` prefix also matches w:tab and can
+  // consume the following text run. Decode once because page furniture will
+  // escape this plain text again when writing the continuation header.
+  const textOf = (fragment: string) => decodeXmlText(
+    [...fragment.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(?:br|cr|tab)\b[^>]*\/>|<\/w:p>/g)]
+      .map(match => match[1] ?? ' ')
+      .join(''),
+  ).replace(/[ \t\r\n]+/g, ' ').trim();
+
+  for (const row of xml.match(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g) || []) {
+    const [label, value] = row.match(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g) || [];
+    if (!label || !value) continue;
+    const labelText = textOf(label);
+    if (SUBJECT_LABELS.includes(labelText)) return `${labelText}  ${textOf(value)}`;
+  }
+
+  // Business letters render the subject as an ordinary paragraph. Tables are
+  // searched first so a document carrying both cannot match the looser shape.
+  for (const paragraph of xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []) {
+    const text = textOf(paragraph);
+    const label = SUBJECT_LABELS.find(l => text.startsWith(l));
+    if (label) return `${label}  ${text.slice(label.length).trim()}`;
+  }
+  return '';
+}
+
 const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
   + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const RELATIONSHIPS_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 /** A centered bold paragraph — the classification marking's shape. */
 function markingParagraph(marking: string): string {
@@ -77,8 +126,18 @@ const EMPTY_PARAGRAPH = '<w:p/>';
  * about 61pt in Word; the old 0.6-line lead-in placed it at 45pt. Keep the
  * separate blank paragraph below the subject so wrapped headers grow safely.
  * Marked headers retain their independently qualified existing placement. */
-function subjectSpaceBefore(hasMarking: boolean, fontSizePt: number): number {
+function subjectSpaceBefore(hasMarking: boolean, fontSizePt: number, basicLetter?: boolean): number {
+  if (basicLetter) {
+    // The header starts half an inch from the sheet. Reserve another half
+    // inch for the Chapter 7 continuation subject, including any banner.
+    return 720 - (hasMarking ? Math.round(fontSizePt * 20 * 1.15) : 0);
+  }
   return hasMarking ? 0 : Math.round(fontSizePt * 40);
+}
+
+interface FirstPageOpening {
+  table: string;
+  namespaces: string;
 }
 
 interface HeaderFooterParts {
@@ -89,6 +148,7 @@ interface HeaderFooterParts {
   defaultHeader: string[];
   defaultFooter: string[];
   evenHeader?: string[];
+  firstOpening?: FirstPageOpening;
 }
 
 /**
@@ -99,7 +159,7 @@ interface HeaderFooterParts {
  * titlePg without giving page 1 its own marked header would silently strip the
  * marking from the first page of every classified letter.
  */
-function planHeadersAndFooters(furniture: PageFurniture): HeaderFooterParts {
+function planHeadersAndFooters(furniture: PageFurniture, firstOpening?: FirstPageOpening): HeaderFooterParts {
   const { marking, businessIdentification, continuationSubject, wantsPageNumbers, pageNumbering, fontSizePt, directiveContinuation: directive } = furniture;
   const marked = marking ? [markingParagraph(marking)] : [];
   const number = wantsPageNumbers ? [pageNumberParagraph(pageNumbering)] : [];
@@ -111,6 +171,7 @@ function planHeadersAndFooters(furniture: PageFurniture): HeaderFooterParts {
   ] : undefined;
   return {
     firstHeader: [...marked],
+    firstOpening,
     // ¶7-17 leaves a letter's first page unnumbered, but an endorsement's
     // opening sheet continues someone else's sequence and Fig 9-2 numbers it.
     // Same split the PDF templates make between their `firstpage` styles.
@@ -120,7 +181,7 @@ function planHeadersAndFooters(furniture: PageFurniture): HeaderFooterParts {
       ...marked,
       ...(directive ? directive.lines.map(line => directiveParagraph(line, 'right')) : businessHeader ?? (continuationSubject
         ? [
-            continuationSubjectParagraph(continuationSubject, subjectSpaceBefore(!!marking, fontSizePt)),
+            continuationSubjectParagraph(continuationSubject, subjectSpaceBefore(!!marking, fontSizePt, furniture.basicLetter)),
             // ¶7-16: "Continue the text beginning on the second line below the
             // subject." The body starts straight after the header on a
             // letterhead document, so this empty line IS the blank one.
@@ -199,6 +260,37 @@ export interface PageFurniture {
   fontSizePt: number;
   numberFirstPage?: boolean;
   pageNumbering?: string;
+  /** Apply Chapter 7 continuation subject geometry. */
+  basicLetter?: boolean;
+  /** Move the identified generated seal table into the first-page header. */
+  firstPageSeal?: boolean;
+}
+
+/** Keep the generated seal at the half-inch header origin on page one while
+ * the section's text starts at one inch on sheets that have no letterhead. */
+async function takeFirstPageSeal(zip: JSZip, xml: string): Promise<{ xml: string; opening?: FirstPageOpening }> {
+  const table = xml.match(/<w:tbl(?:\s[^>]*)?>[\s\S]*?<\/w:tbl>/)?.[0];
+  if (!table) return { xml };
+  const mediaIds = new Set([...table.matchAll(/\br:embed="([^"]+)"/g)].map(match => match[1]));
+  if (!mediaIds.size) return { xml };
+
+  const rels = await zip.file('word/_rels/document.xml.rels')?.async('string');
+  if (!rels) return { xml };
+  const mediaRels = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map(match => match[0])
+    .filter(rel => mediaIds.has(/\bId="([^"]+)"/.exec(rel)?.[1] ?? '') && /\/image"/.test(rel));
+  if (mediaRels.length !== mediaIds.size) return { xml };
+  zip.file('word/_rels/header1.xml.rels', `<Relationships xmlns="${RELATIONSHIPS_NS}">${mediaRels.join('')}</Relationships>`);
+
+  // Pandoc may declare DrawingML prefixes on the document root or on the
+  // drawing itself. Keep any root bindings when moving the element.
+  const documentTag = xml.match(/<w:document\b[^>]*>/)?.[0] ?? '';
+  const namespaces = [...documentTag.matchAll(/\s+xmlns:([\w-]+)="[^"]+"/g)]
+    .filter(match => match[1] !== 'w' && match[1] !== 'r').map(match => match[0]).join('');
+  return {
+    xml: xml.replace(table, '').replace(/<w:pgMar\b[^>]*\/>/, margin =>
+      margin.replace(/w:top="\d+"/, 'w:top="1440"').replace(/w:header="\d+"/, 'w:header="720"')),
+    opening: { table, namespaces },
+  };
 }
 
 /**
@@ -216,6 +308,8 @@ export async function applyPageFurniture(
   xml: string,
   furniture: PageFurniture,
 ): Promise<string> {
+  const layout = furniture.firstPageSeal ? await takeFirstPageSeal(zip, xml) : { xml };
+  xml = layout.xml;
   if (furniture.pageNumbering === 'xofy') {
     const ids = [...xml.matchAll(/<w:bookmarkStart\b[^>]*w:id="(\d+)"/g)].map((match) => Number(match[1]));
     const id = Math.max(0, ...ids) + 1;
@@ -228,7 +322,7 @@ export async function applyPageFurniture(
   return injectHeadersAndFooters(
     zip,
     xml,
-    planHeadersAndFooters(furniture),
+    planHeadersAndFooters(furniture, layout.opening),
     furniture.startPage,
   );
 }
@@ -239,10 +333,12 @@ async function injectHeadersAndFooters(
   parts: HeaderFooterParts,
   startPage: number,
 ): Promise<string> {
-  const wrap = (tag: 'hdr' | 'ftr', paragraphs: string[]) =>
+  const wrap = (tag: 'hdr' | 'ftr', paragraphs: string[], opening?: FirstPageOpening) =>
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-    + `<w:${tag} ${W_NS}>`
-    + (paragraphs.length ? paragraphs.join('') : EMPTY_PARAGRAPH)
+    + `<w:${tag} ${W_NS}${opening?.namespaces ?? ''}>`
+    + (opening ? paragraphs.join('') + opening.table
+      + '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr></w:p>'
+      : paragraphs.length ? paragraphs.join('') : EMPTY_PARAGRAPH)
     + `</w:${tag}>`;
 
   // Word resolves an *absent* reference by inheriting the previous section's,
@@ -268,7 +364,7 @@ async function injectHeadersAndFooters(
   }
 
   for (const f of files) {
-    zip.file(`word/${f.name}`, wrap(f.tag, f.body));
+    zip.file(`word/${f.name}`, wrap(f.tag, f.body, f.name === 'header1.xml' ? parts.firstOpening : undefined));
   }
 
   // --- Update [Content_Types].xml ---
@@ -299,9 +395,15 @@ async function injectHeadersAndFooters(
 }
 
 /** Apply the same page-part wiring to the companion's native Pandoc output. */
-export async function formatPageFurniture(bytes: Uint8Array, furniture: PageFurniture): Promise<Uint8Array> {
+export async function formatPageFurniture(
+  bytes: Uint8Array, furniture: Omit<PageFurniture, 'continuationSubject'> & { repeatSubject?: boolean },
+): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(bytes), document = zip.file('word/document.xml');
   if (!document) throw new Error('Word output is missing its document part.');
-  zip.file('word/document.xml', await applyPageFurniture(zip, await document.async('string'), furniture));
+  const xml = await document.async('string');
+  const continuationSubject = furniture.repeatSubject ? extractSubjectFromDocument(xml) : '';
+  if (!continuationSubject && !furniture.marking && !furniture.wantsPageNumbers
+    && !furniture.businessIdentification?.length && !furniture.directiveContinuation && !furniture.firstPageSeal) return bytes;
+  zip.file('word/document.xml', await applyPageFurniture(zip, xml, { ...furniture, continuationSubject }));
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

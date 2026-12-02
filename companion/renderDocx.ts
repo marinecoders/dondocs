@@ -2,6 +2,9 @@ import { formatLetterheadStyles } from '@/services/docx/letterheadStyling';
 import { resolveLetterheadMode, supportsLetterheadModes } from '@/lib/letterheadMode';
 import { DOC_TYPE_CONFIG } from '@/types/document';
 import { businessLetterContinuation } from '@/services/latex/businessLetter';
+import { pageStartNumber } from '@/lib/endorsement';
+import { directiveContinuation } from '@/lib/directiveFormats';
+import { resolveContinuationSubject, usesBasicLetterContinuation } from '@/lib/pageNumbering';
 import { formatParagraphIndents } from '@/services/docx/paragraphIndents';
 import { formatPageFurniture, getClassificationMarking } from '@/services/docx/pageFurniture';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
@@ -153,13 +156,18 @@ export async function renderDocx(
     const marking = getClassificationMarking(deriveOverallClassLevel(store.formData.classLevel, store.paragraphs), store.formData.customClassification);
     // Wire headers last: their section references must precede page geometry.
     const businessIdentification = businessLetterContinuation(store.docType, store.formData);
-    const pageNumbering = store.docType === 'business_letter' ? store.formData.pageNumbering : undefined;
+    const pageNumbering = store.formData.pageNumbering;
     const wantsPageNumbers = Boolean(pageNumbering && pageNumbering !== 'none');
-    return marking || businessIdentification.length || wantsPageNumbers ? formatPageFurniture(formatted, {
-      marking, continuationSubject: '', businessIdentification, wantsPageNumbers, pageNumbering,
-      numberFirstPage: pageNumbering === 'xofy', startPage: 1,
+    const basicLetter = usesBasicLetterContinuation(store.docType);
+    return formatPageFurniture(formatted, {
+      marking, businessIdentification, wantsPageNumbers, pageNumbering, basicLetter,
+      repeatSubject: resolveContinuationSubject(store.docType, undefined, store.formData.showSubjectOnContinuation),
+      firstPageSeal: basicLetter && usesLetterhead && letterheadMode === 'full',
+      directiveContinuation: directiveContinuation(store.docType, store.formData),
+      numberFirstPage: pageNumbering === 'xofy' || store.docType === 'new_page_endorsement',
+      startPage: pageStartNumber(store.docType, store.formData.startingPageNumber),
       fontSizePt: parseInt(store.formData.fontSize || '12pt', 10) || 12,
-    }) : formatted;
+    });
   } finally {
     // Every conversion used to leave its scratch directory behind. One is
     // nothing; a companion left running for a week is thousands.

@@ -26,6 +26,7 @@ import { useDocumentStore } from '@/stores/documentStore';
 import { useUIStore } from '@/stores/uiStore';
 import { unfilled } from '@/lib/requiredField';
 import { windowEnvelopeAddress, windowEnvelopeLayout } from '@/lib/windowEnvelope';
+import { usesBasicLetterContinuation } from '@/lib/pageNumbering';
 import { RequiredMark } from '@/components/ui/required-mark';
 import { SSICLookupModal } from '@/components/modals/SSICLookupModal';
 import { UnitLookupModal } from '@/components/modals/UnitLookupModal';
@@ -141,6 +142,7 @@ export function AddressingSection({ config }: AddressingSectionProps) {
   // Check compliance requirements for business letters
   const directive = isDirective(docType);
   const isCompliantMode = documentMode === 'compliant';
+  const continuationRequired = isCompliantMode && usesBasicLetterContinuation(docType);
   const showSalutation = windowMode === 'salutation' || (windowMode !== 'subject' && config.compliance.requiresSalutation);
   const requiresSalutation = showSalutation && (windowMode === 'salutation' || isCompliantMode);
   const dateFormat = isCompliantMode || isBusinessLetter ? config.compliance.dateFormat : 'military';
@@ -567,7 +569,8 @@ export function AddressingSection({ config }: AddressingSectionProps) {
               <div className="flex items-center space-x-2 pt-1">
                 <Checkbox
                   id="showSubjectOnContinuation"
-                  checked={formData.showSubjectOnContinuation || false}
+                  checked={continuationRequired || !!formData.showSubjectOnContinuation}
+                  disabled={continuationRequired}
                   onCheckedChange={(checked) => setField('showSubjectOnContinuation', !!checked)}
                 />
                 <Label htmlFor="showSubjectOnContinuation" className="text-sm font-normal cursor-pointer">

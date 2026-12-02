@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.419]
+
+### Fixed
+
+- Apply the one-inch Word continuation layout, running subjects, and centered page numbers to basic letters in Browser and Companion.
+
 ## [1.3.418]
 
 ### Fixed

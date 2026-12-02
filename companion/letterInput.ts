@@ -20,6 +20,7 @@ import { manualFrontMatterFields } from './manualFrontMatterInput';
 import { format } from 'date-fns';
 import { canonicalizeUnitAddress } from '../src/lib/unitAddress';
 import { DOC_TYPE_CONFIG } from '../src/types/document';
+import { resolvePageNumbering } from '../src/lib/pageNumbering';
 
 export type ParagraphInput = z.infer<typeof paragraph>;
 
@@ -259,7 +260,7 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
       inReplyTo: input.inReplyTo ?? false,
       coordination: input.coordination ?? '',
       preparedBy: input.preparedBy ?? '',
-      pageNumbering: input.pageNumbering ?? (docType === 'business_letter' ? 'simple' : 'none'),
+      pageNumbering: input.pageNumbering ?? resolvePageNumbering(docType, 'compliant'),
 
       // Endorsements: the generator can also parse these out of a subject like
       // "FIRST ENDORSEMENT on ...", so these are the explicit form.
