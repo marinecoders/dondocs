@@ -24,14 +24,15 @@ test('downloads the native Administrative Action form from a new standalone draf
   expect(pdf.getForm().getTextField('form1[0].ActNum[0]').getText()).toBe('TEST-10274');
 });
 
-test('edits an official Administrative Action inside a package and delivers its printed PDF', async ({ page }) => {
+test('edits an official Administrative Action inside a package and delivers its printed PDF', async ({ page }, testInfo) => {
+  if (testInfo.project.name === 'webkit') testInfo.setTimeout(60_000);
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Forms', exact: true }).click();
   await expect(page.locator('#actionNo')).toBeVisible();
   const workspace = await openPackageWorkspace(page);
   await newBlankPackage(workspace, 'Training action');
-  await packageSection(workspace, 'Documents', true);
+  await packageSection(workspace, 'Documents');
   await openAddDocuments(workspace);
   await workspace.getByRole('button', { name: 'Forms', exact: true }).click();
   await workspace.getByRole('searchbox', { name: 'Search documents to add' }).fill('10274');

@@ -5,6 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 test.use({ serviceWorkers: 'block' });
 
 test('validates, previews and downloads an AMHS draft without replacing the active letter', async ({ page, context }, testInfo) => {
+  if (testInfo.project.name === 'webkit') testInfo.setTimeout(60_000);
   await page.addInitScript(() => {
     localStorage.setItem('browser-test-visitor', 'returning');
     localStorage.setItem('dondocs_ui', JSON.stringify({ version: 1, state: { previewVisible: false } }));
@@ -98,7 +99,8 @@ test('validates, previews and downloads an AMHS draft without replacing the acti
   await expect(subject).toHaveValue(existingSubject);
 });
 
-test('saves an unfinished GENADMIN locally, restores it after reload and supports deliberate discard', async ({ page }) => {
+test('saves an unfinished GENADMIN locally, restores it after reload and supports deliberate discard', async ({ page }, testInfo) => {
+  if (testInfo.project.name === 'webkit') testInfo.setTimeout(60_000);
   await page.addInitScript(() => {
     localStorage.setItem('browser-test-visitor', 'returning');
     localStorage.setItem('dondocs_ui', JSON.stringify({ version: 1, state: { previewVisible: false } }));

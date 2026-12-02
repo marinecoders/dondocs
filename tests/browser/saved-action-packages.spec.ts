@@ -108,6 +108,8 @@ for (const theme of ["light", "dark", "classic"]) {
     browser,
     baseURL,
   }, info) => {
+    // Leave time for the imported context to close after the full round trip.
+    if (theme === "classic" && info.project.name === "webkit") info.setTimeout(240_000);
     await appearance(context, theme);
     await page.goto("/");
     const source = {

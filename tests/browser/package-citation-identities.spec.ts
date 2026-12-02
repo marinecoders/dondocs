@@ -1,5 +1,5 @@
-import { openAddDocuments, openPackagePreparation, importPackage, packageSection, choosePackageById, preparePackageExport, packageTool, packageHeading } from './_helpers/packageWorkspace';
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import { openAddDocuments, openPackageWorkspace, newPackage, packageSection, choosePackageById, preparePackageExport, packageHeading } from './_helpers/packageWorkspace';
+import { test, expect, type Locator, type Page, type BrowserContext } from "@playwright/test";
 import { capturePackageDocument } from "../_helpers/capturePackageDocument";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { readFile } from "node:fs/promises";
@@ -14,8 +14,18 @@ async function appearance(context: BrowserContext, theme: string) {
     localStorage.setItem("dondocs_ui", JSON.stringify({ version: 1, state: { theme: value, editorLayout: "focused" } }));
   }, theme);
 }
-async function packages(page: Page) {
-  return openPackagePreparation(page);
+async function openDisclosure(dialog: Locator, title: RegExp) {
+  const summary = dialog.locator('details > summary').filter({ hasText: title });
+  await expect(summary).toBeVisible();
+  if (!await summary.evaluate(element => (element.parentElement as HTMLDetailsElement).open)) await summary.click();
+}
+
+async function openCitations(dialog: Locator) {
+  await packageSection(dialog, 'Documents');
+  await openDisclosure(dialog, /^Supporting files and document relationships$/);
+  const region = dialog.getByRole('region', { name: 'Package citation identities', exact: true });
+  await expect(region).toBeVisible();
+  return region;
 }
 async function originalPdf(text: string) {
   const pdf = await PDFDocument.create(), page = pdf.addPage();
@@ -24,7 +34,7 @@ async function originalPdf(text: string) {
 }
 async function exportPackage(page: Page) {
   const modal = page.getByRole("dialog", { name: "Action packages", exact: true });
-  await preparePackageExport(modal, 'editable');
+  await preparePackageExport(modal, 'editable', false);
   await expect(modal).toHaveAttribute("aria-busy", "false", { timeout: 90_000 });
   await expect(modal.getByRole('button', { name: 'Download editable package', exact: true })).toBeEnabled();
   if (await modal.getByRole("checkbox", { name: /^I reviewed every included member/ }).isVisible()) await modal.getByRole("checkbox", { name: /^I reviewed every included member/ }).check();
@@ -46,35 +56,34 @@ for (const theme of ["light", "dark", "classic"]) {
     })) });
     await page.getByRole("button", { name: "Open as new document", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Review draft", exact: true })).toBeHidden();
-    let modal = await packages(page);
+    let modal = await openPackageWorkspace(page);
+    await newPackage(modal);
     await modal.getByRole("textbox", { name: "Package name", exact: true }).fill(`Citation action ${theme}`);
     await modal.getByRole("button", { name: "Create package", exact: true }).click();
-    await capturePackageDocument(modal);
+    await capturePackageDocument(modal, false);
     await expect((await packageHeading(modal, `1. ${subject}`))).toBeVisible();
     const signed = await originalPdf("SYNTHETIC SIGNED ORIGINAL - PRESERVE EXACT BYTES");
-  await packageSection(modal, 'Documents', true);
     await openAddDocuments(modal);
     await modal.getByLabel("New member role", { exact: true }).selectOption("enclosure");
     await modal.getByRole("checkbox", { name: "Uploaded original is signed (preserve unchanged)", exact: true }).check();
-  await packageSection(modal, 'Documents', true);
     await modal.getByLabel("Add original PDF", { exact: true }).setInputFiles({ name: "signed-training.pdf", mimeType: "application/pdf", buffer: signed });
     await expect((await packageHeading(modal, "2. signed-training.pdf"))).toBeVisible();
     await openAddDocuments(modal);
     await expect(modal.getByRole("checkbox", { name: "Uploaded original is signed (preserve unchanged)", exact: true })).not.toBeChecked();
-  await packageSection(modal, 'Documents', true);
     await modal.getByLabel("Add original PDF", { exact: true }).setInputFiles({ name: "support-two.pdf", mimeType: "application/pdf", buffer: await originalPdf("SYNTHETIC SECOND SUPPORT") });
     await expect((await packageHeading(modal, "3. support-two.pdf"))).toBeVisible();
-    await modal.getByRole("button", { name: "Identify current references and enclosures", exact: true }).click();
-    await expect(modal.getByText("4 identified targets · 0 linked citations", { exact: true })).toBeVisible();
-    await modal.getByLabel("Citation occurrence", { exact: true }).selectOption("0");
-    await modal.getByLabel("Citation target", { exact: true }).selectOption({ label: `${subject} · reference (a): Training reference alpha` });
-    await modal.getByRole("button", { name: "Save citation link", exact: true }).click();
-    await packageSection(modal, 'Documents', true);
-    await expect(modal.getByText("4 identified targets · 1 linked citations", { exact: true })).toBeVisible();
+    const citations = await openCitations(modal);
+    await citations.getByRole("button", { name: "Identify current references and enclosures", exact: true }).click();
+    await expect(citations.getByText("4 identified targets · 0 linked citations", { exact: true })).toBeVisible();
+    await citations.getByLabel("Citation occurrence", { exact: true }).selectOption("0");
+    await citations.getByLabel("Citation target", { exact: true }).selectOption({ label: `${subject} · reference (a): Training reference alpha` });
+    await citations.getByRole("button", { name: "Save citation link", exact: true }).click();
+    await expect(citations.getByText("4 identified targets · 1 linked citations", { exact: true })).toBeVisible();
     const before = JSON.parse((await exportPackage(page)).toString("utf8"));
     const member = modal.getByRole("listitem").filter({ has: (await packageHeading(page, "3. support-two.pdf")) });
     await member.getByRole("button", { name: "Move up", exact: true }).click();
-    const reorder = await packageTool(modal, "Citation reorder review");
+    await openCitations(modal);
+    const reorder = modal.getByRole("region", { name: "Citation reorder review", exact: true });
     await expect(reorder).toBeVisible();
     await reorder.getByRole("checkbox", { name: /^I reviewed the proposed order/ }).check();
     await reorder.getByRole("button", { name: "Save reviewed citation reorder", exact: true }).click();
@@ -86,20 +95,23 @@ for (const theme of ["light", "dark", "classic"]) {
     const entry = packet.portableResources.entries.find((value: { path: string }) => value.path === `assets/${signedMember.original.id}`);
     expect(sha(Buffer.from(entry.data, "base64"))).toBe(sha(signed));
     await page.reload();
-    modal = await packages(page);
+    modal = await openPackageWorkspace(page);
     await choosePackageById(modal, packet.package.id);
-    await packageSection(modal, 'Documents', true);
-    await expect(modal.getByText("4 identified targets · 1 linked citations", { exact: true })).toBeVisible();
-    await expect(modal.getByRole("list", { name: "Linked citation occurrences" })).toContainText("reference (a): Training reference alpha · current");
+    const restoredCitations = await openCitations(modal);
+    await expect(restoredCitations.getByText("4 identified targets · 1 linked citations", { exact: true })).toBeVisible();
+    await expect(restoredCitations.getByRole("list", { name: "Linked citation occurrences" })).toContainText("reference (a): Training reference alpha · current");
     const fresh = await browser.newContext({ baseURL, serviceWorkers: "block", viewport: page.viewportSize() ?? undefined });
     try {
       await appearance(fresh, theme);
       const receiver = await fresh.newPage(); await receiver.goto("/");
-      const received = await packages(receiver);
-      await importPackage(received, { name: "citation-action.dondocs-package.json", mimeType: "application/json", buffer: portable });
-  await packageSection(received, 'Documents', true);
-      await expect(received).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
-      await expect(received.getByText("4 identified targets · 1 linked citations", { exact: true })).toBeVisible();
+      const received = await openPackageWorkspace(receiver);
+      await newPackage(received);
+      await openDisclosure(received, /^Saved templates and imports$/);
+      const imported = received.getByLabel("Import editable package", { exact: true });
+      await expect(imported).toBeEnabled();
+      await imported.setInputFiles({ name: "citation-action.dondocs-package.json", mimeType: "application/json", buffer: portable });
+      const receivedCitations = await openCitations(received);
+      await expect(receivedCitations.getByText("4 identified targets · 1 linked citations", { exact: true })).toBeVisible();
       const returned = JSON.parse((await exportPackage(receiver)).toString("utf8"));
       expect(returned.package.revisions[0].citations).toEqual(revision.citations);
       const returnedEntry = returned.portableResources.entries.find((value: { path: string }) => value.path === entry.path);
