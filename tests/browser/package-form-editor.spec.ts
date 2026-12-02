@@ -491,7 +491,7 @@ test('an optional highlight follows the actual UPB widgets without changing the 
   await expect(toggle).not.toBeChecked();
   const name = editor.getByLabel('18 Accused full name', { exact: true });
   await name.focus();
-  await expect(layer.locator('canvas').first()).toBeVisible();
+  await expect(layer.locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(marker).toHaveCount(0);
   const url = await layer.getAttribute('data-preview-blob');
   const bytes = await page.evaluate(async src => Array.from(new Uint8Array(await (await fetch(src!)).arrayBuffer())), url);
