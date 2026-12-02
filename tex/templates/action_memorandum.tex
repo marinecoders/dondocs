@@ -15,7 +15,7 @@
 %   - Length: One page (unless complex)
 %   - Style: Short, concise bullet statements (black dot preferred)
 %   - Font: Times New Roman, 12-point
-%   - Margins: 2" top first page (may reduce to 1.75"), 1" sides/bottom
+%   - Margins: 1" on all sides (Ch 12-4 paragraph 3a(4))
 %   - Spacing: Double space between headings and bullets
 %   - Page numbers: Bottom center, starting page 2
 %   - Assembly: Do NOT staple or use clam clips
@@ -30,6 +30,7 @@
 % Note: \usepackage{times} is already loaded in main.tex preamble
 
 \renewcommand{\familydefault}{\rmdefault}
+\renewcommand{\printEnclosureList}{}
 
 
 %=============================================================================
@@ -45,15 +46,13 @@
 %=============================================================================
 
 \newcommand{\printDateAndTitle}{%
-    % SECNAV Ch 12: 2" top margin on first page (1" from geometry + 1" here)
-    \vspace*{1in}%
     \begin{center}
         \textbf{ACTION MEMO}
     \end{center}
     \vspace{12pt}%
     \hfill \DocumentDate\par
     \vspace{12pt}%
-    \noindent MEMORANDUM FOR \MemorandumForAddressee\par
+    \noindent FOR: \MemorandumForAddressee\par
     \vspace{12pt}%
 }
 
@@ -88,6 +87,7 @@
 %=============================================================================
 
 \newcommand{\printSignature}{%
+    \printExecutiveCoordination
     \par\vspace{48pt}%
     \hspace{3.25in}%
     \begin{minipage}{3in}
@@ -117,10 +117,13 @@
 
 
 %=============================================================================
-%                         LETTERHEAD OVERRIDE
+%                     ATTACHMENTS AND PREPARER
 %=============================================================================
 
-\renewcommand{\printLetterhead}{}
+\newcommand{\printClosingNotations}{%
+    \printExecutiveAttachments{Attachment}%
+    \printExecutivePreparedBy
+}
 
 
 %=============================================================================

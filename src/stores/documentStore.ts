@@ -822,7 +822,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           // Document identification - set empty strings for LaTeX compatibility
           ssic: '',
           serial: '',
-          date: formatMilitaryDate(new Date()),
+          date: state.docType === 'executive_correspondence' ? '' : formatMilitaryDate(new Date()),
           // Addressing - empty strings
           from: '',
           to: '',

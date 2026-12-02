@@ -1,5 +1,6 @@
 import { usesBasicLetterContinuation } from '@/lib/pageNumbering';
-import { applyIndentMarkers, applyMemoAddressIndents } from './paragraphIndents';
+import { usesHeadquartersContinuationFooter } from '@/lib/headquartersMemo';
+import { applyHeadquartersParagraphProperties, applyIndentMarkers, applyMemoAddressIndents } from './paragraphIndents';
 export { applyIndentMarkers, applyMemoAddressIndents } from './paragraphIndents';
 import { applyPageFurniture, decodeXmlText, extractSubjectFromDocument, getClassificationMarking, type PageFurniture } from './pageFurniture';
 export { applyPageFurniture, extractSubjectFromDocument } from './pageFurniture';
@@ -570,7 +571,7 @@ export async function postProcessDocx(
   // w:color in the DOCX writer, so we apply these in post-processing.
   const colorHex = getLetterheadColorHex(letterheadColor);
   debug.log('DOCX', `Step 6: Applying letterhead styling (color=#${colorHex})`);
-  if (letterheadMode !== 'preprinted') xml = applyLetterheadStyling(xml, colorHex, 0, dlaLetterhead);
+  if (letterheadMode !== 'preprinted' && letterheadMode !== 'plain') xml = applyLetterheadStyling(xml, colorHex, 0, dlaLetterhead);
 
   // --- 6+. Fix seal image dimensions ---
   // The DoW/DoD seal PNGs have transparent padding (~8%) around the artwork.
@@ -607,7 +608,7 @@ export async function postProcessDocx(
   // a different character so this pass can tell them apart.
   debug.verbose('DOCX', 'Step 6a: Converting indent markers to w:ind');
   xml = applyIndentMarkers(xml);
-  xml = applyMemoAddressIndents(xml);
+  xml = applyHeadquartersParagraphProperties(applyMemoAddressIndents(xml));
 
   // Keep the first acknowledgement together when it fits, including its header.
   // Additional endorsements keep their last two body paragraphs with the signer.
@@ -651,6 +652,7 @@ export async function postProcessDocx(
       businessIdentification,
       directiveContinuation,
       wantsPageNumbers,
+      headquartersFooter: wantsPageNumbers && usesHeadquartersContinuationFooter(docType),
       startPage: Math.max(1, Math.trunc(startingPageNumber || 1)),
       numberFirstPage: docType === 'new_page_endorsement' || pageNumbering === 'xofy',
       pageNumbering,

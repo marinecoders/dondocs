@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createNodeEngine, loadAssets } from '../../companion/nodeEngine';
 import { readLocalOfficeFontAssets } from '../../scripts/localOfficeFontAssets';
@@ -191,6 +192,15 @@ describe.skipIf(!enabled)('local Office font PDF format matrix', () => {
     expect(fonts, name).toContain(expected === 'courier' ? 'CourierNewPSMT' : 'TimesNewRomanPSMT');
     expect(fonts, name).not.toMatch(/Nimbus|\bCourier\b|\bTimes-Roman\b/);
     expect(actual, name).toContain(type === 'coordination_page' ? 'Casey Résumé' : publications[type] ?? marker);
+    if (mode === 'compliant' && ['executive_correspondence', 'executive_memorandum', 'standard_memorandum', 'action_memorandum', 'information_memorandum'].includes(type)) {
+      const rendered = await getDocument({ data: new Uint8Array(bytes), useSystemFonts: false }).promise;
+      try {
+        const body = (await (await rendered.getPage(1)).getTextContent()).items.find(item => 'str' in item && item.str.includes('Confirm the office file'));
+        expect(body && 'transform' in body && Math.abs(body.transform[3])).toBeCloseTo(12, 1);
+      } finally {
+        await rendered.destroy();
+      }
+    }
     if (variant === 'dla-full') {
       expect(actual).toContain('DEFENSE LOGISTICS AGENCY');
       expect(fonts).toContain('TimesNewRomanPS-BoldMT');

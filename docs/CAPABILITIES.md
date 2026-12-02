@@ -96,14 +96,14 @@ This table covers letters, endorsements, memoranda and agreements. Each cell lis
 | Plain Paper Memorandum | yes / yes / yes | yes / yes / yes |
 | Letterhead Memorandum | yes / yes / yes | yes / yes / yes |
 | Decision Memorandum | yes / yes / yes | yes / yes / yes |
-| Executive Memorandum | no / yes / no | yes / yes / yes |
+| Executive Memorandum | no / yes / yes | yes / yes / yes |
 | Memorandum of Agreement (MOA) | yes / yes / yes | yes / yes / yes |
 | Memorandum of Understanding (MOU) | yes / yes / yes | yes / yes / yes |
 | Joint Memorandum | yes / yes / yes | yes / yes / yes |
 | Memorandum For | yes / yes / yes | yes / yes / yes |
-| Executive Correspondence | no / no / no | yes / yes / yes |
-| Standard Memorandum (HqDON) | no / yes / no | yes / yes / yes |
-| Action Memorandum | no / no / no | yes / yes / yes |
-| Information Memorandum | no / no / no | yes / yes / yes |
+| Executive Correspondence | no / no / yes | yes / yes / yes |
+| Standard Memorandum (HqDON) | no / yes / yes | yes / yes / yes |
+| Action Memorandum | no / no / yes | yes / yes / yes |
+| Information Memorandum | no / no / yes | yes / yes / yes |
 
 Technical publications use their own content models: I-Type instructions, structured SL-3/SL-4 stock lists, TM/IETM cover and authentication pages, and full Technical Volumes. The general correspondence flags do not describe those models. SL-3/SL-4 templates suppress ordinary formal reference and enclosure lists. SL-4 and TM/IETM output also exclude retained correspondence body and list fields, including in Custom mode. See [technical publications](TECHNICAL_PUBLICATIONS.md).

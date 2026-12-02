@@ -216,7 +216,7 @@ local function apply_table(tbl)
         local label = pandoc.utils.stringify(row.cells[1].contents)
         if label == "Enclosure:" or label == "Enclosures:" then business_caption_width = 0.9 / 6.5 end
         if label == "Separate Mailing:" then business_caption_width = 1.3 / 6.5 end
-        if label == "Reference:" or label == "Reference(s):" or label == "SUBJECT:" or label == "FOR:" or label == "FROM:" then executive_caption = label end
+        if label == "Reference:" or label == "References:" or label == "SUBJECT:" or label == "FOR:" or label == "FROM:" then executive_caption = label end
       end
     end
   end
@@ -238,7 +238,7 @@ local function apply_table(tbl)
     elseif business_caption_width then
       new_colspecs = {{align1, business_caption_width}, {align2, 1 - business_caption_width}}
     elseif executive_caption then
-      local width = executive_caption == "Reference(s):" and L.refs_caption or L.ref_caption
+      local width = executive_caption == "References:" and L.refs_caption or L.ref_caption
       new_colspecs = {{align1, width}, {align2, 1 - width}}
     elseif is_letterhead_table(tbl) then
       -- 2-col letterhead with seal images (dual seal layout)
@@ -484,6 +484,16 @@ local function handle_raw_inline(el)
   if recipient_heading == "CopyTo" or recipient_heading == "Distribution" then
     local id = recipient_heading == "CopyTo" and 110002 or 110003
     return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="' .. id .. '" w:name="DonDocsRecipientHeading' .. recipient_heading .. '"/><w:bookmarkEnd w:id="' .. id .. '"/>')
+  end
+
+  if text:match("^\\dondocsmemodoublespace%{%}$") then
+    return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="210000" w:name="DonDocsMemoDoubleSpace"/><w:bookmarkEnd w:id="210000"/>')
+  end
+
+  local distribution_position = text:match("^\\dondocsmemodistribution%{([HKL])%}$")
+  if distribution_position then
+    memo_bookmark_id = memo_bookmark_id + 1
+    return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="' .. memo_bookmark_id .. '" w:name="DonDocsMemoDistribution' .. distribution_position .. memo_bookmark_id .. '"/><w:bookmarkEnd w:id="' .. memo_bookmark_id .. '"/>')
   end
 
   if text:match("^\\dondocsclosingtail%{%}$") then

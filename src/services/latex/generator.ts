@@ -10,6 +10,7 @@ import { getPreviewHints, isPreviewBodyParagraph, PREVIEW_HINT_URL, previewCopyT
 import { unfilled } from '@/lib/requiredField';
 import { resolveLetterheadMode } from '@/lib/letterheadMode';
 import { bodyTableText, bodyTableLiteral } from './bodyTableText';
+import { headquartersDistributionTitle, headquartersRecipients } from '@/lib/headquartersMemo';
 import { toTitleCase } from '@/lib/titleCase';
 import { closingTailStart, hasBottomSignature, printableCorrespondenceParagraphs } from '@/lib/correspondenceClosing';
 import { abbreviatedFullSignatoryName } from '@/lib/signatoryName';
@@ -324,7 +325,7 @@ ${data.via?.trim() ? (() => {
 })() : '% No Via'}
 
 \\setSubject{${subjectLine}}
-${['standard_memorandum', 'executive_memorandum'].includes(store.docType) ? `\\setReferenceLabel{${store.references.length > 1 ? 'Reference(s)' : 'Reference'}:\\hspace{1em}}` : ''}
+${['standard_memorandum', 'executive_memorandum'].includes(store.docType) ? `\\setReferenceLabel{${store.references.length > 1 ? 'References' : 'Reference'}:\\hspace{1em}}` : ''}
 ${continuationHeading ? `\\setContinuationSubject{${continuationHeading}}` : '% Continuation heading disabled'}
 
 \\setAttentionLine{${store.docType === 'business_letter' ? formatPdfLine(data.businessAttention ?? '') : ''}}
@@ -360,6 +361,14 @@ ${closing.countOnly ? '\\def\\BusinessEnclosureCountOnly{}' : ''}
     if (config.headquartersMemo || store.docType === 'action_memorandum') {
       tex += `\\setMemorandumForAddressee{${previewHint(hints, 'memorandumFor', config.headquartersMemo ? formatAddressForLatex(data.memorandumFor) : escapeLatex(data.memorandumFor))}}\n`;
       if (config.headquartersMemo) {
+        const recipients = headquartersRecipients(data.memorandumFor);
+        if (recipients.length > 16) {
+          const entries = recipients.map(lines => `\\MemoDistributionEntry{${escapeLatex(headquartersDistributionTitle(lines.join(' ')))}}`);
+          tex += `\\enableMemoDistribution\n\\setMemoDistribution{${entries.join('\n')}}\n`;
+        } else if (recipients.length > 1) {
+          const rows = recipients.map(lines => formatAddressForLatex(lines.join('\n')));
+          tex += `\\setMemoMultipleRecipients{${rows.join('\\newline ')}}\n`;
+        }
         tex += `\\setMemoAddressLead{${escapeLatex(Array.from(data.memorandumFor?.trim() ?? '').slice(0, 2).join(''))}}\n`;
         tex += `\\setMemoAttention{${formatAddressForLatex(data.attnLine)}}\n`;
         tex += `\\setMemoThrough{${formatAddressForLatex(data.throughLine?.toUpperCase())}}\n`;
@@ -375,16 +384,15 @@ ${closing.countOnly ? '\\def\\BusinessEnclosureCountOnly{}' : ''}
     if (store.docType === 'information_memorandum') {
       tex += `\\setInfoMemoFor{${previewHint(hints, 'memorandumFor', escapeLatex(data.memorandumFor))}}\n`;
       tex += `\\setInfoMemoFrom{${previewHint(hints, 'from', escapeLatex(data.from))}}\n`;
-      if (data.coordination) {
-        tex += `\\setInfoMemoCoordination{${escapeLatex(data.coordination)}}\n`;
+    }
+    if (store.docType === 'action_memorandum' || store.docType === 'information_memorandum') {
+      if (data.coordination?.trim()) {
+        tex += `\\setInfoMemoCoordination{${formatAddressForLatex(data.coordination)}}\n`;
       }
-      if (data.preparedBy) {
+      if (data.preparedBy?.trim()) {
         tex += `\\setInfoMemoPreparedBy{${escapeLatex(data.preparedBy)}}\n`;
       }
     }
-
-    // Action memo coordination/preparedBy — these aren't in the current .tex template
-    // but could be added later; for now the body handles them via ParagraphsEditor
   }
 
   // Endorsements: set EndorsementOrdinal and BasicLetterID per SECNAV
@@ -1286,10 +1294,18 @@ export function generateBodyTex(store: DocumentStore, adapter?: LatexBodyAdapter
     }
     if (store.docType === 'i_type' && headerText && !para.tableKey) parts.push('\\dondocsNeedspace{4\\baselineskip}\n');
     parts.push(navigationTex(navigation.get(`itype.p.${i}`)) || (store.docType === 'i_type' ? `\\dondocsReferenceAnchor{itype.p.${i}}\n` : ''));
-    if (para.level === 0) {
+    if (store.docType === 'action_memorandum' || store.docType === 'information_memorandum') {
+      const body = headerText ? `${renderedHeader}~~${renderedBody}` : renderedBody;
+      const indent = para.level * 0.5;
+      parts.push(`\\par\\addvspace{12pt}\n{\\leftskip=${indent}in\\noindent\\hangindent=1em\\hangafter=1 ${tag('label', '\\(\\bullet\\)')}\\hspace{.54em}${body}\\par}\n\n`);
+    } else if (para.level === 0) {
       // Level 0: Main paragraph with optional underlined header
       // Per SECNAV M-5216.5 Ch 7 ¶13d: "Underline any heading and capitalize its key words"
-      if (isBusinessLetter || (config.headquartersMemo && !useNumberedParagraphs)) {
+      if (config.headquartersMemo && store.paragraphs.length === 1 && !adapter) {
+        const prefix = `\\noindent\\hspace{${layout.firstLineIndentIn}in}`;
+        const body = headerText ? `${renderedHeader}~~${renderedBody}` : renderedBody;
+        parts.push(`${spacing}\n\\printHeadquartersSingleParagraph{${prefix}${labelGap}${body}}\n\n`);
+      } else if (isBusinessLetter || (config.headquartersMemo && !useNumberedParagraphs)) {
         // Business letter: 0.5" first-line indent, no numbers
         if (headerText) {
           parts.push(`${spacing}\n\\noindent\\hspace{${layout.firstLineIndentIn}in}${renderedHeader}~~${renderedBody}\n\n`);

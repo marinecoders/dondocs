@@ -103,7 +103,7 @@ export function ExecutiveMemoSection() {
                   <TooltipContent>
                     <p className="text-xs max-w-[300px]">
                       {isStandardMemo
-                        ? 'Per Ch 12 ¶2i: Include title and office symbol. If multi-line, indent second line 2 additional spaces.'
+                        ? 'Enter each addressee on its own line. Indent a continuation line with two spaces. More than 16 addressees moves the list to Distribution.'
                         : 'Per Ch 12 ¶3: Addressee for the memorandum.'}
                     </p>
                   </TooltipContent>

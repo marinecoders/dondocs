@@ -220,7 +220,7 @@ export function getPreviewHints({ docType, documentMode, formData, paragraphs, c
   } else {
     if (config.letterhead && (documentMode === 'custom' || !isSecnavDirective(docType))) {
       const mode = resolveLetterheadMode(config, data);
-      if (mode !== 'preprinted' && (!config.optionalLetterhead || showExamples('letterhead'))) add('unitLine1', previewExamples.unit, 'Unit name', 'letterhead');
+      if (mode !== 'preprinted' && mode !== 'plain' && (!config.optionalLetterhead || showExamples('letterhead'))) add('unitLine1', previewExamples.unit, 'Unit name', 'letterhead');
       if (mode === 'full' && showExamples('letterhead')) {
         const address = splitAddressForLetterhead(STARTER_PROFILE.unitAddress);
         add('unitLine2', STARTER_PROFILE.unitLine2, 'Unit name line 2', 'letterhead');

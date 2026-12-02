@@ -1,5 +1,6 @@
 import { formatLetterheadStyles } from '@/services/docx/letterheadStyling';
 import { resolveLetterheadMode, supportsLetterheadModes } from '@/lib/letterheadMode';
+import { usesHeadquartersContinuationFooter } from '@/lib/headquartersMemo';
 import { DOC_TYPE_CONFIG } from '@/types/document';
 import { businessLetterContinuation } from '@/services/latex/businessLetter';
 import { pageStartNumber } from '@/lib/endorsement';
@@ -106,7 +107,7 @@ export async function renderDocx(
   const tex = generateFlatLatex(store as never);
   const config = DOC_TYPE_CONFIG[store.docType];
   const letterheadMode = resolveLetterheadMode(config, store.formData);
-  const usesLetterhead = supportsLetterheadModes(config);
+  const usesLetterhead = supportsLetterheadModes(config) && letterheadMode !== 'plain';
   const dir = await mkdtemp(join(tmpdir(), 'dondocs-companion-'));
 
   try {
@@ -164,6 +165,7 @@ export async function renderDocx(
       repeatSubject: resolveContinuationSubject(store.docType, undefined, store.formData.showSubjectOnContinuation),
       firstPageSeal: basicLetter && usesLetterhead && letterheadMode === 'full',
       directiveContinuation: directiveContinuation(store.docType, store.formData),
+      headquartersFooter: wantsPageNumbers && usesHeadquartersContinuationFooter(store.docType),
       numberFirstPage: pageNumbering === 'xofy' || store.docType === 'new_page_endorsement',
       startPage: pageStartNumber(store.docType, store.formData.startingPageNumber),
       fontSizePt: parseInt(store.formData.fontSize || '12pt', 10) || 12,

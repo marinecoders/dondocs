@@ -34,6 +34,22 @@ export function applyMemoAddressIndents(xml: string): string {
   });
 }
 
+export function applyHeadquartersParagraphProperties(xml: string): string {
+  return xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+    const distribution = paragraph.match(/w:name="DonDocsMemoDistribution([HKL])\d+"/)?.[1];
+    const doubleSpace = paragraph.includes('w:name="DonDocsMemoDoubleSpace"');
+    if (!distribution && !doubleSpace) return paragraph;
+    const keep = distribution ? (distribution === 'L' ? '<w:keepLines/>' : '<w:keepNext/><w:keepLines/>') : '';
+    const indent = distribution && distribution !== 'H' ? '<w:ind w:left="120" w:hanging="120"/>' : '';
+    const spacing = `<w:spacing w:before="0" w:after="0" w:line="${doubleSpace ? 480 : 240}" w:lineRule="auto"/>`;
+    if (paragraph.includes('<w:pPr>')) {
+      return paragraph.replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/, (_, props: string) =>
+        `<w:pPr>${keep}${props.replace(distribution ? /<w:(?:keepNext|keepLines|spacing|ind)\b[^>]*\/>/g : /<w:spacing\b[^>]*\/>/g, '')}${spacing}${indent}</w:pPr>`);
+    }
+    return paragraph.replace(/(<w:p(?:\s[^>]*)?>)(?:<w:pPr\s*\/>)?/, `$1<w:pPr>${keep}${spacing}${indent}</w:pPr>`);
+  });
+}
+
 export function applyIndentMarkers(xml: string): string {
   const kinds: { char: string; ind: (t: number) => string; per?: number }[] = [
     { char: '\u00A0', ind: (t: number) => `<w:ind w:left="${t}"/>` },
@@ -85,6 +101,6 @@ export function applyIndentMarkers(xml: string): string {
 export async function formatParagraphIndents(bytes: Uint8Array): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(bytes), document = zip.file('word/document.xml');
   if (!document) throw new Error('Word output is missing its document part.');
-  zip.file('word/document.xml', applyMemoAddressIndents(applyIndentMarkers(await document.async('string'))));
+  zip.file('word/document.xml', applyHeadquartersParagraphProperties(applyMemoAddressIndents(applyIndentMarkers(await document.async('string')))));
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

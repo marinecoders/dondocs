@@ -134,7 +134,7 @@ function active(source: DocumentFieldSource, path: FieldPath, projection: FieldP
   if (publicationFields.has(key)) return technical;
   if (letterheadFields.has(key)) {
     const mode = resolveLetterheadMode(config, source.formData);
-    if (mode === 'preprinted') return key === 'inReplyToText';
+    if (mode === 'preprinted' || mode === 'plain') return key === 'inReplyToText';
     if (mode === 'title-only') return ['unitLine1', 'letterheadColor', 'inReplyToText'].includes(key);
     return config.letterhead || technical;
   }

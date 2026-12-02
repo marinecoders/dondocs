@@ -242,6 +242,8 @@ function rebuildSectPr(
  * built from the same document had both.
  */
 export interface PageFurniture {
+  /** Ch 12-4 paragraph 2g uses the one-inch continuation footer. */
+  headquartersFooter?: boolean;
   /** Classification marking, or '' for unclassified. Appears on every page. */
   marking: string;
   /**
@@ -316,6 +318,11 @@ export async function applyPageFurniture(
   if (furniture.startPage > 1) {
     xml = xml.replace(/(<w:body>\s*)(?=<w:tbl\b)/,
       '$1<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr></w:p>');
+  }
+  if (furniture.headquartersFooter) {
+    xml = xml.replace(/<w:pgMar\b[^>]*\/>/g, margins => margins
+      .replace(/w:bottom="[^"]*"/, 'w:bottom="1720"')
+      .replace(/w:footer="[^"]*"/, 'w:footer="1440"'));
   }
   if (furniture.pageNumbering === 'xofy') {
     const ids = [...xml.matchAll(/<w:bookmarkStart\b[^>]*w:id="(\d+)"/g)].map((match) => Number(match[1]));

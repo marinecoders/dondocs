@@ -468,6 +468,45 @@ const LATEX_TEMPLATES = {
 \\newcommand{\\setInfoMemoCoordination}[1]{\\renewcommand{\\InfoMemoCoordination}{#1}}
 \\newcommand{\\InfoMemoPreparedBy}{}
 \\newcommand{\\setInfoMemoPreparedBy}[1]{\\renewcommand{\\InfoMemoPreparedBy}{#1}}
+\\newcommand{\\MemoDistributionList}{}
+\\newcommand{\\setMemoDistribution}[1]{\\renewcommand{\\MemoDistributionList}{#1}}
+
+\\newif\\ifMemoDistributionEnabled
+\\MemoDistributionEnabledfalse
+\\newcommand{\\enableMemoDistribution}{\\MemoDistributionEnabledtrue}
+
+
+\\newcommand{\\MemoMultipleRecipients}{}
+\\newcommand{\\setMemoMultipleRecipients}[1]{\\renewcommand{\\MemoMultipleRecipients}{#1}}
+\\newcommand{\\reserveExecutiveContinuationFooter}{%
+    \\ifthenelse{\\equal{\\PageNumberStyle}{none}}{}{%
+        % Move the centered number from half an inch to one inch above the
+        % bottom while leaving one blank line above the footer.
+        \\addtolength{\\textheight}{-28pt}%
+        \\setlength{\\footskip}{28pt}%
+    }%
+}
+\\newcommand{\\printExecutiveCoordination}{%
+    \\ifdefempty{\\InfoMemoCoordination}{}{%
+        \\par\\addvspace{12pt}\\noindent COORDINATION: \\InfoMemoCoordination\\par
+    }%
+}
+\\newcommand{\\printExecutivePreparedBy}{%
+    \\ifdefempty{\\InfoMemoPreparedBy}{}{%
+        \\par\\addvspace{12pt}\\noindent Prepared by: \\InfoMemoPreparedBy\\par
+    }%
+}
+\\newcounter{executiveAttachment}
+\\newcommand{\\printExecutiveAttachments}[1]{%
+    \\ifnum\\value{enclmax}>0
+        \\par\\addvspace{12pt}\\noindent #1\\ifnum\\value{enclmax}>1 s\\fi:\\par\\nopagebreak
+        \\setcounter{executiveAttachment}{0}%
+        \\loop\\ifnum\\value{executiveAttachment}<\\value{enclmax}%
+            \\stepcounter{executiveAttachment}%
+            \\noindent\\csname encl@title@\\arabic{executiveAttachment}\\endcsname\\par
+        \\repeat
+    \\fi
+}
 
 
 %=============================================================================
@@ -2052,7 +2091,7 @@ const LATEX_TEMPLATES = {
 %   - Length: One page (unless complex)
 %   - Style: Short, concise bullet statements (black dot preferred)
 %   - Font: Times New Roman, 12-point
-%   - Margins: 2" top first page (may reduce to 1.75"), 1" sides/bottom
+%   - Margins: 1" on all sides (Ch 12-4 paragraph 3a(4))
 %   - Spacing: Double space between headings and bullets
 %   - Page numbers: Bottom center, starting page 2
 %   - Assembly: Do NOT staple or use clam clips
@@ -2067,6 +2106,7 @@ const LATEX_TEMPLATES = {
 % Note: \\usepackage{times} is already loaded in main.tex preamble
 
 \\renewcommand{\\familydefault}{\\rmdefault}
+\\renewcommand{\\printEnclosureList}{}
 
 
 %=============================================================================
@@ -2082,15 +2122,13 @@ const LATEX_TEMPLATES = {
 %=============================================================================
 
 \\newcommand{\\printDateAndTitle}{%
-    % SECNAV Ch 12: 2" top margin on first page (1" from geometry + 1" here)
-    \\vspace*{1in}%
     \\begin{center}
         \\textbf{ACTION MEMO}
     \\end{center}
     \\vspace{12pt}%
     \\hfill \\DocumentDate\\par
     \\vspace{12pt}%
-    \\noindent MEMORANDUM FOR \\MemorandumForAddressee\\par
+    \\noindent FOR: \\MemorandumForAddressee\\par
     \\vspace{12pt}%
 }
 
@@ -2125,6 +2163,7 @@ const LATEX_TEMPLATES = {
 %=============================================================================
 
 \\newcommand{\\printSignature}{%
+    \\printExecutiveCoordination
     \\par\\vspace{48pt}%
     \\hspace{3.25in}%
     \\begin{minipage}{3in}
@@ -2154,10 +2193,13 @@ const LATEX_TEMPLATES = {
 
 
 %=============================================================================
-%                         LETTERHEAD OVERRIDE
+%                     ATTACHMENTS AND PREPARER
 %=============================================================================
 
-\\renewcommand{\\printLetterhead}{}
+\\newcommand{\\printClosingNotations}{%
+    \\printExecutiveAttachments{Attachment}%
+    \\printExecutivePreparedBy
+}
 
 
 %=============================================================================
@@ -2683,11 +2725,9 @@ const LATEX_TEMPLATES = {
 %   - Signature block centered, 4 lines below close
 
 \\newcommand{\\printSignature}{%
-    % Complimentary close - CENTERED, 2 lines below text
+    % The close begins at the middle of the page (Ch 12-3 paragraph 4).
     \\par\\vspace{24pt}%
-    \\begin{center}
-        \\BusinessClose
-    \\end{center}
+    \\noindent\\hspace*{.5\\textwidth}\\BusinessClose\\par
     %
     % Signature block - CENTERED, 4 lines below complimentary close
     \\vspace{48pt}%
@@ -2722,6 +2762,9 @@ const LATEX_TEMPLATES = {
 %=============================================================================
 %                              PAGE STYLE
 %=============================================================================
+\\renewcommand{\\printEnclosureList}{}
+\\newcommand{\\printClosingNotations}{\\printExecutiveAttachments{Enclosure}}
+
 % Ch 12 Para 2g: Page numbers either top right or bottom center
 
 \\fancypagestyle{firstpage}{%
@@ -3351,6 +3394,7 @@ const LATEX_TEMPLATES = {
 % Note: \\usepackage{times} is already loaded in main.tex preamble
 
 \\renewcommand{\\familydefault}{\\rmdefault}
+\\renewcommand{\\printEnclosureList}{}
 
 
 %=============================================================================
@@ -3368,7 +3412,7 @@ const LATEX_TEMPLATES = {
 % "INFO MEMO" centered, bold, all caps
 
 \\newcommand{\\printDateAndTitle}{%
-    \\vspace*{1in}%  % 2" top margin (1" from geometry + 1" here) per SECNAV Ch 12
+    \\vspace{24pt}%
     \\begin{center}
         \\textbf{INFO MEMO}
     \\end{center}
@@ -3413,27 +3457,13 @@ const LATEX_TEMPLATES = {
 % Instead: COORDINATION and Prepared by lines
 
 \\newcommand{\\printSignature}{%
-    % Coordination line (if provided)
-    \\ifdefempty{\\InfoMemoCoordination}{}{%
-        \\par\\vspace{24pt}%
-        \\noindent COORDINATION:
-        \\vspace{6pt}
-        \\noindent\\InfoMemoCoordination
-    }%
-    %
-    % Prepared by line
-    \\ifdefempty{\\InfoMemoPreparedBy}{}{%
-        \\par\\vspace{24pt}%
-        \\noindent Prepared by: \\InfoMemoPreparedBy
-    }%
+    \\printExecutiveCoordination
 }
 
-
-%=============================================================================
-%                         LETTERHEAD OVERRIDE
-%=============================================================================
-
-\\renewcommand{\\printLetterhead}{}
+\\newcommand{\\printClosingNotations}{%
+    \\printExecutiveAttachments{Attachment}%
+    \\printExecutivePreparedBy
+}
 
 
 %=============================================================================
@@ -3450,6 +3480,7 @@ const LATEX_TEMPLATES = {
 % Executive formats label it SUBJECT:. Set at load, before the height
 % of the repeated line is measured.
 \\setContinuationLabel{SUBJECT:}
+\\reserveExecutiveContinuationFooter
 
 \\fancypagestyle{documentpage}{%
     \\fancyhf{}%
@@ -5812,7 +5843,7 @@ const LATEX_TEMPLATES = {
 % Key Characteristics:
 %   - Font: Times New Roman, 12-point (NOT Courier)
 %   - Margins: 2" top first page, 1" all other sides
-%   - "MEMORANDUM FOR [addressee]" - NO From:/To: lines
+%   - MEMORANDUM FOR addressing, including the distribution list when needed
 %   - NO salutation, NO complimentary close
 %   - Signature block: 4 blank lines below text, begin at center
 %   - First page NOT numbered
@@ -5827,6 +5858,7 @@ const LATEX_TEMPLATES = {
 % Note: \\usepackage{times} is already loaded in main.tex preamble
 
 \\renewcommand{\\familydefault}{\\rmdefault}
+\\renewcommand{\\printEnclosureList}{}
 
 
 %=============================================================================
@@ -5838,33 +5870,41 @@ const LATEX_TEMPLATES = {
 
 
 %=============================================================================
-%                    DISTRIBUTION LIST (for 16+ addressees)
-%=============================================================================
-
-\\newcommand{\\DistributionList}{}
-\\newcommand{\\setDistribution}[1]{\\renewcommand{\\DistributionList}{#1}}
-
-\\newif\\ifDistributionEnabled
-\\DistributionEnabledfalse
-\\newcommand{\\enableDistribution}{\\DistributionEnabledtrue}
-
-
-%=============================================================================
 %                    DATE AND MEMO TITLE
 %=============================================================================
 % Date at right, "MEMORANDUM FOR" double space below
 \\newlength{\\MemoAddressIndent}
+\\newcommand{\\MemoDistributionEntry}[1]{%
+    \\noindent\\hangindent=2\\fontdimen2\\font\\hangafter=1 #1\\par
+}
+\\newsavebox{\\MemoDistributionBox}
+
+% Count the lines from TeX's own paragraph breaking, using the same measure
+% and first-line indent as the final paragraph (Ch 12-4 paragraph 2d).
+\\newcount\\MemoMeasuredLines
+\\newcommand{\\MemoMeasureLineBreak}[1][]{%
+    \\hfil\\break\\ifstrempty{#1}{}{\\hbox{}\\hfil\\break}\\ignorespaces
+}
+\\newcommand{\\printHeadquartersSingleParagraph}[1]{%
+    \\setbox0=\\vbox{\\let\\\\\\MemoMeasureLineBreak #1\\par\\global\\MemoMeasuredLines=\\prevgraf\\relax}%
+    {\\ifnum\\MemoMeasuredLines<9\\baselineskip=2\\baselineskip\\fi #1\\par}%
+}
 
 \\newcommand{\\printDateAndTitle}{%
-    \\vspace*{1in}%  % 2" top margin (1" from geometry + 1" here)
+    \\ifthenelse{\\equal{\\LetterheadMode}{plain}}{}{\\vspace*{\\dimexpr.84in-\\baselineskip\\relax}}% Letterhead already reserves .16in.
     \\hfill \\DocumentDate\\par
     \\vspace{12pt}%
-    \\ifDistributionEnabled
+    \\ifMemoDistributionEnabled
         \\noindent MEMORANDUM FOR: SEE DISTRIBUTION\\par
         \\vspace{12pt}%
     \\else
-        \\settowidth{\\MemoAddressIndent}{MEMORANDUM FOR \\MemoAddressLead}%
-        \\noindent\\hangindent=\\MemoAddressIndent\\hangafter=1 MEMORANDUM FOR \\MemorandumForAddressee\\par
+        \\ifdefempty{\\MemoMultipleRecipients}{%
+            \\settowidth{\\MemoAddressIndent}{MEMORANDUM FOR \\MemoAddressLead}%
+            \\noindent\\hangindent=\\MemoAddressIndent\\hangafter=1 MEMORANDUM FOR \\MemorandumForAddressee\\par
+        }{%
+            \\settowidth{\\MemoAddressIndent}{MEMORANDUM FOR:\\space}%
+            \\noindent\\hangindent=\\MemoAddressIndent\\hangafter=1 MEMORANDUM FOR: \\MemoMultipleRecipients\\par
+        }%
         \\ifdefempty{\\MemoAttention}{}{%
             {\\leftskip=\\MemoAddressIndent\\noindent(ATTN: \\MemoAttention)\\par}%
         }%
@@ -5927,13 +5967,18 @@ const LATEX_TEMPLATES = {
         % Optional: By direction authority line
         \\optionalField{\\ByDirection}%
     \\end{minipage}%
-    %
-    % Distribution list (if 16+ addressees)
-    \\ifDistributionEnabled
-        \\vspace{24pt}%
-
-        \\noindent DISTRIBUTION:\\\\
-        \\DistributionList
+}
+\\newcommand{\\printClosingNotations}{%
+    \\printExecutiveAttachments{Attachment}%
+    % Distribution list (more than 16 addressees)
+    \\ifMemoDistributionEnabled
+        \\par\\addvspace{12pt}%
+        \\sbox{\\MemoDistributionBox}{\\begin{minipage}{\\textwidth}\\noindent DISTRIBUTION:\\par\\MemoDistributionList\\end{minipage}}%
+        \\ifdim\\dimexpr\\ht\\MemoDistributionBox+\\dp\\MemoDistributionBox\\relax>\\textheight
+            \\noindent DISTRIBUTION:\\par\\MemoDistributionList
+        \\else
+            \\noindent\\usebox{\\MemoDistributionBox}\\par
+        \\fi
     \\fi
 }
 
@@ -5943,7 +5988,7 @@ const LATEX_TEMPLATES = {
 %=============================================================================
 % Executive memos may or may not use letterhead
 
-\\renewcommand{\\printLetterhead}{}
+\\ifthenelse{\\equal{\\LetterheadMode}{plain}}{\\renewcommand{\\printLetterhead}{}}{}
 
 
 %=============================================================================
@@ -5962,6 +6007,7 @@ const LATEX_TEMPLATES = {
 % Executive formats label it SUBJECT:. Set at load, before the height
 % of the repeated line is measured.
 \\setContinuationLabel{SUBJECT:}
+\\reserveExecutiveContinuationFooter
 
 \\fancypagestyle{documentpage}{%
     \\fancyhf{}%
