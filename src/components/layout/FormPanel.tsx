@@ -14,17 +14,23 @@ import { useUIStore } from '@/stores/uiStore';
 import { useEditorOutlineStore } from '@/stores/editorOutlineStore';
 import { useTourStore } from '@/stores/tourStore';
 import { EditorSectionContext } from './EditorSectionContext';
+import type { CountBasicLetterPages } from '@/components/editor/EndorsementBasicLetterSection';
 import { FormattingCheck } from '@/components/editor/FormattingCheck';
 import { MechanicalCorrections } from '@/components/editor/MechanicalCorrections';
 
-export function FormPanel({ inPackage = false }: { inPackage?: boolean }) {
+interface FormPanelProps {
+  inPackage?: boolean;
+  countBasicLetterPages?: CountBasicLetterPages;
+}
+
+export function FormPanel({ inPackage = false, countBasicLetterPages }: FormPanelProps) {
   const documentId = useDocumentsStore((s) => s.currentId);
   const category = useDocumentStore((s) => s.documentCategory);
   const type = useDocumentStore((s) => category === 'forms' ? s.formType : s.docType);
-  return <FocusedEditor key={`${documentId ?? 'new'}:${category}:${type}`} documentId={documentId} inPackage={inPackage} />;
+  return <FocusedEditor key={`${documentId ?? 'new'}:${category}:${type}`} documentId={documentId} inPackage={inPackage} countBasicLetterPages={countBasicLetterPages} />;
 }
 
-function FocusedEditor({ documentId, inPackage }: { documentId: string | null; inPackage: boolean }) {
+function FocusedEditor({ documentId, inPackage, countBasicLetterPages }: FormPanelProps & { documentId: string | null }) {
   const { sections, config, isFormsMode, formType } = useEditorSections();
   const pageScroll = usePageScrollLayout() && !inPackage;
   const layout = useUIStore(s => isFormsMode ? s.formEditorLayout : s.editorLayout);
@@ -171,7 +177,7 @@ function FocusedEditor({ documentId, inPackage }: { documentId: string | null; i
               </> : sections.map((s) => <SectionShell key={s.id} id={s.id} fieldSurface={s.id !== 'body'}>
                 <FormattingCheck section={s.id} />
                 <MechanicalCorrections section={s.id} />
-                {renderEditorSection(s.id, config)}
+                {renderEditorSection(s.id, config, countBasicLetterPages)}
               </SectionShell>)}
             </AccordionStaticProvider>
           </EditorSectionContext.Provider>

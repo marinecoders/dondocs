@@ -818,7 +818,7 @@ ${dateRows}
 \\end{tabularx}
 
 \\vspace{12pt}
-\\noindent ${escapeFlat(ack.ordinal)} ENDORSEMENT\\newline on ${escapeFlat(composeBasicLetterId(store))}
+\\noindent ${endorsementHeading(ack.ordinal, composeBasicLetterId(store), store.formData)}
 
 \\vspace{12pt}
 \\noindent
@@ -1210,6 +1210,16 @@ ${trimLastRow(rows)}
 `;
 }
 
+/** Ch 9 §9-2(1)(b) starts an overlong heading's continuation with "on". */
+function endorsementHeading(ordinal: string, id: string, data: Partial<DocumentData>): string {
+  const opening = ordinal + ' ENDORSEMENT';
+  if (!id) return escapeFlat(opening);
+  const identifier = 'on ' + id;
+  const width = textWidthMilliEm(opening + ' ' + identifier, bodyFont(data)) * bodySizePt(data) / 1000;
+  const separator = width > 6.5 * 72 ? '\\newline ' : ' ';
+  return escapeFlat(opening) + separator + escapeFlat(identifier);
+}
+
 function buildEndorsementHeader(docType: string, data: Partial<DocumentData>): string {
   // Per SECNAV M-5216.5 Ch 9 §2.1.b the endorsement line is:
   //   "[ORDINAL] ENDORSEMENT on [basic letter id]"
@@ -1232,10 +1242,7 @@ function buildEndorsementHeader(docType: string, data: Partial<DocumentData>): s
 
   // Compose the endorsement line. Default to "FIRST ENDORSEMENT" when
   // nothing is set so the document still renders something coherent.
-  const ordinalUpper = (ordinal || 'FIRST').toUpperCase();
-  const endorsementLine = basicLetterId
-    ? `${ordinalUpper} ENDORSEMENT on ${escapeFlat(basicLetterId)}`
-    : `${ordinalUpper} ENDORSEMENT`;
+  const endorsementLine = endorsementHeading((ordinal || 'FIRST').toUpperCase(), basicLetterId, data);
 
   if (docType === 'same_page_endorsement') {
     // Serial and date sit right-aligned between the rule and the endorsement

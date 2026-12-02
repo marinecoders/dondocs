@@ -109,7 +109,26 @@ export function additionalProofreadFindings(source: ProofreadSource, catalog?: R
       'Identify the basic letter', 'Enter the identifier of the letter being endorsed.',
       'basic', 'basicLetterId', { chapter: 9, paragraph: '1', query: 'Endorsement Line' });
   }
+  if (source.docType === 'new_page_endorsement') {
+    if (unfilled(data.ssic)) add('endorsement-ssic', 'Repeat the basic letter’s SSIC',
+      'Enter the SSIC from the basic letter.', headingSection, 'ssic', { chapter: 9, query: 'New Page Endorsement' }, 'required');
+    if (unfilled(data.subject)) add('endorsement-subject', 'Repeat the basic letter’s subject',
+      'Enter the subject from the basic letter.', headingSection, 'subject', { chapter: 9, query: 'New Page Endorsement' }, 'required');
+    if (!data.startingPageNumber || data.startingPageNumber <= 1) add('endorsement-page-start', 'Continue the page numbers',
+      'Start after the last page of the preceding endorsement or basic letter.', 'basic', 'startingPageNumber',
+      { chapter: 9, query: 'New Page Endorsement' }, 'required');
+  }
   if (data.appendEndorsement && canAppendEndorsement(source.docType)) {
+    const missingBasicFields = [
+      unfilled(data.ssic) ? 'SSIC' : '',
+      unfilled(data.subject) ? 'subject' : '',
+      unfilled(data.from) && unfilled(data.unitLine1) ? 'originator' : '',
+    ].filter(Boolean);
+    if (missingBasicFields.length) add('append-endorsement-basic-fields', 'Complete the basic letter’s identification',
+      'The acknowledgement may start on a new page. Complete the basic letter’s ' + missingBasicFields.join(', ') + ' before signing.',
+      headingSection, unfilled(data.ssic) ? 'ssic' : unfilled(data.subject) ? 'subject' : 'from',
+      { chapter: 9, query: 'New Page Endorsement' }, 'required');
+
     const entries = [
       { id: 'first-endorsement', editorId: FIRST_ENDORSEMENT_EDITOR_ID, label: 'First endorsement', value: data },
       ...(data.additionalEndorsements ?? []).filter(hasEndorsementContent)

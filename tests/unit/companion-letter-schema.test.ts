@@ -11,7 +11,7 @@ import * as z from 'zod';
 import { letterSchema, acceptedFields } from '../../companion/letterSchema';
 import { toStore, templateFor } from '../../companion/letterInput';
 import type { LetterInput } from '../../companion/letterInput';
-import { PORTION_MARKINGS } from '../../companion/validateLetter';
+import { PORTION_MARKINGS, validateLetter } from '../../companion/validateLetter';
 import { generateAllLatexFiles } from '../../src/services/latex/generator';
 import { generateFlatLatex } from '../../src/services/latex/flat-generator';
 
@@ -227,6 +227,21 @@ describe('endorsement and furniture', () => {
     expect(f.basicLetterId).toBe('ID');
     expect(f.includeEndorsementSubject).toBe(true);
   });
+  it('requires source facts on a new-page endorsement and allows valid continuation metadata', () => {
+    const endorsement = { ordinal: 'SECOND', basicLetterId: 'Training Center ltr 4800 of 8 Sep 26' };
+    const request = { ...base, docType: 'new_page_endorsement', endorsement };
+    expect(validateLetter({ ...request, ssic: '', subject: '[Subject]' }, { ssic: '5216' })).toEqual([
+      expect.stringContaining('SSIC'), expect.stringContaining('subject'), expect.stringContaining('startingPageNumber'),
+    ]);
+    const input = letterSchema.parse({ ...request, ssic: '4800', subject: 'REGIONAL TRAINING',
+      endorsement: { ...endorsement, startingPageNumber: 5, startingReferenceLetter: 'aa', startingEnclosureNumber: 7 },
+      references: [{ title: 'Additional reference A' }, { title: 'Additional reference B' }],
+    });
+    expect(validateLetter(input)).toEqual([]);
+    expect(toStore(input).references.map(ref => ref.letter)).toEqual(['aa', 'ab']);
+    expect(toStore(input).formData).toMatchObject({ ssic: '4800', startingPageNumber: 5, startingEnclosureNumber: 7 });
+  });
+
   it('maps salutation, close, coordination and preparedBy', () => {
     const f = toStore({ ...base, salutation: 'Dear X:', complimentaryClose: 'V/r,', coordination: 'C', preparedBy: 'P' } as LetterInput, {}).formData as Record<string, unknown>;
     expect([f.salutation, f.complimentaryClose, f.coordination, f.preparedBy]).toEqual(['Dear X:', 'V/r,', 'C', 'P']);

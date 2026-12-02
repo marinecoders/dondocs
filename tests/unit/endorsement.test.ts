@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { composeBasicLetterId, refWordForDocType } from '@/lib/endorsement';
+import { basicLetterHeadingFields, composeBasicLetterId, refWordForDocType } from '@/lib/endorsement';
 
 describe('refWordForDocType', () => {
   it('maps letters to ltr and memoranda to memo, defaulting to ltr', () => {
@@ -50,5 +50,24 @@ describe('composeBasicLetterId', () => {
     expect(
       composeBasicLetterId({ docType: 'standard_memorandum', formData: { from: 'CG', ssic: '1000' } })
     ).toBe('CG memo 1000');
+  });
+});
+
+
+it('carries the saved letter’s SSIC and exact subject into a new-page endorsement', () => {
+  const source = { docType: 'naval_letter', formData: { from: 'Training Director', ssic: '4810', subject: 'REGIONAL TRAINING' } };
+  expect(basicLetterHeadingFields(source, true, 'Earlier draft subject')).toEqual({
+    basicLetterId: 'Training Director ltr 4810', ssic: '4810', subject: 'REGIONAL TRAINING',
+  });
+  expect(basicLetterHeadingFields(source, false, 'Earlier draft subject')).toEqual({
+    basicLetterId: 'Training Director ltr 4810',
+  });
+});
+
+it('reuses the original basic letter ID when selecting a preceding endorsement', () => {
+  const formData = { from: 'Preceding endorser', ssic: '4810', subject: 'REGIONAL TRAINING',
+    basicLetterId: 'Training Director ltr 4810 of 8 Sep 26' };
+  expect(basicLetterHeadingFields({ docType: 'new_page_endorsement', formData }, true)).toEqual({
+    basicLetterId: formData.basicLetterId, ssic: '4810', subject: 'REGIONAL TRAINING',
   });
 });

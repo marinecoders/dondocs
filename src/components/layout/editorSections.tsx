@@ -36,7 +36,7 @@ import { AcronymCheck } from '@/components/editor/AcronymCheck';
 import { ParagraphStructureCheck } from '@/components/editor/ParagraphStructureCheck';
 import { CopyToManager } from '@/components/editor/CopyToManager';
 import { DistributionManager } from '@/components/editor/DistributionManager';
-import { EndorsementBasicLetterSection } from '@/components/editor/EndorsementBasicLetterSection';
+import { EndorsementBasicLetterSection, type CountBasicLetterPages } from '@/components/editor/EndorsementBasicLetterSection';
 import { MOASection } from '@/components/editor/MOASection';
 import { JointLetterSection } from '@/components/editor/JointLetterSection';
 import { JointMemoSection } from '@/components/editor/JointMemoSection';
@@ -362,7 +362,7 @@ export function useDocumentCompleteness(): DocumentCompleteness {
   }, [idKey, isFormsMode, formType, navmc10274, navmc11811, formData, docType, documentMode, paragraphs, config, instance, endItems, distributions]);
 }
 
-export function renderEditorSection(id: string, config: DocTypeConfig): ReactNode {
+export function renderEditorSection(id: string, config: DocTypeConfig, countBasicLetterPages?: CountBasicLetterPages): ReactNode {
   switch (id) {
     case 'volume-glossary': return <VolumeSupplementSection kind="glossary" />;
     case 'volume-changes': return <VolumeSupplementSection kind="changes" />;
@@ -389,7 +389,7 @@ export function renderEditorSection(id: string, config: DocTypeConfig): ReactNod
     case 'addressing':
       return <AddressingSection config={config} />;
     case 'basic':
-      return <EndorsementBasicLetterSection />;
+      return <EndorsementBasicLetterSection countPages={countBasicLetterPages} />;
     case 'sl3-cover': return <Sl3CoverSection />;
     case 'sl3-details': return <Sl3DetailsSection />;
     case 'sl3-inventory': return <Sl3InventorySection />;

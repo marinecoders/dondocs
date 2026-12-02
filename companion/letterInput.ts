@@ -21,6 +21,8 @@ import { format } from 'date-fns';
 import { canonicalizeUnitAddress } from '../src/lib/unitAddress';
 import { DOC_TYPE_CONFIG } from '../src/types/document';
 import { resolvePageNumbering } from '../src/lib/pageNumbering';
+import { isEndorsement, referenceStartIndex } from '../src/lib/endorsement';
+import { referenceLetterAt } from '../src/lib/referenceLetters';
 
 export type ParagraphInput = z.infer<typeof paragraph>;
 
@@ -85,17 +87,6 @@ export interface CompanionDefaults {
   signature?: SignatureInput;
   ssic?: string;
   originatorCode?: string;
-}
-
-/** `a`, `b` … `z`, then `aa`. Matches how the app letters references. */
-function referenceLetter(index: number): string {
-  let n = index;
-  let out = '';
-  do {
-    out = String.fromCharCode(97 + (n % 26)) + out;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return out;
 }
 
 /**
@@ -178,8 +169,10 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
   // party value has to land in both places to reach both.
   const senior = input.parties?.senior;
   const date = senior?.date ?? input.date ?? today(docType);
-  const ssic = senior?.ssic ?? input.ssic ?? defaults.ssic ?? '5216';
+  const ssic = docType === 'new_page_endorsement' ? input.ssic?.trim() ?? '' : senior?.ssic ?? input.ssic ?? defaults.ssic ?? '5216';
   const serial = senior?.serial ?? input.serial ?? '';
+  const endorsement = isEndorsement(docType) ? input.endorsement : undefined;
+  const referenceOffset = referenceStartIndex(docType, endorsement?.startingReferenceLetter);
 
   return {
     docType,
@@ -266,9 +259,12 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
 
       // Endorsements: the generator can also parse these out of a subject like
       // "FIRST ENDORSEMENT on ...", so these are the explicit form.
-      endorsementOrdinal: input.endorsement?.ordinal ?? '',
-      basicLetterId: input.endorsement?.basicLetterId ?? '',
-      includeEndorsementSubject: input.endorsement?.includeSubject ?? false,
+      endorsementOrdinal: endorsement?.ordinal ?? '',
+      basicLetterId: endorsement?.basicLetterId ?? '',
+      includeEndorsementSubject: docType === 'new_page_endorsement' || !!endorsement?.includeSubject,
+      startingPageNumber: endorsement?.startingPageNumber,
+      startingReferenceLetter: endorsement?.startingReferenceLetter,
+      startingEnclosureNumber: endorsement?.startingEnclosureNumber,
 
       // The two parties, fed to BOTH flat families the app keeps. Joint
       // documents read joint*; agreements read senior*/junior*. Each type
@@ -295,7 +291,7 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
       [key, rows.map((row) => ({ ...row, values: Object.fromEntries(Object.entries(row.values).filter((entry): entry is [string, string] => entry[1] !== undefined)) }))])),
 
     references: (input.references ?? []).map((r, i) => ({
-      letter: r.letter ?? referenceLetter(i),
+      letter: endorsement?.startingReferenceLetter ? referenceLetterAt(referenceOffset + i) : r.letter ?? referenceLetterAt(i),
       title: r.title,
       ...(r.url ? { url: r.url } : {}),
     })),

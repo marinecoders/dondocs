@@ -107,8 +107,15 @@ export function validateLetter(body: Partial<LetterInput>, defaults: CompanionDe
   }
   // A bare "ENDORSEMENT" heading looks rendered and says nothing.
   if (ENDORSEMENT_TYPES.includes(body.docType as string)
-    && !(body.endorsement?.ordinal && body.endorsement?.basicLetterId)) {
+    && !(body.endorsement?.ordinal.trim() && body.endorsement?.basicLetterId.trim() && !/^\[.*\]$/.test(body.endorsement.basicLetterId.trim()))) {
     problems.push(`${body.docType} needs endorsement.ordinal (FIRST, SECOND ...) and endorsement.basicLetterId, the letter being endorsed`);
+  }
+  if (body.docType === 'new_page_endorsement') {
+    if (!body.ssic?.trim() || /^\[.*\]$/.test(body.ssic.trim())) problems.push('New-page endorsements need the basic letter’s SSIC in ssic.');
+    if (!body.subject?.trim() || /^\[.*\]$/.test(body.subject.trim())) problems.push('New-page endorsements need the basic letter’s subject in subject.');
+    if (!Number.isSafeInteger(body.endorsement?.startingPageNumber) || (body.endorsement?.startingPageNumber ?? 0) < 2)
+      problems.push('New-page endorsements need endorsement.startingPageNumber. Enter the page after the basic letter or preceding endorsement.');
+    if (body.pageNumbering && body.pageNumbering !== 'simple') problems.push('New-page endorsements use plain continuation numbers. Set pageNumbering to simple.');
   }
   const level = body.classification?.level;
   if (level !== undefined && !CLASSIFICATION_LEVELS.includes(level)) {
