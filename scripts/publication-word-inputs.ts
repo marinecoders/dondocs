@@ -65,7 +65,7 @@ export async function localModuleInputs(root: string, entries: readonly string[]
       const resolved = ts.resolveModuleName(imported, file, options, ts.sys).resolvedModule;
       if (resolved && !resolved.isExternalLibraryImport) pending.push(resolved.resolvedFileName);
       else if (!resolved && (imported.startsWith('.') || imported.startsWith('@/'))) {
-        const resource = imported.replace(/\?(?:raw|url)$/, '');
+        const resource = imported.replace(/\?(?:raw|url|inline)$/, '');
         const asset = imported.startsWith('@/') ? resolve(root, 'src', resource.slice(2)) : resolve(dirname(file), resource);
         if (!ts.sys.fileExists(asset)) throw new Error(`${path}: publication qualification cannot resolve ${imported}.`);
         pending.push(asset);
