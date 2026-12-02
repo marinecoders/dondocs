@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { PDFDocument } from 'pdf-lib';
 import {
   type Navmc10274Data,
 } from '@/services/pdf/navmc10274Generator';
@@ -175,5 +176,47 @@ describe('NAVMC 10274 block 12 — rendered PDF', () => {
     expect(text).not.toMatch(/R\. L\. SMITH/);
     // The rest of block 12 still renders.
     expect(text).toMatch(/counseled for the reasons/);
+  });
+
+  it.skipIf(!toolchain)('keeps a fitting continuation with its signer and rejects any incomplete overflow', async () => {
+    const draft = {
+      ...baseData,
+      proposedAction: 'Retain the action.',
+      signatureBlocks: [{ statement: 'Acknowledged.', name: 'H. Nguyen', style: 'digital' as const }],
+    };
+    const lines = (count: number) => Array.from({ length: count }, (_, index) => `${index + 1}. Supplemental line.`).join('\n');
+    const path = await generate({ ...draft, supplementalInfo: lines(75) });
+    const continuation = textOf(path).split('\f')[1];
+    expect(continuation).toContain('75. Supplemental line.');
+    expect(continuation).toContain('Retain the action.');
+    expect(continuation).toContain('H. Nguyen');
+    const pdf = await PDFDocument.load(await readFile(path));
+    const widget = pdf.getForm().getSignature('H Nguyen signature 1').acroField.getWidgets()[0];
+    expect(widget.P()?.toString()).toBe(pdf.getPage(1).ref.toString());
+    expect(widget.getRectangle().y).toBeGreaterThan(37);
+    for (const count of [80, 85, 96]) {
+      await expect(generate({ ...draft, supplementalInfo: lines(count) })).rejects.toThrow('Block 12 exceeds the continuation page');
+    }
+  });
+
+  it.skipIf(!toolchain)('protects adjacent fields from multiline From, Copy To, reference and enclosure overflow', async () => {
+    const fitting = await generate({ ...baseData, from: 'Name and grade\nOffice', via: 'Routing marker' });
+    expect(textOf(fitting)).toContain('Routing marker');
+    for (const [key, label, value] of [
+      ['from', 'From', 'Name and grade\nOffice\nThird row'],
+      ['copyTo', 'Copy To', 'One\nTwo\nThree\nFour'],
+      ['references', 'References', 'Reference\n'.repeat(10).trim()],
+      ['enclosures', 'Enclosures', 'Enclosure\n'.repeat(10).trim()],
+    ] as const) {
+      await expect(generate({ ...baseData, [key]: value })).rejects.toThrow(`${label} does not fit its field`);
+    }
+  });
+
+  it.skipIf(!toolchain).each(['García', 'Nguyễn'.normalize('NFD')])('prints the entered name %s', async name => {
+    const path = await generate({ ...baseData, from: 'Training ' + name,
+      signatureBlocks: [{ name, statement: 'Originator.' }] });
+    const text = textOf(path).normalize();
+    expect(text).toContain('Training ' + name.normalize());
+    expect(text.split(name.normalize())).toHaveLength(3);
   });
 });

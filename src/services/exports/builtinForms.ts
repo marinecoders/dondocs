@@ -20,7 +20,7 @@ export async function renderPreparedBuiltinForm(ready: ReadyExportJob, signal: A
     ? await fillOfficialPdf(profile, forms, page('official'), mode)
     : formType === 'navmc_10274'
       ? await generateNavmc10274Pdf(forms.navmc10274!, page('page1'), page('page2'), page('page3'), { includeCoverPage: forms.includeCoverPage })
-      : await generateNavmc11811Pdf(forms.navmc11811!, page('page1'), profile ? { officialEdition: true, rejectOverflow: true } : undefined);
+      : await generateNavmc11811Pdf(forms.navmc11811!, page('page1'));
   if (signal.aborted) throw new Error('Export cancelled.');
   return createExportArtifact(ready, new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
 }

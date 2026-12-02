@@ -33,6 +33,7 @@ import { standardSignaturePair } from '@/lib/signaturePresets';
 import { showAppAlert, showAppConfirm } from '@/stores/alertStore';
 import { page11Rebuttal } from '@/data/templates/personnel/page-11-rebuttal';
 import { templateSession } from '@/lib/templateSession';
+import { applyPlaceholdersToNavmc11811, buildNavmc11811DefaultValues } from '@/lib/placeholders';
 import {
   computeNavmc11811Fit,
   type Navmc11811Fit,
@@ -171,7 +172,8 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(() => {
-      computeNavmc11811Fit(navmc11811, !!officialPdfEdition).then(
+      const resolved = applyPlaceholdersToNavmc11811(navmc11811, buildNavmc11811DefaultValues(navmc11811));
+      computeNavmc11811Fit(resolved).then(
         (f) => !cancelled && setFit(f),
         () => !cancelled && setFit(null)
       );
@@ -180,16 +182,16 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
       cancelled = true;
       clearTimeout(t);
     };
-  }, [navmc11811, officialPdfEdition]);
+  }, [navmc11811]);
   const overflowMessages: string[] = [];
   if (fit) {
     if (fit.left.truncated > 0)
       overflowMessages.push(
-        `Left column is full — ${fit.left.truncated} line${fit.left.truncated === 1 ? '' : 's'} won't print. Continue in the right column.`
+        `Left column is full. ${fit.left.truncated} line${fit.left.truncated === 1 ? '' : 's'} will not fit. Continue in the right column.`
       );
     if (fit.right.truncated > 0)
       overflowMessages.push(
-        `Right column is full — ${fit.right.truncated} line${fit.right.truncated === 1 ? '' : 's'} won't print. Shorten the entry or start a second Page 11.`
+        `Right column is full. ${fit.right.truncated} line${fit.right.truncated === 1 ? '' : 's'} will not fit. Shorten the entry or start a second Page 11.`
       );
     if (fit.left.spillover > 0 && fit.left.truncated === 0)
       overflowMessages.push(
@@ -197,9 +199,7 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
       );
     if (fit.right.spillover > 0 && fit.right.truncated === 0)
       overflowMessages.push(
-        officialPdfEdition
-          ? 'The entry date or signature blocks run past the bottom of the right column — shorten the entry.'
-          : 'The signature blocks run past the bottom of the right column — shorten the entry.'
+        'The entry date or signature blocks run past the bottom of the right column. Shorten the entry.'
       );
   }
 
@@ -271,6 +271,7 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
                   value={navmc11811.entryDate}
                   onChange={(value) => setNavmc11811Field('entryDate', value)}
                 />
+                <p className="text-xs text-muted-foreground">For an adverse 6105 entry, use the actual counseling date.</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor={prefix + 'box11'}>SRB Pg #</Label>
@@ -346,8 +347,7 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
             <p className="text-xs text-muted-foreground">
               Include: incident description, date/location, standards violated, prior counseling (if any),
               expected corrective actions, and consequences of continued deficiency.
-              The form is a single page — text does not flow between columns, and
-              anything past a column&apos;s last printed line is left off the PDF.
+              Text does not flow between the two columns. Shorten or split an entry that exceeds the available space before exporting.
             </p>
             {rebuttal}
           </AccordionContent>
@@ -359,8 +359,9 @@ export function Page11Fields({ navmc11811, officialPdfEdition, setNavmc11811Fiel
           <AccordionContent>
             <div className="space-y-4 pt-1">
               <p className="text-xs text-muted-foreground">
-                A Page 11 entry is authenticated by the counselor and the
-                counseled Marine (MCO 1610.7 / IRAM). Each block prints at the
+                For an adverse 6105 entry, the commanding officer or unit
+                commander must physically sign. The Marine signs to acknowledge
+                counseling (IRAM paragraph 4006.3r). Each block prints at the
                 end of the entry text, top-to-bottom in the order below; drag a
                 block&apos;s handle to rearrange. Type the acknowledgement
                 wording your command uses.

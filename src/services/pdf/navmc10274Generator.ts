@@ -3,7 +3,8 @@ import { loadTemplatePage } from './loadTemplatePage';
 import { resolveFormSignatures } from '@/lib/signatureAssets';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { wrapTextForForm } from './textWrap';
-import { assertInstalledFontText, embedPdfFont } from './fonts';
+import { embedNavmcFormFont } from './navmcFormFont';
+import type { PDFFont } from 'pdf-lib';
 
 // NAVMC 10274 - Administrative Action
 // This generator loads the official form templates and overlays text
@@ -24,7 +25,7 @@ function drawTextWithHighlights(
   font: Awaited<ReturnType<typeof PDFDocument.prototype.embedFont>>,
   fontSize: number
 ) {
-  assertInstalledFontText(font, text);
+  text = text.normalize();
   // Split text into segments (plain text and placeholders)
   const segments: { text: string; isPlaceholder: boolean }[] = [];
   let lastIndex = 0;
@@ -87,7 +88,7 @@ function drawTextCentered(
   font: Awaited<ReturnType<typeof PDFDocument.prototype.embedFont>>,
   fontSize: number
 ) {
-  const textWidth = font.widthOfTextAtSize(text, fontSize);
+  const textWidth = font.widthOfTextAtSize(text.normalize(), fontSize);
   const centeredX = boxLeft + (boxWidth - textWidth) / 2;
   drawTextWithHighlights(page, text, centeredX, y, font, fontSize);
 }
@@ -298,7 +299,8 @@ export function composeBlockTwelveLines(parts: {
  */
 export function paginateBlockTwelve(
   composed: ComposedBlockTwelve,
-  pageCapacity: number
+  pageCapacity: number,
+  continuationCapacity = Infinity,
 ): {
   pageLines: string[];
   continuationLines: string[];
@@ -358,6 +360,9 @@ export function paginateBlockTwelve(
   ) {
     continuationLines.shift();
     continuationStart++;
+  }
+  if (continuationLines.length > continuationCapacity) {
+    throw new Error('Block 12 exceeds the continuation page. Shorten it or use an enclosure.');
   }
   return { pageLines, continuationLines, fieldPlacements: placementsFor(split, continuationStart) };
 }
@@ -426,6 +431,11 @@ const PAGE2_FIELDS = {
   },
 };
 
+export const administrativeDetails = [
+  ['from', 'From'], ['orgStation', 'Organization and station'], ['via', 'Via'], ['to', 'To'],
+  ['natureOfAction', 'Nature of action'], ['copyTo', 'Copy To'], ['references', 'References'], ['enclosures', 'Enclosures'],
+] as const;
+
 // Page 3 box boundaries (continuation page)
 // Defined using tools/box-editor.html
 const PAGE3_BOXES: Record<string, BoxBoundary> = {
@@ -464,28 +474,26 @@ function drawMultilineText(
   lineHeight: number,
   font: Awaited<ReturnType<typeof PDFDocument.prototype.embedFont>>,
   fontSize: number,
-  maxLines?: number
-): { linesDrawn: number; remainingLines: string[] } {
-  const linesToDraw = maxLines ? lines.slice(0, maxLines) : lines;
+): void {
   let y = startY;
 
-  for (const line of linesToDraw) {
+  for (const line of lines) {
     drawTextWithHighlights(page, line, x, y, font, fontSize);
     y -= lineHeight;
   }
-
-  return {
-    linesDrawn: linesToDraw.length,
-    remainingLines: maxLines ? lines.slice(maxLines) : [],
-  };
 }
 
 export interface Navmc10274Options {
   includeCoverPage?: boolean;  // Include Privacy Act cover page (default: false)
 }
 
-export function administrativeBlockTwelve(data: Navmc10274Data, font: Awaited<ReturnType<typeof embedPdfFont>>, width = PAGE2_FIELDS.supplementalInfo.maxWidth) {
-  return composeBlockTwelveLines({
+export function administrativeBlockText(data: Navmc10274Data): string {
+  return [data.supplementalInfo, data.proposedAction,
+    ...(data.signatureBlocks ?? []).flatMap(({ statement, name }) => [statement, name])].join('\n');
+}
+
+export function administrativeBlockTwelve(data: Navmc10274Data, font: PDFFont, width = PAGE2_FIELDS.supplementalInfo.maxWidth) {
+  const block = composeBlockTwelveLines({
     supplementalInfo: data.supplementalInfo
       ? wrapText(data.supplementalInfo, width, font, FONT_SIZE)
       : [],
@@ -501,11 +509,15 @@ export function administrativeBlockTwelve(data: Navmc10274Data, font: Awaited<Re
       statement: block.statement?.trim()
         ? wrapText(block.statement.trim(), width, font, FONT_SIZE)
         : [],
-      name: (block.name ?? '').trim(),
+      name: (block.name ?? '').trim().normalize(),
       style: block.style,
       image: block.image,
     })),
   });
+  if (block.lines.some(line => font.widthOfTextAtSize(line, FONT_SIZE) > width)) {
+    throw new Error('Block 12 contains a line that cannot fit. Split the long word or signer name.');
+  }
+  return block;
 }
 
 export async function placeAdministrativeSignature(
@@ -565,12 +577,26 @@ export async function generateNavmc10274Pdf(
   const page2Index = includeCoverPage ? 1 : 0;
   const page2 = pdfDoc.getPage(page2Index);
 
-  // Embed font - Use Times Roman to match official government forms
-  const font = await embedPdfFont(pdfDoc, 'times');
-
-  // Track if we need page 3 for overflow
-  let needsPage3 = false;
-  let remainingSupplementalLines: string[] = [];
+  const font = await embedNavmcFormFont(pdfDoc, [
+    data.actionNo, data.ssicFileNo, data.date,
+    ...administrativeDetails.map(([key]) => data[key]), administrativeBlockText(data),
+  ].join('\n'));
+  const block = paginateBlockTwelve(
+    administrativeBlockTwelve(data, font, Math.min(PAGE2_FIELDS.supplementalInfo.maxWidth, PAGE3_FIELDS.supplementalInfo.maxWidth)),
+    PAGE2_FIELDS.supplementalInfo.maxLines,
+    PAGE3_FIELDS.supplementalInfo.maxLines,
+  );
+  const details = administrativeDetails.map(([key, label]) => {
+    const position = PAGE2_FIELDS[key];
+    const box = PAGE2_BOXES[key];
+    const lineHeight = 12;
+    const lines = data[key] ? wrapText(data[key], position.maxWidth, font, FONT_SIZE) : [];
+    const capacity = Math.floor((position.y - (box.top - box.height)) / lineHeight) + 1;
+    if (lines.length > capacity || lines.some(line => font.widthOfTextAtSize(line, FONT_SIZE) > position.maxWidth)) {
+      throw new Error(`${label} does not fit its field. Shorten the text or use an enclosure for additional details.`);
+    }
+    return { position, lineHeight, lines };
+  });
   // Unique AcroForm field names across all signature fields in this document.
   let sigFieldSeq = 1;
 
@@ -591,112 +617,27 @@ export async function generateNavmc10274Pdf(
     drawTextCentered(page2, data.date, PAGE2_FIELDS.date.boxLeft, PAGE2_FIELDS.date.boxWidth, PAGE2_FIELDS.date.y, font, FONT_SIZE);
   }
 
-  // Field 4: From
-  if (data.from) {
-    const lines = wrapText(data.from, PAGE2_FIELDS.from.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.from.x, PAGE2_FIELDS.from.y, 12, font, FONT_SIZE);
+  for (const { position, lineHeight, lines } of details) {
+    drawMultilineText(page2, lines, position.x, position.y, lineHeight, font, FONT_SIZE);
   }
 
-  // Field 5: Organization and Station
-  if (data.orgStation) {
-    const lines = wrapText(data.orgStation, PAGE2_FIELDS.orgStation.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.orgStation.x, PAGE2_FIELDS.orgStation.y, 12, font, FONT_SIZE);
+  const main = PAGE2_FIELDS.supplementalInfo;
+  drawMultilineText(page2, block.pageLines, main.x, main.y, main.lineHeight, font, FONT_SIZE);
+  let page3: PDFPage | undefined;
+  if (block.continuationLines.length) {
+    const source = await PDFDocument.load(page3Bytes);
+    const [continuation] = await pdfDoc.copyPages(source, [0]);
+    page3 = pdfDoc.addPage(continuation);
+    const box = PAGE3_FIELDS.supplementalInfo;
+    drawMultilineText(page3, block.continuationLines, box.x, box.y, box.lineHeight, font, FONT_SIZE);
   }
-
-  // Field 6: Via
-  if (data.via) {
-    const lines = wrapText(data.via, PAGE2_FIELDS.via.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.via.x, PAGE2_FIELDS.via.y, 12, font, FONT_SIZE);
-  }
-
-  // Field 7: To
-  if (data.to) {
-    const lines = wrapText(data.to, PAGE2_FIELDS.to.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.to.x, PAGE2_FIELDS.to.y, 12, font, FONT_SIZE);
-  }
-
-  // Field 8: Nature of Action/Subject
-  if (data.natureOfAction) {
-    const lines = wrapText(data.natureOfAction, PAGE2_FIELDS.natureOfAction.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.natureOfAction.x, PAGE2_FIELDS.natureOfAction.y, 12, font, FONT_SIZE);
-  }
-
-  // Field 9: Copy To
-  if (data.copyTo) {
-    const lines = wrapText(data.copyTo, PAGE2_FIELDS.copyTo.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.copyTo.x, PAGE2_FIELDS.copyTo.y, 12, font, FONT_SIZE);
-  }
-
-  // Field 10: References
-  if (data.references) {
-    const lines = wrapText(data.references, PAGE2_FIELDS.references.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.references.x, PAGE2_FIELDS.references.y, PAGE2_FIELDS.references.lineHeight, font, FONT_SIZE);
-  }
-
-  // Field 11: Enclosures
-  if (data.enclosures) {
-    const lines = wrapText(data.enclosures, PAGE2_FIELDS.enclosures.maxWidth, font, FONT_SIZE);
-    drawMultilineText(page2, lines, PAGE2_FIELDS.enclosures.x, PAGE2_FIELDS.enclosures.y, PAGE2_FIELDS.enclosures.lineHeight, font, FONT_SIZE);
-  }
-
-  // Field 12: Supplemental Information (may span pages). One line stream
-  // carries the text, the proposed action, and the signature blocks, so
-  // pagination moves them to the continuation page together — and a signature
-  // block moves whole (paginateBlockTwelve), never leaving a typed name
-  // stranded without its signing space.
-  const blockTwelve = administrativeBlockTwelve(data, font);
-  // Continuation-page field placements are held until page 3 is created below.
-  let continuationFieldPlacements: SignatureFieldPlacement[] = [];
-  if (blockTwelve.lines.length > 0) {
-    const { pageLines, continuationLines, fieldPlacements } = paginateBlockTwelve(
-      blockTwelve,
-      PAGE2_FIELDS.supplementalInfo.maxLines
-    );
-    drawMultilineText(
-      page2,
-      pageLines,
-      PAGE2_FIELDS.supplementalInfo.x,
-      PAGE2_FIELDS.supplementalInfo.y,
-      PAGE2_FIELDS.supplementalInfo.lineHeight,
-      font,
-      FONT_SIZE,
-      PAGE2_FIELDS.supplementalInfo.maxLines
-    );
-    // Signing marks whose name landed on the main page.
-    for (const p of fieldPlacements.filter((f) => f.page === 'main')) {
-      await placeAdministrativeSignature(pdfDoc, p.style === 'digital' ? sigFieldSeq++ : 0, page2, p, PAGE2_FIELDS.supplementalInfo);
-    }
-    continuationFieldPlacements = fieldPlacements.filter((f) => f.page === 'continuation');
-    if (continuationLines.length > 0) {
-      needsPage3 = true;
-      remainingSupplementalLines = continuationLines;
-    }
-  }
-
-  // Only add page 3 if content overflows
-  if (needsPage3) {
-    const pdfPage3 = await PDFDocument.load(page3Bytes);
-    const [copiedPage3] = await pdfDoc.copyPages(pdfPage3, [0]);
-    pdfDoc.addPage(copiedPage3);
-
-    // Page 3 index depends on whether cover page is included
-    const page3Index = includeCoverPage ? 2 : 1;
-    const page3 = pdfDoc.getPage(page3Index);
-
-    // Draw remaining supplemental info on page 3
-    drawMultilineText(
-      page3,
-      remainingSupplementalLines,
-      PAGE3_FIELDS.supplementalInfo.x,
-      PAGE3_FIELDS.supplementalInfo.y,
-      PAGE3_FIELDS.supplementalInfo.lineHeight,
-      font,
-      FONT_SIZE,
-      PAGE3_FIELDS.supplementalInfo.maxLines
-    );
-    // Signing marks for blocks that overflowed onto page 3.
-    for (const p of continuationFieldPlacements) {
-      await placeAdministrativeSignature(pdfDoc, p.style === 'digital' ? sigFieldSeq++ : 0, page3, p, PAGE3_FIELDS.supplementalInfo);
+  for (const placement of block.fieldPlacements) {
+    const signatureNumber = placement.style === 'digital' ? sigFieldSeq++ : 0;
+    if (placement.page === 'main') {
+      await placeAdministrativeSignature(pdfDoc, signatureNumber, page2, placement, main);
+    } else {
+      if (!page3) throw new Error('The continuation page is missing for this signing block.');
+      await placeAdministrativeSignature(pdfDoc, signatureNumber, page3, placement, PAGE3_FIELDS.supplementalInfo);
     }
   }
 

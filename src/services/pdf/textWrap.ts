@@ -84,7 +84,7 @@ export function wrapTextForForm(
   const lines: string[] = [];
   // Normalize tabs to 4 spaces before any other processing — see
   // TAB_AS_SPACES doc comment above.
-  const paragraphs = text.replace(/\t/g, TAB_AS_SPACES).split('\n');
+  const paragraphs = text.normalize().replace(/\r\n?/g, '\n').replace(/\t/g, TAB_AS_SPACES).split('\n');
 
   for (const para of paragraphs) {
     if (!para.trim()) {

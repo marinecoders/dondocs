@@ -744,7 +744,6 @@ function App() {
           pdfBytes = await generateNavmc11811Pdf(
             resolved,
             navmc11811Template.slice(0),
-            owned.forms!.officialPdfEdition ? { officialEdition: true } : undefined,
           );
         } else {
           // Config-driven forms (form.json): the registry resolves the type,

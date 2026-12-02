@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { generateOfficialPage11Pdf, type Page11StandingDates } from '@/services/pdf/navmc11811Native';
-import type { Navmc11811Data } from '@/stores/formStore';
+import { useFormStore, type Navmc11811Data } from '@/stores/formStore';
 
 const source = readFileSync('public/templates/NAVMC11811 - Administrative Remarks/2014-05/original.pdf');
 const original = new Uint8Array(source).buffer;
@@ -60,4 +60,14 @@ it('rejects draft values that could be lost in the official form', async () => {
   await expect(generateOfficialPage11Pdf({ ...data, signatureBlocks }, original, dates)).rejects.toThrow('only supports the saved signature text');
   await expect(generateOfficialPage11Pdf({ ...data, remarksText: 'Line of text.\n'.repeat(50) }, original, dates)).rejects.toThrow('Shorten the remarks');
   await expect(generateOfficialPage11Pdf(data, new ArrayBuffer(50), dates)).rejects.toThrow('could not be verified');
+});
+
+it('requires the adverse example’s actual counseling date and signers before official download', async () => {
+  const example = useFormStore.getInitialState().navmc11811;
+  await expect(generateOfficialPage11Pdf(example, original, dates)).rejects.toThrow('remaining draft variables');
+  const completed = { ...example, entryDate: '23 Nov 26', signatureBlocks: example.signatureBlocks.map((block, index) => ({
+    ...block,
+    name: index === 0 ? 'Unit commander' : 'Counseled Marine',
+  })) };
+  await expect(generateOfficialPage11Pdf(completed, original, dates)).resolves.toBeInstanceOf(Uint8Array);
 });
