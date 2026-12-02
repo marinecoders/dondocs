@@ -309,15 +309,15 @@ describe('LaTeX generator — semantic fuzz on the subject field', () => {
           // subject, others uppercase it. Either way the original
           // alphanumeric run "FUZZ_..._END" survives modulo case.
           const cleaned = subject.replace(/\s+/g, '').toLowerCase();
-          const texCleaned = tex.replace(/\s+/g, '').toLowerCase();
-          // codeql[js/incomplete-sanitization]: false positive — test code
-          // mirroring the production escape, no untrusted input flows here.
-          if (!texCleaned.includes(cleaned.replace(/_/g, '\\_'))
-              && !texCleaned.includes(cleaned)) {
-            throw new Error(
-              `subject "${subject}" not found in generated tex (sample: ${tex.slice(0, 200)})`
-            );
-          }
+          // A flow word contains the literal token and its breakable rendering.
+          // Prove both spell the same thing before looking for the whole subject.
+          // The fuzz alphabet is alphanumerics, whitespace and escaped underscores.
+          const flowWord = /\\dondocsFlowWord\{((?:[A-Za-z0-9]|\\_)+)\}\{((?:[A-Za-z0-9]|\\_|\\allowbreak\{\})+)\}/g;
+          const texCleaned = tex.replace(flowWord, (_token, whole: string, breakable: string) => {
+            expect(breakable.replaceAll('\\allowbreak{}', '')).toBe(whole);
+            return whole;
+          }).replace(/\s+/g, '').toLowerCase();
+          expect(texCleaned, 'escaped subject ' + JSON.stringify(subject)).toContain(escapeLatex(cleaned));
         }
       ),
       { numRuns: NUM_RUNS }
