@@ -13,14 +13,19 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   for (const [index, label] of ['Page 11', 'Unit Punishment Book', 'Unit Punishment Book'].entries()) {
     await openAddDocuments(workspace);
     await workspace.getByRole('searchbox', { name: 'Search documents to add' }).fill(label);
-    await workspace.getByRole('button', { name: 'Add ' + label, exact: true }).click();
+    const forms = workspace.getByRole('region', { name: 'Forms', exact: true });
+    await forms.getByRole('button', { name: new RegExp(`^Add ${label}(?: |$)`) }).click();
     await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1);
   }
   await packageSection(workspace, 'Overview');
   const details = workspace.getByRole('region', { name: 'Details', exact: true });
   await details.getByText('Share Marine details across forms', { exact: true }).click();
-  await details.getByLabel('1. Page 11', { exact: true }).check();
-  await details.getByLabel('2. Unit Punishment Book', { exact: true }).check();
+  for (const label of ['1. Page 11', '2. Unit Punishment Book']) {
+    const checkbox = details.getByRole('checkbox', { name: label, exact: true });
+    await expect(checkbox).toBeVisible();
+    await checkbox.press('Space');
+    await expect(checkbox).toBeChecked();
+  }
   await details.getByRole('button', { name: 'Link selected forms' }).click();
   const name = details.getByRole('textbox', { name: /Marine name \(last/ });
   await name.fill('De La Cruz, Ana Maria, Jo');
