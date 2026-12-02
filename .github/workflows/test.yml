@@ -539,7 +539,6 @@ jobs:
       - run: npm ci
       - run: bash scripts/ci-use-ubuntu-archive.sh
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -562,6 +561,9 @@ jobs:
           esac
           npm ci
           npm run build
+      # At equal versions, the update prompt compares production build times.
+      # Build the candidate last so it is newer than the previous release.
+      - run: npm run build
       - name: verify upgrade
         run: npm run test:upgrade
         env:
