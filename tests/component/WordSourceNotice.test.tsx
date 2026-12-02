@@ -80,3 +80,13 @@ it.each([false, true])('requires a fresh gesture and checks policy again before 
     expect(triggerDownload).toHaveBeenCalledWith(expect.any(Blob), 'original.docx');
   }
 });
+
+it('offers a fresh save gesture on iOS even when activation reports active', async () => {
+  await imported('original.docx');
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', userActivation: { isActive: true } });
+  fireEvent.click(screen.getByRole('button', { name: 'Download original Word file' }));
+  const save = await screen.findByRole('button', { name: 'Save original Word file' });
+  expect(triggerDownload).not.toHaveBeenCalled();
+  fireEvent.click(save);
+  expect(triggerDownload).toHaveBeenCalledWith(expect.any(Blob), 'original.docx');
+});

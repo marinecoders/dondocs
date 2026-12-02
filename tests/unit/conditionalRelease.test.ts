@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getExportDeploymentPolicy } from '@/config/classification';
 import { maintainedPackageAction } from '@/lib/maintainedPackageActions';
 import { listConditionalPackageInstances } from '@/lib/packageConditional';
 import { compileFormDefinition, validateAnswers } from '@/services/forms/model';
@@ -17,6 +18,12 @@ vi.mock('@/components/pdf/pdfConfig', async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 const directory = 'public/templates/dd/0368/2024-11-26';
+
+async function fetchPublicFile(url: string) {
+  const path = decodeURIComponent(new URL(url, 'https://test.invalid').pathname);
+  if (path === '/classification.config.json') return Response.json(null);
+  return new Response(new Uint8Array(await readFile('public' + path)));
+}
 
 it('fills the official two-page PDF and reopens the same named answers and four signature boxes', async () => {
   const original = await readFile(directory + '/original.pdf');
@@ -57,7 +64,7 @@ it('checks all five printed dates in the editor, including leap days', async () 
 });
 
 it('selects the request, returned decision, and final records independently by stage', async () => {
-  vi.stubGlobal('fetch', async (url: string) => new Response(new Uint8Array(await readFile('public' + new URL(url, 'https://test.invalid').pathname))));
+  vi.stubGlobal('fetch', fetchPublicFile);
   const template = await maintainedPackageAction('conditional-release');
   const request = ['request-letter', 'endorsement', 'request'];
   for (const [stage, expected] of Object.entries({ request, approved: [...request, 'decision-form'],
@@ -71,12 +78,10 @@ it('selects the request, returned decision, and final records independently by s
 it('checks the signing date for the selected signature against the exact request PDF', async () => {
   const { getPackageRevision } = await import('@/lib/actionPackages');
   const { startConditionalPackage } = await import('@/lib/packageConditional');
-  const { resolveExportDeploymentPolicy } = await import('@/lib/exportDeploymentPolicy');
   const { checkPackageSigningPrerequisites } = await import('@/lib/packageSigningPrerequisites');
-  vi.stubGlobal('fetch', async (url: string) =>
-    new Response(new Uint8Array(await readFile('public' + decodeURIComponent(new URL(url, 'https://test.invalid').pathname)))));
+  vi.stubGlobal('fetch', fetchPublicFile);
   const template = await maintainedPackageAction('conditional-release');
-  const policy = resolveExportDeploymentPolicy({ hostname: 'localhost', environment: null, runtime: { status: 'absent' } });
+  const policy = await getExportDeploymentPolicy(undefined, true);
   const revision = getPackageRevision(await startConditionalPackage(template, policy, undefined, () => true));
   const request = revision.templateState!.instances.find(instance => instance.memberKey === 'request')!;
   const definition = compileFormDefinition(JSON.parse(await readFile(directory + '/form.json', 'utf8')));
@@ -139,11 +144,10 @@ it('compares the certification copy with the saved request and decision before d
   const { captureOriginalPackageMember } = await import('@/lib/actionPackageAssets');
   const { getPackageRevision } = await import('@/lib/actionPackages');
   const { startConditionalPackage } = await import('@/lib/packageConditional');
-  const { resolveExportDeploymentPolicy } = await import('@/lib/exportDeploymentPolicy');
   const { verifyRevisionForEvidence } = await import('@/lib/packageRequirements');
-  vi.stubGlobal('fetch', async (url: string) => new Response(new Uint8Array(await readFile('public' + decodeURIComponent(new URL(url, 'https://test.invalid').pathname)))));
+  vi.stubGlobal('fetch', fetchPublicFile);
   const template = await maintainedPackageAction('conditional-release');
-  const policy = resolveExportDeploymentPolicy({ hostname: 'localhost', environment: null, runtime: { status: 'absent' } });
+  const policy = await getExportDeploymentPolicy(undefined, true);
   const revision = getPackageRevision(await startConditionalPackage(template, policy, undefined, () => true));
   const rule = template.members.find(m => m.key === 'notification')!.completion!;
   expect(rule.signatureFields).toEqual(['member[0]', 'recruiter[0]', 'ao[0]', 'SignatureField1[0]'].map(name => 'form1[0].#subform[0].' + name));

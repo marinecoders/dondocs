@@ -255,6 +255,7 @@ function PackageDialog({
   } | null>(null);
   const importPackageRef = useRef<HTMLInputElement>(null);
   const undoTrashRef = useRef<HTMLButtonElement>(null);
+  const libraryFocusAfterTrash = useRef<{ restoredId?: string } | null>(null);
   const [trashedPackage, setTrashedPackage] = useState<ActionPackage>();
   const [importedPackageInTrash, setImportedPackageInTrash] = useState<ActionPackage>();
   const [inventoryFailure, setInventoryFailure] = useState('');
@@ -430,6 +431,20 @@ function PackageDialog({
     setRevisionId(next.currentRevisionId);
   }
   const library = libraryOpen || !record && !creating;
+  useEffect(() => {
+    const target = libraryFocusAfterTrash.current;
+    if (!target || !library || busy || pendingPackageEdits) return;
+    const frame = requestAnimationFrame(() => {
+      libraryFocusAfterTrash.current = null;
+      if (!target.restoredId) {
+        undoTrashRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      const row = dialogRoot.current?.querySelector<HTMLButtonElement>(`button[data-package-id="${CSS.escape(target.restoredId)}"]`);
+      (row ?? dialogRoot.current?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [library, busy, pendingPackageEdits, trashedPackage]);
   const selectedRetainedOutput = selectedRetainedOutputId
     ? revision?.outputs.find(output => output.id === selectedRetainedOutputId) : revision?.outputs.at(-1);
   const missingRetainedOutput = !!selectedRetainedOutputId && !selectedRetainedOutput;
@@ -1157,11 +1172,7 @@ function PackageDialog({
                   setRecords(previous => [...previous.filter(item => item.id !== restored.id), restored]);
                   setTrashedPackage(undefined);
                   setNotice(`Restored “${restored.name}”.`);
-                  requestAnimationFrame(() => {
-                    const library = dialogRoot.current;
-                    const row = library?.querySelector<HTMLButtonElement>(`button[data-package-id="${CSS.escape(restored.id)}"]`);
-                    (row ?? library?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
-                  });
+                  libraryFocusAfterTrash.current = { restoredId: restored.id };
                 })}>Undo moving {trashedPackage.name} to Trash</Button>}
                 {inventoryFailure ? <div className="space-y-3">
                   <h1 className="text-2xl font-semibold">Packages</h1>
@@ -1182,7 +1193,7 @@ function PackageDialog({
                     setTrashedPackage(await setPackageTrashed(value, true, operation.current?.signal));
                     setRecords(previous => previous.filter(item => item.id !== value.id));
                     setNotice(`Moved “${value.name}” to Trash.`);
-                    requestAnimationFrame(() => undoTrashRef.current?.focus());
+                    libraryFocusAfterTrash.current = {};
                   })}
                   onNextAction={(value, signingId) => void run(async () => {
                     const latest = await selectLatest(value);

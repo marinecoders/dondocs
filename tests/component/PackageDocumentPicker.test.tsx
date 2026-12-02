@@ -23,7 +23,7 @@ it('browses a large catalog in pages and can add the last form directly by numbe
   expect(visible()).toBeGreaterThan(first);
   const input = screen.getByRole('searchbox', { name: 'Search documents to add' });
   fireEvent.change(input, { target: { value: 'TR-1999' } });
-  fireEvent.click(forms.getByRole('button', { name: 'Add Training worksheet 1999' }));
+  fireEvent.click(forms.getByRole('button', { name: 'Add Training worksheet 1999 TR 1999' }));
   expect(add).toHaveBeenCalledWith('training_1999', 'Training worksheet 1999');
   fireEvent.change(input, { target: { value: '' } });
   expect(visible()).toBe(first);

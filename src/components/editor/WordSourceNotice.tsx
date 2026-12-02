@@ -4,6 +4,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { useDocumentStore } from '@/stores/documentStore';
 import { loadAttachment } from '@/lib/attachments';
 import { triggerDownload } from '@/lib/encoding';
+import { getDeviceInfo } from '@/utils/device';
 import { readRetainedWordSource, WORD_DOCUMENT_TYPE } from '@/services/docx/import/readWord';
 import { assertRetainedTextPolicy } from '@/lib/retainedDocumentTextPolicy';
 import { getExportDeploymentPolicy, getExportDeploymentPolicySync } from '@/config/classification';
@@ -45,7 +46,7 @@ export function WordSourceNotice() {
       assertRetainedTextPolicy([source.name, original.retainedText], await getExportDeploymentPolicy(undefined, true));
       if (!mounted.current || !isCurrentDocumentTask(task)) return;
       const file = new Blob([data], { type: WORD_DOCUMENT_TYPE });
-      if (navigator.userActivation?.isActive === false) {
+      if (getDeviceInfo().isIOS || navigator.userActivation?.isActive === false) {
         setPrepared({ task, file, owner: source, text: original.retainedText });
         return;
       }

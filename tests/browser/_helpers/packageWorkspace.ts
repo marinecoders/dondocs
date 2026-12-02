@@ -128,7 +128,8 @@ export async function blockedPackagePdf(dialog: Locator) {
   await packageSection(dialog, 'Delivery');
   const back = dialog.getByRole('button', { name: 'Back to export options', exact: true });
   if (await back.isVisible()) await back.click();
-  await dialog.getByRole('button', { name: 'Combined PDF' }).click();
+  const formats = dialog.getByRole('group', { name: 'What are you preparing?', exact: true });
+  await formats.getByRole('button', { name: 'Make a reading copy Combined PDF', exact: true }).click();
   const action = dialog.getByRole('group', { name: 'Next delivery action' });
   await expect(action.getByRole('button')).toBeEnabled();
   await expect(dialog.getByRole('button', { name: 'Prepare PDF', exact: true })).toHaveCount(0);
@@ -143,7 +144,11 @@ export async function preparePackageExport(dialog: Locator, mode: 'pdf' | 'edita
   const cancel = dialog.getByRole('button', { name: 'Cancel export', exact: true });
   if (await cancel.isVisible()) await cancel.click();
   if (mode === 'pdf' || mode === 'editable') {
-    await dialog.getByRole('button', { name: mode === 'pdf' ? 'Combined PDF' : 'Editable package' }).click();
+    const formats = dialog.getByRole('group', { name: 'What are you preparing?', exact: true });
+    await formats.getByRole('button', {
+      name: mode === 'pdf' ? 'Make a reading copy Combined PDF' : 'Continue editing elsewhere Editable package',
+      exact: true,
+    }).click();
     await dialog.getByRole('button', { name: mode === 'pdf' ? 'Prepare PDF' : 'Prepare editable package', exact: true }).click();
   } else {
     if (expandTools) await expandPackageTools(dialog);
