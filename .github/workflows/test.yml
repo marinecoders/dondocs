@@ -169,8 +169,10 @@ jobs:
         # intentional feature growth and review its module graph in the same PR.
         # Keep the limit close to the observed total so accidental dependencies,
         # test imports, duplicated modules and tree-shaking regressions fail CI.
+        # Offline NAVMC Unicode export adds ~1.28 MB on demand (Liberation Serif
+        # 525 KB and fontkit 756 KB). The measured stacked build totals 8.66 MB.
         run: |
-          BUDGET_BYTES=7350000
+          BUDGET_BYTES=8725000
           TOTAL=$(find dist/assets -name "*.js" -exec stat -c %s {} \; | awk '{s+=$1} END {print s+0}')
           echo "Total dist/assets JS: $TOTAL bytes (budget: $BUDGET_BYTES)"
           if [ "$TOTAL" -gt "$BUDGET_BYTES" ]; then
