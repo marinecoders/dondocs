@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.427]
+
+### Fixed
+
+- Leave the date blank on standard letters explicitly marked for later signing.
+
 ## [1.3.426]
 
 ### Fixed

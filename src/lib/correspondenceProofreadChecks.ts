@@ -8,6 +8,7 @@ import { enclosureStartNumber, isEndorsement } from './endorsement';
 import { inspectEnclosureCitations } from './enclosureCitations';
 import { safeUrl } from './url-safety';
 import { unfilled } from './requiredField';
+import { leavesDateForSigning } from './letterSigningDate';
 import { deriveOverallClassLevel } from './overallClassification';
 import { canAppendEndorsement, hasEndorsementContent } from './appendedEndorsement';
 import { FIRST_ENDORSEMENT_EDITOR_ID, additionalEndorsementEditorId } from './endorsementEditorIds';
@@ -52,7 +53,8 @@ export function additionalProofreadFindings(source: ProofreadSource, catalog?: R
     : config.uiMode === 'joint' ? 'joint' : config.uiMode === 'joint_memo' ? 'joint_memo'
       : config.uiMode === 'executive' ? 'executive' : 'addressing';
   // Executive dates may be reserved for the signing office (Ch 12).
-  const reviewDates = source.docType !== 'coordination_page' && source.docType !== 'executive_correspondence' && config.uiMode !== 'executive';
+  const reviewDates = source.docType !== 'coordination_page' && source.docType !== 'executive_correspondence' && config.uiMode !== 'executive'
+    && !leavesDateForSigning(source.docType, data);
   for (const [field, label] of reviewDates ? dateFields : []) {
     if (unfilled(data[field])) add(`date:${field}`, `${label} is empty`,
       'Enter the date when it is known, or deliberately leave space for dating at signature.',

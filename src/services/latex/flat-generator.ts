@@ -49,6 +49,7 @@ import { formatViaLines } from '@/lib/viaLines';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { wordCopyToPageTypes } from '@/lib/correspondencePageBreaks';
 import { withReplyContact } from '@/lib/replyContact';
+import { leavesDateForSigning } from '@/lib/letterSigningDate';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
 import { documentDistributionStatement } from './distributionStatement';
 import { safeUrl } from '@/lib/url-safety';
@@ -1954,6 +1955,7 @@ export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, 
   wordProofreadBookmarks?: ReadonlyMap<string, number>,
 ): string {
   store = withReplyContact(routeActionAddressees(store));
+  if (leavesDateForSigning(store.docType, store.formData)) store = { ...store, formData: { ...store.formData, date: '' } };
   if (store.docType === 'technical_volume' || store.docType === 'tm_ietm_front_matter') {
     throw new Error('This publication uses configuration fragments and a native Word renderer.');
   }

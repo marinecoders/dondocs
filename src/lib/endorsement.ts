@@ -13,6 +13,8 @@ import type { DocumentData } from '@/types/document';
 
 // A structural subset of SerializedSession — accepting a loose shape keeps this a
 // leaf module (no dependency on the document store's types).
+import { leavesDateForSigning } from './letterSigningDate';
+
 export interface BasicLetterLike {
   docType: string;
   formData?: {
@@ -24,6 +26,7 @@ export interface BasicLetterLike {
     basicLetterId?: string;
     serial?: string;
     date?: string;
+    dateAtSigning?: boolean;
   };
 }
 
@@ -140,7 +143,7 @@ export function composeBasicLetterId(session: BasicLetterLike): string {
   const originator = usable(fd.from) || usable(fd.unitLine1);
   const ssic = usable(fd.ssic);
   const serial = usable(fd.serial);
-  const date = usable(fd.date);
+  const date = leavesDateForSigning(session.docType, fd) ? '' : usable(fd.date);
 
   const parts: string[] = [];
   if (originator) parts.push(originator);

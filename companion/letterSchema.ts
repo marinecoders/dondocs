@@ -142,6 +142,7 @@ export const letterSchema = z.object({
   date: z.string().optional()
     .describe('Defaults to today in the format the type prescribes: "8 Aug 26" for letters and memoranda, "August 8, 2026" for business and executive correspondence. Match that form if you supply one.'),
   originatorCode: z.string().optional(),
+  dateAtSigning: z.boolean().optional().describe('Leave the date blank on standard-letter correspondence awaiting later signing.'),
 
   manualFrontMatter: manualFrontMatterInputSchema.optional(),
   volume: publicationVolumeSchema.optional().describe('Complete chapter, appendix, glossary and change-record structure for technical_volume. Body blocks refer to its section IDs.'),

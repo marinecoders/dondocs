@@ -8,6 +8,7 @@ import { bodyTableSchema } from '@/lib/bodyTable';
 import { hasBodyCaption } from '@/lib/bodyCaption';
 import { resolveAppendedEndorsements } from '@/lib/appendedEndorsement';
 import { windowEnvelopeLayout } from '@/lib/windowEnvelope';
+import { leavesDateForSigning } from '@/lib/letterSigningDate';
 import type { TaggedCorrespondenceSource } from './correspondence';
 
 const TAGGED_LAYOUTS = {
@@ -53,7 +54,8 @@ export function taggedCorrespondenceIssues(source: TaggedCorrespondenceSource, r
   } else {
     const multipleAddress = source.docType === 'multiple_address_letter';
     const hasRecipients = paintsText(to) || multipleAddress && source.distributions.length > 0;
-    if (!paintsText(subject) || !paintsText(date) || !paintsText(from) || !hasRecipients) {
+    if (!paintsText(subject) || !paintsText(from) || !hasRecipients
+      || (!leavesDateForSigning(source.docType, source.formData) && !paintsText(date))) {
       issues.push(multipleAddress
         ? 'Complete the subject, date, From and either To or Distribution before tagged export.'
         : 'Complete the subject, date, From and To fields before tagged export.');

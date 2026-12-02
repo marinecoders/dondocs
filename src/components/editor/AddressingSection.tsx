@@ -27,6 +27,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { unfilled } from '@/lib/requiredField';
 import { windowEnvelopeAddress, windowEnvelopeLayout } from '@/lib/windowEnvelope';
 import { usesBasicLetterContinuation } from '@/lib/pageNumbering';
+import { canDeferLetterDate, leavesDateForSigning } from '@/lib/letterSigningDate';
 import { RequiredMark } from '@/components/ui/required-mark';
 import { SSICLookupModal } from '@/components/modals/SSICLookupModal';
 import { UnitLookupModal } from '@/components/modals/UnitLookupModal';
@@ -312,14 +313,21 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                   />
                 </div>
                 <div className="space-y-2" data-preview-input-category="senderSymbols">
-                  <Label htmlFor="date">Date</Label>
-                  <DatePicker
+                  {!leavesDateForSigning(docType, formData) && <>
+                    <Label htmlFor="date">Date</Label>
+                    <DatePicker
                     id="date"
                     placeholder=""
                     value={formData.date || ''}
                     onChange={(value) => setField('date', value)}
                     dateFormat={dateFormat}
-                  />
+                    />
+                  </>}
+                  {canDeferLetterDate(docType) && <div className="flex items-center gap-2">
+                    <Checkbox id="dateAtSigning" checked={!!formData.dateAtSigning}
+                      onCheckedChange={checked => setField('dateAtSigning', checked === true)} />
+                    <Label htmlFor="dateAtSigning">Leave blank until signing</Label>
+                  </div>}
                 </div>
               </div>
 
