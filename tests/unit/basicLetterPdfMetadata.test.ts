@@ -57,6 +57,11 @@ it('leaves ambiguous counters and non-text openings for author entry', async () 
   expect(details).toMatchObject({ ssic: '5216', subject: 'TRAINING RECORDS' });
   expect(details.startingReferenceLetter).toBeUndefined();
   expect(details.startingEnclosureNumber).toBeUndefined();
+  const inline = await readBasicLetterPdf(await makePdf([
+    [...opening, 'Ref: (z) First text (aa) Second text', 'Encl: (5) First text (6) Second text', '', '1. Body'],
+  ]));
+  expect(inline.startingReferenceLetter).toBeUndefined();
+  expect(inline.startingEnclosureNumber).toBeUndefined();
   expect(await readBasicLetterPdf(await makePdf([[], opening]))).toEqual({});
 });
 

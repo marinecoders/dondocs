@@ -216,20 +216,29 @@ function parseIdentification(preHeader: string[]): Pick<ParsedLetter, 'ssic' | '
 const SOURCE_REFERENCE = /^\(([a-z]{1,12}|a\d+)\)\s+\S/i;
 const SOURCE_ENCLOSURE = /^\(([1-9]\d*)\)\s+\S/;
 
-function lastPrintedLabel(lines: readonly string[], pattern: RegExp, indexOf: (label: string) => number | undefined): number | undefined {
+function lastPrintedLabel(
+  lines: readonly string[],
+  pattern: RegExp,
+  indexOf: (label: string) => number | undefined,
+  expectedCount: number,
+): number | undefined {
   const [first, ...rest] = lines.filter(Boolean);
   const label = first?.match(pattern)?.[1];
   if (!label) return undefined;
   let last = indexOf(label);
   if (!Number.isSafeInteger(last) || last === undefined) return undefined;
+  let count = 1;
   for (const line of rest) {
     const marker = line.match(pattern)?.[1];
     if (!marker) continue; // A wrapped title has no independent label.
     const next = indexOf(marker);
-    if (next !== last + 1) return undefined;
+    if (next !== last + 1 || !Number.isSafeInteger(next)) return undefined;
     last = next;
+    count++;
   }
-  return last;
+  // A second marker within a single printed line could be an inline
+  // citation or an item. Leave that sequence for the author to confirm.
+  return count === expectedCount ? last : undefined;
 }
 
 export function parseNavalLetter(rawText: string, options: { printedSource?: boolean } = {}): ParsedLetter {
@@ -308,8 +317,8 @@ export function parseNavalLetter(rawText: string, options: { printedSource?: boo
       const inheritedId = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+endorsement\s+on\s+(.+)$/i.exec(header)?.[1];
       result.sourceFacts = {
         basicLetterId: inheritedId,
-        lastReferenceIndex: lastPrintedLabel(fields.ref ?? [], SOURCE_REFERENCE, referenceLetterIndex),
-        lastEnclosureNumber: lastPrintedLabel(fields.encl ?? [], SOURCE_ENCLOSURE, Number),
+        lastReferenceIndex: lastPrintedLabel(fields.ref ?? [], SOURCE_REFERENCE, referenceLetterIndex, result.references.length),
+        lastEnclosureNumber: lastPrintedLabel(fields.encl ?? [], SOURCE_ENCLOSURE, Number, result.enclosures.length),
       };
     }
   }
