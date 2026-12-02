@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import base from './playwright.config';
 
+// A second WebKit context contends with PDF rendering on the CI runner.
+// Keep each WebKit project serial even when Chromium and Firefox use two workers.
+const webkitScheduling = { fullyParallel: false, workers: 1 };
+
 // Keep application browser checks independent of the two-build upgrade harness.
 export default defineConfig({
   ...base,
@@ -25,13 +29,14 @@ export default defineConfig({
     { name: 'chrome', use: { browserName: 'chromium', channel: 'chrome' } },
     { name: 'msedge', use: { browserName: 'chromium', channel: 'msedge' } },
     { name: 'firefox', use: { browserName: 'firefox' } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'webkit', ...webkitScheduling, use: { ...devices['Desktop Safari'] } },
     { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } },
-    { name: 'mobile-safari', use: { ...devices['iPhone 13'] } },
+    { name: 'mobile-safari', ...webkitScheduling, use: { ...devices['iPhone 13'] } },
     // iPadOS can send a desktop Mac UA while retaining touch support.
-    { name: 'ipad-safari', use: { ...devices['iPad Pro 11'], userAgent: devices['Desktop Safari'].userAgent } },
+    { name: 'ipad-safari', ...webkitScheduling, use: { ...devices['iPad Pro 11'], userAgent: devices['Desktop Safari'].userAgent } },
     {
       name: 'mobile-chrome-ios',
+      ...webkitScheduling,
       use: {
         ...devices['iPhone 13'],
         userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/135.0.7049.83 Mobile/15E148 Safari/604.1',

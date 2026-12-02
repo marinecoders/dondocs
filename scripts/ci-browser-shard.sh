@@ -10,19 +10,16 @@ fi
 index=${BASH_REMATCH[1]}
 total=${BASH_REMATCH[2]}
 
-# Interleave whole spec files so adjacent PDF-heavy specs are spread across
-# jobs. A spec stays on one shard, including any serial suites and hooks.
+# Assign whole specs to the currently smallest shard, starting with the specs
+# that have the most tests. Keeping a spec intact preserves its serial hooks.
 # Playwright --test-list accepts spec paths directly.
 FORCE_COLOR=0 npm run --silent test:browser -- --project="$project" --list --reporter=list |
-  awk -F ' › ' -v project="  [$project]" -v offset="$((index - 1))" -v total="$total" '
+  awk -F ' › ' -v project="  [$project]" -v shard="$index" -v total="$total" '
     $1 == project {
       tests++
       file = $2
       sub(/:[0-9]+:[0-9]+$/, "", file)
-      if (!seen[file]++ && files++ % total == offset) {
-        print file
-        selected++
-      }
+      if (!count[file]++) ordered[++files] = file
     }
     /^Total: / {
       split($0, summary, " ")
@@ -30,9 +27,23 @@ FORCE_COLOR=0 npm run --silent test:browser -- --project="$project" --list --rep
       expectedFiles = summary[5]
     }
     END {
-      if (!selected || tests != expectedTests || files != expectedFiles) {
+      if (files < total || tests != expectedTests || files != expectedFiles) {
         print "Could not select browser specs for this shard" > "/dev/stderr"
         exit 1
       }
+
+      for (assigned = 0; assigned < files; assigned++) {
+        largest = ""
+        for (i = 1; i <= files; i++) {
+          file = ordered[i]
+          if (!owner[file] && (largest == "" || count[file] > count[largest])) largest = file
+        }
+        smallest = 1
+        for (i = 2; i <= total; i++) if (load[i] < load[smallest]) smallest = i
+        owner[largest] = smallest
+        load[smallest] += count[largest]
+      }
+
+      for (i = 1; i <= files; i++) if (owner[ordered[i]] == shard) print ordered[i]
     }
   '
