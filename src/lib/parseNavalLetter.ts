@@ -30,6 +30,8 @@ export interface ParsedLetter {
   /** Reference titles in order, with source labels when they differ from (a), (b), and so on. */
   references: string[];
   referenceLabels?: string[];
+  /** Explicit printed labels for the endorsement upload, only when dependable. */
+  sourceFacts?: { basicLetterId?: string; lastReferenceIndex?: number; lastEnclosureNumber?: number };
   /** Enclosure titles in order; numbering is positional in the store. */
   enclosures: string[];
   /** "Copy to" recipients, one per entry. */
@@ -176,7 +178,7 @@ function parseSignature(line: string): ParsedLetter['signature'] | null {
 // SSIC: a standalone 4–5 digit code (optionally with a subcode like 5216.5).
 const SSIC_RE = /^\d{4,5}(?:\.\d+)?$/;
 // Serial: "Ser 1710/024", "Ser 024", or a bare "1710/024".
-const SERIAL_RE = /^(?:ser\s+)?(\d+(?:\/\d+)?)$/i;
+const SERIAL_RE = /^(?:ser\s+)?((?:[a-z\d][a-z\d.-]*\/(?:ts|s|c)?)?\d+)$/i;
 // Military date "4 Jan 26" / "15 January 2025", or "January 4, 2026".
 const DATE_RE =
   /^(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})$/;
@@ -211,7 +213,26 @@ function parseIdentification(preHeader: string[]): Pick<ParsedLetter, 'ssic' | '
   return out;
 }
 
-export function parseNavalLetter(rawText: string): ParsedLetter {
+const SOURCE_REFERENCE = /^\(([a-z]{1,12}|a\d+)\)\s+\S/i;
+const SOURCE_ENCLOSURE = /^\(([1-9]\d*)\)\s+\S/;
+
+function lastPrintedLabel(lines: readonly string[], pattern: RegExp, indexOf: (label: string) => number | undefined): number | undefined {
+  const [first, ...rest] = lines.filter(Boolean);
+  const label = first?.match(pattern)?.[1];
+  if (!label) return undefined;
+  let last = indexOf(label);
+  if (!Number.isSafeInteger(last) || last === undefined) return undefined;
+  for (const line of rest) {
+    const marker = line.match(pattern)?.[1];
+    if (!marker) continue; // A wrapped title has no independent label.
+    const next = indexOf(marker);
+    if (next !== last + 1) return undefined;
+    last = next;
+  }
+  return last;
+}
+
+export function parseNavalLetter(rawText: string, options: { printedSource?: boolean } = {}): ParsedLetter {
   const lines = rawText
     .replace(/\r\n?/g, '\n')
     .split('\n')
@@ -226,18 +247,23 @@ export function parseNavalLetter(rawText: string): ParsedLetter {
   let bodyStart = firstHeaderIdx === -1 ? 0 : lines.length;
 
   if (firstHeaderIdx !== -1) {
-    Object.assign(result, parseIdentification(lines.slice(0, firstHeaderIdx)));
+    const preHeader = lines.slice(0, firstHeaderIdx);
+    Object.assign(result, parseIdentification(preHeader));
 
     // Walk the header, accumulating each field's value across continuation lines.
     const fields: Record<string, string[]> = {};
     let current: string | null = null;
+    let afterGap = false;
 
     for (let i = firstHeaderIdx; i < lines.length; i++) {
       const line = lines[i];
       const label = headerLabelOf(line);
       if (label) {
+        const value = afterColon(line);
+        if (options.printedSource && label === 'subject' && fields.subject?.[0] === value) continue;
         current = label;
-        fields[label] = [afterColon(line)];
+        afterGap = false;
+        fields[label] = [value];
         continue;
       }
       // The first top-level "N." paragraph ends the header and starts the body.
@@ -248,8 +274,18 @@ export function parseNavalLetter(rawText: string): ParsedLetter {
       }
       // Blank lines don't close a field (values may wrap); non-label content
       // continues the current field.
-      if (!line.trim()) continue;
-      if (current) fields[current].push(line.trim());
+      const text = line.trim();
+      if (!text) { afterGap = true; continue; }
+      if (options.printedSource && afterGap) {
+        // A repeated page number is not a heading continuation. A fresh
+        // unlabelled block after a paragraph gap is the unnumbered body.
+        if (/^\d{1,5}$/.test(text)) continue;
+        const nextItem = current === 'ref' && SOURCE_REFERENCE.test(text)
+          || current === 'encl' && SOURCE_ENCLOSURE.test(text);
+        if (!nextItem) { bodyStart = i; break; }
+      }
+      afterGap = false;
+      if (current) fields[current].push(text);
     }
 
     const joinField = (key: string) =>
@@ -267,6 +303,15 @@ export function parseNavalLetter(rawText: string): ParsedLetter {
     }
     if (fields.ref) Object.assign(result, splitReferenceItems(fields.ref.filter(Boolean).join(' ')));
     if (fields.encl) result.enclosures = splitLabeledItems(fields.encl.join(' '));
+    if (options.printedSource) {
+      const header = preHeader.map(line => line.trim()).filter(Boolean).join(' ');
+      const inheritedId = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+endorsement\s+on\s+(.+)$/i.exec(header)?.[1];
+      result.sourceFacts = {
+        basicLetterId: inheritedId,
+        lastReferenceIndex: lastPrintedLabel(fields.ref ?? [], SOURCE_REFERENCE, referenceLetterIndex),
+        lastEnclosureNumber: lastPrintedLabel(fields.encl ?? [], SOURCE_ENCLOSURE, Number),
+      };
+    }
   }
 
   // ── 2. Body paragraphs + signature (always, header or not) ──

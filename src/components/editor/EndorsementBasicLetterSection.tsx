@@ -2,6 +2,7 @@ import { showAppConfirm } from '@/stores/alertStore';
 import { beginDocumentTask, isCurrentDocumentTask } from '@/lib/documentTask';
 import { useCallback, useMemo, useState } from 'react';
 import { runFileImport } from '@/lib/fileImports';
+import { missingBasicLetterPdfFields, readBasicLetterPdf } from '@/lib/basicLetterPdf';
 import { FileStack, Search, Upload, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -184,24 +185,32 @@ export function EndorsementBasicLetterSection({ countPages }: { countPages?: Cou
         if (!check.ok) { setUploadError(check.error); return; }
         if (check.pageImages && !await showAppConfirm({ title: 'Include PDF pages as images?', message: pdfImageCopyNotice(check.imageCopyReason), confirmLabel: 'Include page images' })) return;
         if (!ownsFile()) return;
+        const metadata = check.pageImages ? {} : await readBasicLetterPdf(data).catch(() => ({}));
+        if (!ownsFile()) return;
         await withAttachmentStaging(async () => {
           if (!ownsFile()) return;
           const fileRef = await persistAttachment({ name: file.name, size: file.size, type: file.type }, data);
           if (!ownsFile()) return;
           setUploadError(null);
-          setField('basicLetterFile', { name: file.name, size: file.size, data });
-          setField('basicLetterFileRef', fileRef);
           const fd = useDocumentStore.getState().formData;
-          if (!fd.startingPageNumber || fd.startingPageNumber <= 1) {
-            setField('startingPageNumber', check.pageCount + 1);
-            if (!fd.pageNumbering || fd.pageNumbering === 'none') setField('pageNumbering', 'simple');
-          }
+          const { startingReferenceLetter, ...fields } = missingBasicLetterPdfFields(metadata, fd);
+          const usePageCount = !fd.startingPageNumber || fd.startingPageNumber <= 1;
+          setFormData({
+            ...fields,
+            basicLetterFile: { name: file.name, size: file.size, data },
+            basicLetterFileRef: fileRef,
+            ...(usePageCount ? { startingPageNumber: check.pageCount + 1 } : {}),
+            ...(usePageCount && (!fd.pageNumbering || fd.pageNumbering === 'none') ? { pageNumbering: 'simple' } : {}),
+          });
+          // The store can decline a conflicting reference renumbering. Keep
+          // the file and other inherited fields independent of that decision.
+          if (startingReferenceLetter) setField('startingReferenceLetter', startingReferenceLetter);
         });
       } catch (error) {
         if (ownsFile()) setUploadError(error instanceof Error ? error.message : 'Could not read this PDF.');
       }
     }),
-    [setField]
+    [setField, setFormData]
   );
 
   const removeBasicLetterFile = useCallback(() => {
@@ -267,8 +276,9 @@ export function EndorsementBasicLetterSection({ countPages }: { countPages?: Cou
               {isNewPage ? (
                 <p className="text-xs text-muted-foreground">
                   The pages get assembled ahead of your endorsement in the exported
-                  PDF (SECNAV M-5216.5 Ch 9). PDF export only — the Word file
-                  contains the endorsement alone.
+                  PDF (SECNAV M-5216.5 Ch 9). The upload fills blank identifiers and
+                  continuation fields when readable. For scans, enter the source details
+                  below. Word export contains the endorsement alone.
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">

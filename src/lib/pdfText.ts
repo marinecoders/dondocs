@@ -31,7 +31,7 @@ const LINE_TOLERANCE_RATIO = 0.5;
 
 /** Group positioned fragments on one page into left-to-right lines, top-down.
  *  Exported for unit testing without a live pdf.js document. */
-export function itemsToLines(items: PositionedItem[]): string[] {
+export function itemsToLines(items: PositionedItem[], keepParagraphGaps = false): string[] {
   if (items.length === 0) return [];
   // Top-to-bottom (PDF Y grows upward), then left-to-right within a line.
   const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
@@ -58,6 +58,8 @@ export function itemsToLines(items: PositionedItem[]): string[] {
       bucket.push(it);
     } else {
       flush();
+      const lineHeight = Math.max(bucket[0].height || 10, it.height || 10);
+      if (keepParagraphGaps && bucketY - it.y > lineHeight * 1.8) lines.push('');
       bucket = [it];
       bucketY = it.y;
     }
@@ -71,7 +73,10 @@ export function itemsToLines(items: PositionedItem[]): string[] {
  * with a blank line so the parser sees page breaks as paragraph boundaries.
  * Returns `''` for a PDF with no text layer.
  */
-export async function extractPdfText(data: Uint8Array | ArrayBuffer): Promise<string> {
+export async function extractPdfText(
+  data: Uint8Array | ArrayBuffer,
+  options: { printedSource?: boolean } = {},
+): Promise<string> {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const doc = await pdfjs.getDocument({ data: bytes, ...HARDENED_PDF_OPTIONS }).promise;
   try {
@@ -87,8 +92,10 @@ export async function extractPdfText(data: Uint8Array | ArrayBuffer): Promise<st
           y: it.transform[5],
           height: Math.abs(it.transform[3]) || it.height || 10,
         }));
-      pageLines.push(itemsToLines(items));
+      const lines = itemsToLines(items, options.printedSource);
       page.cleanup();
+      if (options.printedSource && n === 1 && !lines.some(line => line.trim())) return '';
+      pageLines.push(lines);
     }
     return pageLines.map((lines) => lines.join('\n')).join('\n\n').trim();
   } finally {
