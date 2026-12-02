@@ -31,7 +31,8 @@ describe('getEditorSections — false-positive section fixes', () => {
 
   it('information_memorandum (executive) omits signature', () => {
     const x = ids('information_memorandum');
-    expect(x[0]).toBe('executive');
+    expect(x.slice(0, 2)).toEqual(['letterhead', 'executive']);
+    expect(x).toContain('enclosures');
     expect(x).not.toContain('signature');
   });
 
