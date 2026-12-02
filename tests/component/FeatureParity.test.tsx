@@ -21,6 +21,7 @@ import { volumeFixture } from '../_helpers/volumeFixture';
 
 // Inventory checked against the pre-redesign editor at 7993269f. Deliberately
 // independent of getEditorSections: removing a production route must fail here.
+// Chapter 12 added usable stationery and attachment controls to the executive routes.
 const standard = 'addressing classification body references enclosures copyto distribution signature';
 const directive = `letterhead directive ${standard}`;
 const routes: Record<string, string> = {
@@ -44,14 +45,14 @@ const routes: Record<string, string> = {
   plain_paper_memorandum: standard,
   letterhead_memorandum: `letterhead ${standard}`,
   decision_memorandum: standard,
-  executive_memorandum: 'executive classification body copyto distribution references signature',
+  executive_memorandum: 'letterhead executive classification body enclosures copyto distribution references signature',
   moa: 'moa classification body references enclosures copyto',
   mou: 'moa classification body references enclosures copyto',
   joint_memorandum: 'joint_memo classification body references enclosures copyto distribution',
   executive_correspondence: `letterhead ${standard}`,
-  standard_memorandum: 'executive classification body copyto distribution references signature',
-  action_memorandum: 'executive classification body copyto distribution signature',
-  information_memorandum: 'executive classification body copyto distribution',
+  standard_memorandum: 'letterhead executive classification body enclosures copyto distribution references signature',
+  action_memorandum: 'letterhead executive classification body enclosures copyto distribution signature',
+  information_memorandum: 'letterhead executive classification body enclosures copyto distribution',
   tm_ietm_front_matter: 'manual-publication manual-items manual-notices manual-authentication',
   technical_volume: 'volume-details classification volume-outline volume-body volume-glossary volume-changes',
   i_type: 'cover classification body tables enclosures signature',
