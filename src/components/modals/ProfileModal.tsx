@@ -173,6 +173,7 @@ export function ProfileModal() {
           sigTitle: formData.sigTitle || '',
           acting: formData.acting || false,
           actingTitle: formData.actingTitle || '',
+          byTitle: formData.byTitle || false,
           byDirection: formData.byDirection || false,
           byDirectionAuthority: formData.byDirectionAuthority || '',
           cuiControlledBy: formData.cuiControlledBy || '',

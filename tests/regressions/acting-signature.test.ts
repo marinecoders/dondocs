@@ -94,10 +94,12 @@ describe('Acting signatures', () => {
 
   it('maps legacy by-direction documents and makes capacity changes exclusive', () => {
     expect(signingCapacity({ byDirection: true })).toBe('byDirection');
+    expect(signingCapacity({ byTitle: true, byDirection: true })).toBe('byTitle');
     expect(signingCapacity({})).toBe('regular');
-    expect(signingCapacityPatch('acting')).toEqual({ acting: true, byDirection: false });
-    expect(signingCapacityPatch('byDirection')).toEqual({ acting: false, byDirection: true });
-    expect(signingCapacityPatch('regular')).toEqual({ acting: false, byDirection: false });
+    expect(signingCapacityPatch('acting')).toEqual({ acting: true, byTitle: false, byDirection: false });
+    expect(signingCapacityPatch('byDirection')).toEqual({ acting: false, byTitle: false, byDirection: true });
+    expect(signingCapacityPatch('regular')).toEqual({ acting: false, byTitle: false, byDirection: false });
+    expect(signingCapacityPatch('byTitle')).toEqual({ acting: false, byTitle: true, byDirection: false });
   });
 
   it('round-trips Acting profiles and clears it when applying a legacy profile', () => {

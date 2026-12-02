@@ -1,10 +1,12 @@
 import type { DocTypeConfig, DocumentData } from '@/types/document';
 
-export type SigningCapacity = 'regular' | 'byDirection' | 'acting';
+export type SigningCapacity = 'regular' | 'byTitle' | 'byDirection' | 'acting';
 
 export interface SigningAuthority {
+  byTitle?: boolean;
   byDirection?: boolean;
   byDirectionAuthority?: string;
+  sigTitle?: string;
   acting?: boolean;
   /** Title of a temporarily replaced official who signs by title, e.g. Deputy.
    *  Separate from sigTitle so a profile's Commanding Officer title does not
@@ -26,29 +28,33 @@ export function supportsActingSignature(docType: string): boolean {
   return ACTING_DOCUMENT_TYPES.has(docType);
 }
 
-/** Missing acting is false for older documents/profiles. Acting takes precedence
- *  over a stale by-direction flag so imports can never print both capacities. */
+/** Older drafts may carry stale flags. Select one printing capacity. */
 export function signingCapacity(data: SigningAuthority): SigningCapacity {
-  return data.acting ? 'acting' : data.byDirection ? 'byDirection' : 'regular';
+  if (data.acting) return 'acting';
+  if (data.byTitle) return 'byTitle';
+  return data.byDirection ? 'byDirection' : 'regular';
 }
 
 export function signingCapacityPatch(value: SigningCapacity) {
-  return { acting: value === 'acting', byDirection: value === 'byDirection' };
+  return { acting: value === 'acting', byTitle: value === 'byTitle', byDirection: value === 'byDirection' };
 }
 
 /** Plain text; each output engine escapes it for its own context. */
 export function signatureAuthorityLine(data: SigningAuthority, allowActing = true): string {
   if (data.acting) return allowActing ? 'Acting' : '';
-  if (!data.byDirection) return '';
+  if (signingCapacity(data) !== 'byDirection') return '';
   const authority = (data.byDirectionAuthority || '').trim();
   return authority ? `By direction of ${authority}` : 'By direction';
 }
 
-export function signaturePosition(
-  data: SigningAuthority & { sigTitle?: string }, config: DocTypeConfig,
-): string {
+export function signaturePosition(data: SigningAuthority, config: DocTypeConfig): string {
   if (config.showSignatureRankTitle !== false) return data.sigTitle || '';
-  return data.acting ? (data.actingTitle || '').trim() : '';
+  const capacity = signingCapacity(data);
+  if (capacity === 'acting') return (data.actingTitle || '').trim();
+  // A named by-direction authority is the pay-and-allowances form and
+  // includes the signer's title, as does signing by title itself (Ch 7 ¶14b).
+  const needsTitle = capacity === 'byTitle' || (capacity === 'byDirection' && !!data.byDirectionAuthority?.trim());
+  return needsTitle ? (data.sigTitle || '').trim() : '';
 }
 
 /** Joint memos have their own editor fields. Fall back only for older sessions;

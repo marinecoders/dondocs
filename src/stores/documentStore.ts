@@ -259,6 +259,7 @@ const DEFAULT_FORM_DATA: Partial<DocumentData> = {
   actingTitle: '',
   seniorActing: false,
   juniorActing: false,
+  byTitle: false,
   byDirection: false,
   byDirectionAuthority: '',
   // Classification
@@ -289,6 +290,10 @@ function publicationFont(docType: string, mode: DocumentMode, data: Partial<Docu
 
 function documentTypeState(state: Pick<DocumentState, 'docType' | 'documentMode' | 'formData' | 'references'>, type: string) {
     const config = DOC_TYPE_CONFIG[type] || DOC_TYPE_CONFIG.naval_letter;
+    const formData = { ...state.formData, docType: type,
+      ...(type === 'information_memorandum' && state.formData.signatureType === 'digital'
+        ? { signatureType: 'none' as const } : {}),
+    };
     // In compliant mode, always apply the regulation fonts and date format
     if (state.documentMode === 'compliant') {
       // Convert date to the appropriate format for this document type
@@ -311,8 +316,7 @@ function documentTypeState(state: Pick<DocumentState, 'docType' | 'documentMode'
       return {
         docType: type,
         formData: {
-          ...state.formData,
-          docType: type,
+          ...formData,
           ...(type === 'tm_ietm_front_matter' ? { signatureType: 'digital' as const } : {}),
           fontSize: newFontSize,
           fontFamily: newFontFamily,
@@ -328,7 +332,7 @@ function documentTypeState(state: Pick<DocumentState, 'docType' | 'documentMode'
     }
     return {
       docType: type,
-      formData: publicationFont(type, state.documentMode, { ...state.formData, docType: type }),
+      formData: publicationFont(type, state.documentMode, formData),
       references: reLetterReferences(
         state.references,
         referenceStartIndex(type, state.formData.startingReferenceLetter)
@@ -835,6 +839,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           actingTitle: '',
           seniorActing: false,
           juniorActing: false,
+          byTitle: false,
           byDirection: false,
           byDirectionAuthority: '',
           signatureType: 'none',

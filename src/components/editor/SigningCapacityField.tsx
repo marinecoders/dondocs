@@ -8,14 +8,17 @@ import {
 
 export function SigningCapacityField({
   value, onChange, id = 'signingCapacity', allowActing = true, showActingTitle = false,
+  showSigningPosition = false,
 }: {
   value: SigningAuthority;
   onChange: (patch: Partial<SigningAuthority>) => void;
   id?: string;
   allowActing?: boolean;
   showActingTitle?: boolean;
+  showSigningPosition?: boolean;
 }) {
   const capacity = signingCapacity(value);
+  const titled = capacity === 'byTitle' || (capacity === 'byDirection' && !!value.byDirectionAuthority?.trim());
   return (
     <div className="space-y-3">
       <div className="space-y-2">
@@ -24,6 +27,7 @@ export function SigningCapacityField({
           <SelectTrigger id={id}><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="regular">Regular</SelectItem>
+            <SelectItem value="byTitle">By title</SelectItem>
             <SelectItem value="byDirection">By direction</SelectItem>
             {(allowActing || capacity === 'acting') && <SelectItem value="acting" disabled={!allowActing}>Acting</SelectItem>}
           </SelectContent>
@@ -39,6 +43,13 @@ export function SigningCapacityField({
             Leave blank for “By direction.” For correspondence affecting pay and allowances,
             enter the activity head, e.g., “the Commanding Officer” (SECNAV M-5216.5 Ch 7 ¶14b(5)).
           </p>
+        </div>
+      )}
+      {showSigningPosition && titled && (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-position`}>Signing position</Label>
+          <Input id={`${id}-position`} value={value.sigTitle || ''}
+            onChange={(e) => onChange({ sigTitle: e.target.value })} placeholder="e.g., Executive Officer" />
         </div>
       )}
       {allowActing && capacity === 'acting' && (

@@ -573,9 +573,10 @@ export function generateSignatoryTex(store: DocumentStore, hints?: PreviewHints)
   // that interface while rendering Acting as its own mutually exclusive line.
   const authorityLine = signatureAuthorityLine(data, supportsActingSignature(store.docType));
   const byDirectionTex = `\\setByDirection{${escapeLatex(authorityLine)}}`;
-  const actingTitle = data.acting && supportsActingSignature(store.docType) && config.showSignatureRankTitle === false
-    ? signaturePosition(data, config) : '';
-  const actingTitleTex = `\\setActingTitle{${escapeLatex(actingTitle)}}`;
+  const nameOnlyTitle = config.showSignatureRankTitle === false
+    ? signaturePosition({ ...data, acting: data.acting && supportsActingSignature(store.docType) }, config) : '';
+  // Name-only templates use this existing optional title line above authority.
+  const nameOnlyTitleTex = `\\setActingTitle{${escapeLatex(nameOnlyTitle)}}`;
 
   // The appointee's acknowledgement, if this letter carries one. Body is
   // pre-numbered here because \setAppendedEndorsement takes it as one argument;
@@ -629,7 +630,7 @@ export function generateSignatoryTex(store: DocumentStore, hints?: PreviewHints)
 \\setSignatoryAbbrev{${renderedName(abbrevName, initial)}}
 
 ${byDirectionTex}
-${actingTitleTex}
+${nameOnlyTitleTex}
 
 ${appendedEndorsementTex ? `\\setAppendedEndorsementBasicLetter{${escapeLatex(composeBasicLetterId(store))}}` : ''}
 ${appendedEndorsementTex}

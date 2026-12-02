@@ -2250,6 +2250,7 @@ const LATEX_TEMPLATES = {
             }%
         \\fi
             % Required: Name in ALL CAPS
+            \\dondocsSignatureAnchor{single}%
             \\ifNotEmptyElse{\\SignatoryAbbrev}{\\SignatoryAbbrev\\\\}{\\ifNotEmpty{\\SignatoryName}{\\MakeUppercase{\\SignatoryName}\\\\}}%
             % Optional: Rank
             \\optionalLine{\\SignatoryRank}%
@@ -4738,6 +4739,7 @@ const LATEX_TEMPLATES = {
             }%
         \\fi
         % Required: Name (use abbreviated if available, else full name uppercased)
+        \\dondocsSignatureAnchor{single}%
         \\ifNotEmptyElse{\\SignatoryAbbrev}{\\SignatoryAbbrev\\\\}{\\ifNotEmpty{\\SignatoryName}{\\MakeUppercase{\\SignatoryName}\\\\}}%
         % Optional: Rank
         \\optionalLine{\\SignatoryRank}%
@@ -4919,7 +4921,7 @@ const LATEX_TEMPLATES = {
         \\fi
         % Required: Use abbreviated format (J. M. LASTNAME) if set, otherwise full name
         % Only print name line if there's actually a name
-        \\ifdefempty{\\AppendedEndorsements}{}{\\dondocsSignatureAnchor{single}}%
+        \\dondocsSignatureAnchor{single}%
         \\ifdefempty{\\SignatoryAbbrev}{%
             \\ifdefempty{\\SignatoryName}{}{\\MakeUppercase{\\SignatoryName}\\\\}%
         }{\\SignatoryAbbrev\\\\}%
@@ -5687,7 +5689,7 @@ const LATEX_TEMPLATES = {
         \\fi
         % Required: Use abbreviated format (J. M. LASTNAME) if set, otherwise full name
         % Only print name line if there's actually a name
-        \\ifdefempty{\\AppendedEndorsements}{}{\\dondocsSignatureAnchor{single}}%
+        \\dondocsSignatureAnchor{single}%
         \\ifdefempty{\\SignatoryAbbrev}{%
             \\ifdefempty{\\SignatoryName}{}{\\MakeUppercase{\\SignatoryName}\\\\}%
         }{\\SignatoryAbbrev\\\\}%

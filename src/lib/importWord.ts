@@ -24,7 +24,7 @@ export async function openWordImport(result: ParsedImport, docType: string, targ
   }
   Object.assign(session.formData, { officeCode: '', pocEmail: '', sigRank: '', sigTitle: '',
     acting: false, actingTitle: '', seniorActing: false, juniorActing: false,
-    byDirection: false, byDirectionAuthority: '', signatureType: 'none',
+    byTitle: false, byDirection: false, byDirectionAuthority: '', signatureType: 'none',
     salutation: '', complimentaryClose: '' });
   if (!parsed.parsed.signature) { session.formData.sigFirst = ''; session.formData.sigMiddle = ''; session.formData.sigLast = ''; }
   const paragraphs = imported.blocks;

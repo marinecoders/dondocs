@@ -679,7 +679,8 @@ export function profileFormPatch(profile: Profile) {
           sigTitle: profile.sigTitle,
           acting: profile.acting || false,
           actingTitle: profile.actingTitle || '',
-          byDirection: !profile.acting && profile.byDirection,
+          byTitle: !profile.acting && !!profile.byTitle,
+          byDirection: !profile.acting && !profile.byTitle && profile.byDirection,
           byDirectionAuthority: profile.byDirectionAuthority,
           signatureImage: profile.signatureImage ? (profile.signatureImage.data
             ? { name: profile.signatureImage.name, size: profile.signatureImage.size, data: profile.signatureImage.data }

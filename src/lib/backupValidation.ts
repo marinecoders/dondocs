@@ -140,6 +140,7 @@ export function validateBackup(data: RecordValue): void {
       const profile = object(value, 'profile');
       strings(profile, ['department', 'unitLine1', 'unitLine2', 'unitAddress', 'ssic', 'from', 'sigFirst', 'sigMiddle', 'sigLast', 'sigRank', 'sigTitle', 'officeCode', 'actingTitle', 'byDirectionAuthority', 'cuiControlledBy', 'pocEmail', 'signatureType'], 'profile');
       if (profile.acting !== undefined && typeof profile.acting !== 'boolean') throw new Error('Invalid profile.acting');
+      if (profile.byTitle !== undefined && typeof profile.byTitle !== 'boolean') throw new Error('Invalid profile.byTitle');
       if (profile.byDirection !== undefined && typeof profile.byDirection !== 'boolean') throw new Error('Invalid profile.byDirection');
       if (profile.signatureImage !== undefined && profile.signatureImage !== null) {
         validateSignatureImage(profile.signatureImage);

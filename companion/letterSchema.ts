@@ -50,6 +50,7 @@ export const signature = z.object({
   imageFileId: z.string().min(1).max(100).optional().describe('ID of a PNG signature image in attachments. Visual signature only; not a certificate signature.'),
   first: z.string().optional(), middle: z.string().optional(), last: z.string().optional(),
   rank: z.string().optional(), title: z.string().optional(),
+  byTitle: z.boolean().optional().describe('Use the entered title for a principal subordinate authorized to sign by title.'),
   byDirection: z.boolean().optional(),
   byDirectionAuthority: z.string().optional().describe('The authority cited beneath a by-direction signature.'),
 }).strict();

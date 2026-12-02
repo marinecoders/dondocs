@@ -46,6 +46,11 @@ describe('the published schema', () => {
     expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
   });
 
+  it('carries an authorized by-title position through the request schema', () => {
+    const request = letterSchema.parse({ ...base, signature: { byTitle: true, title: 'Chief of Staff' } });
+    expect(toStore(request as LetterInput, {}).formData).toMatchObject({ byTitle: true, sigTitle: 'Chief of Staff' });
+  });
+
   it('no longer offers formData', () => {
     // It was merged last, so it could overwrite any generator field the schema
     // guards with an enum, the classification banner included.
