@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { renderPdf } from '../../companion/render';
 
 it.skipIf(!process.env.DONDOCS_OFFICE_FONT_ASSET_DIR)('embeds the configured Times New Roman in Chapter 12 Companion output', async () => {
-  const bytes = await renderPdf({ docType: 'standard_memorandum', subject: 'Training record', memorandumFor: 'Training Office',
+  const bytes = await renderPdf({ docType: 'standard_memorandum', subject: 'Training record', to: 'Training Office',
     date: 'December 2, 2026', paragraphs: [{ text: 'Training output with the authorized font.' }] });
   const directory = await mkdtemp(join(tmpdir(), 'dondocs-office-font-proof-'));
   try {
