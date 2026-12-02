@@ -62,7 +62,7 @@ describe('additional correspondence proofreading', () => {
   });
   it('honors inherited enclosure numbering without hiding missing new entries', () => {
     const findings = additionalProofreadFindings(draft({ docType: 'new_page_endorsement',
-      formData: { date: '19 Nov 26', basicLetterId: 'SOURCE', startingEnclosureNumber: 5 },
+      formData: { date: '19 Nov 26', basicLetterId: 'SOURCE', ssic: '5216', subject: 'TRAINING', startingPageNumber: 2, startingEnclosureNumber: 5 },
       enclosures: [{ title: 'Local enclosure' }], paragraphs: [{ level: 0, text: 'See enclosures (1), (5) and (6).' }] }));
     expect(findings.map(f => f.title)).toEqual(['Check enclosure (6)']);
   });
@@ -128,7 +128,7 @@ describe('additional correspondence proofreading', () => {
   });
 
   it('reviews only enabled appended endorsements, including populated extra entries', () => {
-    const source = draft({ formData: { date: '19 Nov 26', appendEndorsement: true,
+    const source = draft({ formData: { date: '19 Nov 26', from: 'Commanding Officer, Training Command', ssic: '5216', subject: 'APPOINTMENT', appendEndorsement: true,
       additionalEndorsements: [{ id: 'unused' }, { id: 'second', endorsementSigLast: 'EXAMPLE' }] } });
     expect(additionalProofreadFindings(source).map(f => f.target.field)).toEqual(['first-endorsement-body', 'additional-endorsement-second-body']);
     source.formData.appendEndorsement = false;
