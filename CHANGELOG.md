@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.426]
+
+### Fixed
+
+- Preserve the dedicated reply contact in standard-letter PDF and Word exports.
+
 ## [1.3.425]
 
 ### Fixed

@@ -201,6 +201,9 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
       from: input.from ?? '',
       to: input.to ?? '',
       via: (input.via ?? []).join('\n'),
+      replyContactName: input.replyContact?.name,
+      replyContactPhone: input.replyContact?.phone,
+      replyContactEmail: input.replyContact?.email,
       subject: input.subject ?? '',
       // Several uiModes read the basics under their own names: executive
       // memoranda take the addressee from `memorandumFor`, joint documents take

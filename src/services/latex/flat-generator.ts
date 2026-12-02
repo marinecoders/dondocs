@@ -48,6 +48,7 @@ import { splitAddressForLetterhead } from '@/lib/unitAddress';
 import { formatViaLines } from '@/lib/viaLines';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { wordCopyToPageTypes } from '@/lib/correspondencePageBreaks';
+import { withReplyContact } from '@/lib/replyContact';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
 import { documentDistributionStatement } from './distributionStatement';
 import { safeUrl } from '@/lib/url-safety';
@@ -1952,7 +1953,7 @@ function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig):
 export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, target: 'docx' | 'tex' = 'docx',
   wordProofreadBookmarks?: ReadonlyMap<string, number>,
 ): string {
-  store = routeActionAddressees(store);
+  store = withReplyContact(routeActionAddressees(store));
   if (store.docType === 'technical_volume' || store.docType === 'tm_ietm_front_matter') {
     throw new Error('This publication uses configuration fragments and a native Word renderer.');
   }

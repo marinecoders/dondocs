@@ -16,6 +16,7 @@ import { splitAddressForLetterhead } from '@/lib/unitAddress';
 import { hasBodyCaption } from '@/lib/bodyCaption';
 import { formatViaLines } from '@/lib/viaLines';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
+import { withReplyContact } from '@/lib/replyContact';
 import { composeSenderSymbol } from '@/services/latex/senderSymbol';
 import { signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
 import { DOC_TYPE_CONFIG } from '@/types/document';
@@ -58,7 +59,7 @@ function replaceOnce(source: string, target: string, replacement: string): strin
 /** Called synchronously with an owned prepared model. Both TeX strings and the
  * structure plan are completed before any asynchronous compiler operation. */
 export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, resolvedLevel?: string, referenceDate = new Date(), options: TaggedCorrespondenceOptions = {}): TaggedCorrespondencePreparation {
-  source = routeActionAddressees({ ...source, paragraphs: printableCorrespondenceParagraphs(source.paragraphs) });
+  source = withReplyContact(routeActionAddressees({ ...source, paragraphs: printableCorrespondenceParagraphs(source.paragraphs) }));
   const issues = taggedCorrespondenceIssues(source, resolvedLevel);
   if (issues.length) throw new Error(issues.join('\n'));
   const nonce = crypto.randomUUID().replaceAll('-', '');

@@ -3,6 +3,7 @@ import { isStaffPaper } from './staffPapers';
 import { hasDlaStationery, usesDlaLetterhead } from './dlaLetterhead';
 import { resolveLetterheadMode } from './letterheadMode';
 import { windowEnvelopeLayout } from './windowEnvelope';
+import { replyContactTypes } from './replyContact';
 import type { DocumentSnapshot } from '@/stores/historyStore';
 import type { SerializedSession } from '@/stores/documentStore';
 import { DOC_TYPE_CONFIG } from '@/types/document';
@@ -99,6 +100,7 @@ function active(source: DocumentFieldSource, path: FieldPath, projection: FieldP
   if (source.docType === 'tm_ietm_front_matter' && ['paragraphs', 'references', 'enclosures', 'copyTos', 'distributions'].includes(String(root))) return false;
   if (root !== 'formData' || typeof path[1] !== 'string') return true;
   const key = path[1];
+  if (key.startsWith('replyContact')) return replyContactTypes.has(source.docType);
   const envelopeLayout = windowEnvelopeLayout(source.docType, source.formData);
   if (key === 'windowEnvelope') return !!envelopeLayout;
   if (projection === 'output' && (envelopeLayout === 'standard' && key === 'from'
