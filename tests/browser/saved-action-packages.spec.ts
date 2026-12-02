@@ -1,4 +1,4 @@
-import { openAddDocuments, expectSelectedPackageMemberKind, openPackagePreparation, packageHeading, inspectPackageMember, expandPackageTools, newPackage, showPackageLibrary, packageSection, packageVersion, selectedPackageId, choosePackageById, versionCount, preparePackageExport, downloadPackageExport, openPackageWorkspace } from './_helpers/packageWorkspace';
+import { openAddDocuments, expectSelectedPackageMemberKind, openPackageDisclosure, openPackagePreparation, packageHeading, inspectPackageMember, expandPackageTools, newPackage, showPackageLibrary, packageSection, packageVersion, selectedPackageId, choosePackageById, versionCount, preparePackageExport, downloadPackageExport, openPackageWorkspace } from './_helpers/packageWorkspace';
 import { capturePackageDocument } from '../_helpers/capturePackageDocument';
 import { test, expect, type Page, type BrowserContext, type Locator } from "@playwright/test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
@@ -69,7 +69,7 @@ async function approve(page: Page, button: string) {
   await modal.getByRole("button", { name: button, exact: true }).click();
 }
 async function download(page: Page, prepare: string, deliver: string) {
-  return downloadPackageExport(page, page.getByRole('dialog', { name: 'Action packages', exact: true }), prepare, deliver);
+  return downloadPackageExport(page, page.getByRole('dialog', { name: 'Action packages', exact: true }), prepare, deliver, false);
 }
 async function text(bytes: Uint8Array) {
   const pdf = await getDocument({
@@ -158,14 +158,14 @@ for (const theme of ["light", "dark", "classic"]) {
     await openAddDocuments(modal);
     await modal.getByLabel("New member role", { exact: true }).selectOption("enclosure");
     await modal.getByRole("checkbox", { name: "Uploaded original is signed (preserve unchanged)", exact: true }).check();
-  await packageSection(modal, 'Documents', true);
+  await packageSection(modal, 'Documents');
     await modal.getByLabel("Add original PDF", { exact: true }).setInputFiles({
       name: "signed-original.pdf",
       mimeType: "application/pdf",
       buffer: original,
     });
     await expectSelectedPackageMemberKind(modal, 'Marked signed · original PDF');
-    await preparePackageExport(modal, 'pdf');
+    await preparePackageExport(modal, 'pdf', false);
     await expect(modal.getByRole('button', { name: 'Download PDF', exact: true })).toBeEnabled();
     await approve(page, "Download PDF");
     await expect(modal.getByRole("status").filter({ hasText: "PDF downloaded. A copy is kept with this version." })).toContainText(
@@ -220,7 +220,6 @@ for (const theme of ["light", "dark", "classic"]) {
     });
     // Native editing creates an ordinary, separately named working copy.
     await inspectPackageMember(modal, selected.members[0].id);
-    await expandPackageTools(modal);
     await modal.getByRole("button", { name: "Edit document", exact: true }).click();
     await expect(page.getByRole("button", { name: "Back to package", exact: true })).toBeVisible();
     await page.getByLabel("Document section", { exact: true }).selectOption("addressing");
@@ -235,7 +234,7 @@ for (const theme of ["light", "dark", "classic"]) {
     );
     await page.getByRole("button", { name: "Back to package", exact: true }).click();
     await inspectPackageMember(modal, selected.members[0].id);
-    await expandPackageTools(modal);
+    await openPackageDisclosure(modal.locator(`[id="package-member-${selected.members[0].id}"]`), "Document details");
     expect(await versionCount(modal)).toBe(4);
     await modal.getByRole("button", { name: "Compare newer source", exact: true }).click();
     await expect(
@@ -265,7 +264,7 @@ for (const theme of ["light", "dark", "classic"]) {
     modal = await packages(page);
     await choosePackageById(modal, packet.package.id);
     await inspectPackageMember(modal, selected.members[0].id);
-    await expandPackageTools(modal);
+    await openPackageDisclosure(modal.locator(`[id="package-member-${selected.members[0].id}"]`), "Document details");
     await modal.getByRole("button", { name: "Compare newer source", exact: true }).click();
     await expect(
       modal.getByRole("paragraph").filter({ hasText: new RegExp(`^NEWER SOURCE ${theme}$`) }),
@@ -295,7 +294,7 @@ for (const theme of ["light", "dark", "classic"]) {
     modal = await packages(page);
     await choosePackageById(modal, packet.package.id);
     await inspectPackageMember(modal, selected.members[0].id);
-    await expandPackageTools(modal);
+    await openPackageDisclosure(modal.locator(`[id="package-member-${selected.members[0].id}"]`), "Document details");
     await expect(
       modal.getByText("Source: unavailable; preserved copy retained", {
         exact: false,
@@ -336,7 +335,7 @@ for (const theme of ["light", "dark", "classic"]) {
           buffer: portable,
         });
       await expect(freshModal).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
-      await packageSection(freshModal, 'Documents', true);
+      await packageSection(freshModal, 'Documents');
       await expect(
         freshModal.getByRole("heading", {
           name: `1. TRAINING SOURCE ${theme}`,

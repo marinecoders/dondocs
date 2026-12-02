@@ -1,4 +1,4 @@
-import { choosePackage, newPackage, openPackageWorkspace, packageSection, selectedPackageRevision, showPackageLibrary } from './_helpers/packageWorkspace';
+import { choosePackage, newPackage, openPackageDisclosure as expand, openPackageWorkspace, packageSection, selectedPackageRevision, showPackageLibrary } from './_helpers/packageWorkspace';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
@@ -18,14 +18,6 @@ async function template(revision = '1') {
     program: { revision, questions: [{ id: 'name', label: 'Fictional person', kind: 'text', required: true }], participantGroups: [], requirements: [] },
     members: [{ key: 'main', kind: 'native', label: 'Synthetic person form', role: 'basic-letter', required: true, draft: { kind: 'dondocs-draft', version: 2, documentKind: 'configured-form', ...session },
       pages: { 'page1.pdf': { name: 'page1.pdf', type: 'application/pdf', data: bytes.toString('base64') } }, links: [{ questionId: 'name', target: { kind: 'configured-form', formId: definition.formId, definitionRevision: revision, templateRevision: digest, definitionSha256: sha(Buffer.from(JSON.stringify(definition))), fieldId: 'name' }, format: 'field' }] }] };
-}
-async function expand(root: Locator, title: string) {
-  const summary = root.locator('summary:visible').filter({ hasText: new RegExp(`^${title}(?:$| · )`) });
-  await expect(summary).toBeVisible();
-  const disclosure = summary.locator('..');
-  if (await disclosure.getAttribute('open') === null) await summary.click();
-  await expect(disclosure).toHaveAttribute('open', '');
-  return disclosure;
 }
 async function importTemplate(container: Locator, value: Awaited<ReturnType<typeof template>>) {
   const library = await expand(container, 'Reusable package templates');
@@ -66,7 +58,8 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     let replacement = await template('2');
     const intake = dialog.getByRole('region', { name: 'Action intake', exact: true }); await expand(intake, 'Use a saved conditional template'); await intake.getByRole('button', { name: 'Load saved conditional templates', exact: true }).click(); await intake.getByRole('combobox', { name: /^Saved conditional template/ }).selectOption(original.id); await intake.getByRole('button', { name: 'Use selected conditional template', exact: true }).click();
     await intake.getByLabel('Package name', { exact: true }).fill('Independently upgraded action'); await intake.getByLabel('Fictional person', { exact: true }).fill('Alex Example'); await intake.getByRole('button', { name: 'Review changes', exact: true }).click(); await intake.getByRole('button', { name: /^(Create package|Apply changes)$/ }).click(); await expect(dialog.getByRole('heading', { name: 'Independently upgraded action', exact: true, level: 1 })).toBeVisible();
-    const openSharedInformation = async () => (await expand(dialog, 'Field links'))
+    const overview = dialog.getByRole('region', { name: 'Package overview', exact: true });
+    const openSharedInformation = async () => (await expand(overview, 'Field links'))
       .getByRole('region', { name: 'Package information', exact: true });
     const information = await openSharedInformation();
     await information.getByRole('button', { name: 'Add shared value', exact: true }).click();
@@ -81,7 +74,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     await expect(dialog).toHaveAttribute('aria-busy', 'false');
     await expect((await openSharedInformation()).getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
 
-    const advanced = await expand(dialog, 'Advanced');
+    const advanced = await expand(overview, 'Advanced');
     replacement = await importTemplate(advanced, replacement);
     const upgrades = await expand(advanced, 'Template and form upgrades');
     await upgrades.getByRole('button', { name: 'Refresh upgrade templates', exact: true }).click();
@@ -109,6 +102,6 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     await page.reload(); dialog = await openPackageWorkspace(page);
     await choosePackage(dialog, 'Independently upgraded action');
     await packageSection(dialog, 'Overview');
-    const records = await stored(page, 'action-package:'); const value = records.find(row => (row.value as { name: string }).name === 'Independently upgraded action')!.value as { currentRevisionId: string; revisions: Array<{ id: string; templateState: { programRevision: string; upgrades: unknown[] }; information: { facts: Array<{ value: string }> }; members: Array<{ session: { genericForm: { definition: { definitionRevision: string }; answers: { name: string } } } }> }> }; const current = value.revisions.find(item => item.id === value.currentRevisionId)!; expect(current.members[0].session.genericForm.definition.definitionRevision).toBe('2'); expect(current.members[0].session.genericForm.answers.name).toBe('Alex Example'); expect(current.templateState.upgrades).toHaveLength(1); expect(current.information.facts.some(fact => fact.value === 'Preserve this newer work')).toBe(true); expect(value.revisions.length).toBeGreaterThan(2); expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true); await (await expand(await expand(dialog, 'Advanced'), 'Template and form upgrades')).scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath(`template-upgrades-${theme}-${width}px.png`) });
+    const records = await stored(page, 'action-package:'); const value = records.find(row => (row.value as { name: string }).name === 'Independently upgraded action')!.value as { currentRevisionId: string; revisions: Array<{ id: string; templateState: { programRevision: string; upgrades: unknown[] }; information: { facts: Array<{ value: string }> }; members: Array<{ session: { genericForm: { definition: { definitionRevision: string }; answers: { name: string } } } }> }> }; const current = value.revisions.find(item => item.id === value.currentRevisionId)!; expect(current.members[0].session.genericForm.definition.definitionRevision).toBe('2'); expect(current.members[0].session.genericForm.answers.name).toBe('Alex Example'); expect(current.templateState.upgrades).toHaveLength(1); expect(current.information.facts.some(fact => fact.value === 'Preserve this newer work')).toBe(true); expect(value.revisions.length).toBeGreaterThan(2); expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true); await (await expand(await expand(overview, 'Advanced'), 'Template and form upgrades')).scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath(`template-upgrades-${theme}-${width}px.png`) });
   });
 }

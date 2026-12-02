@@ -36,6 +36,16 @@ export async function newPackage(dialog: Locator) {
   await dialog.getByRole('button', { name: 'New package', exact: true }).click();
 }
 
+export async function openPackageDisclosure(root: Locator, name: string) {
+  const label = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const summary = root.locator('summary:visible').filter({ hasText: new RegExp(`^${label}(?:$| · )`) });
+  await expect(summary).toBeVisible();
+  const disclosure = summary.locator('..');
+  if (!await disclosure.evaluate((node: HTMLDetailsElement) => node.open)) await summary.press('Enter');
+  await expect(disclosure).toHaveJSProperty('open', true);
+  return disclosure;
+}
+
 export async function expandPackageTools(root: Locator) {
   for (let opened = 0; opened < 100; opened++) {
     const summary = root.locator('details:not([open]) > summary:visible').first();

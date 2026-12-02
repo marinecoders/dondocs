@@ -418,27 +418,35 @@ jobs:
           - group: ipad-safari-1
             browsers: webkit
             project: ipad-safari
-            shard: 1/3
+            shard: 1/4
           - group: ipad-safari-2
             browsers: webkit
             project: ipad-safari
-            shard: 2/3
+            shard: 2/4
           - group: ipad-safari-3
             browsers: webkit
             project: ipad-safari
-            shard: 3/3
+            shard: 3/4
+          - group: ipad-safari-4
+            browsers: webkit
+            project: ipad-safari
+            shard: 4/4
           - group: mobile-safari-1
             browsers: webkit
             project: mobile-safari
-            shard: 1/3
+            shard: 1/4
           - group: mobile-safari-2
             browsers: webkit
             project: mobile-safari
-            shard: 2/3
+            shard: 2/4
           - group: mobile-safari-3
             browsers: webkit
             project: mobile-safari
-            shard: 3/3
+            shard: 3/4
+          - group: mobile-safari-4
+            browsers: webkit
+            project: mobile-safari
+            shard: 4/4
           - group: mobile-chrome-ios-1
             browsers: webkit
             project: mobile-chrome-ios

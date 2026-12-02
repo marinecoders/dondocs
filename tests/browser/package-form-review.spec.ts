@@ -1,6 +1,6 @@
 import { replaceInputText } from '../_helpers/replaceInputText';
 import { importSavedRequest } from './_helpers/retiredPackageFixtures';
-import { openAddDocuments, openPackagePreparation, packageSection, selectedPackageId, packageTool, prepareReviewTransfer, openPackageWorkspace, choosePackage, choosePackageById } from './_helpers/packageWorkspace';
+import { openAddDocuments, openPackageDisclosure, openPackagePreparation, packageSection, selectedPackageId, packageTool, prepareReviewTransfer, openPackageWorkspace, choosePackage, choosePackageById } from './_helpers/packageWorkspace';
 import { expect, test, type Page, type Locator, type Download } from '@playwright/test';
 import { projectBrowserContextOptions } from '../_helpers/projectBrowserContext';
 import { readFile } from 'node:fs/promises';
@@ -16,10 +16,10 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await context.addInitScript(value => { localStorage.setItem('browser-test-visitor', 'returning'); localStorage.setItem('dondocs_ui', JSON.stringify({ version: 1, state: { theme: value, editorLayout: 'focused' } })); }, theme);
   await page.goto('/'); let dialog = await packages(page);
   await importSavedRequest(dialog);
-  await packageSection(dialog, 'Review', true);
+  await packageSection(dialog, 'Review');
   await dialog.getByRole('button', { name: 'New review copy', exact: true }).click();
   await dialog.getByRole('navigation', { name: 'Captured review members', exact: true }).getByRole('button', { name: 'DonDocs request details worksheet', exact: true }).click();
-  let review = await packageTool(dialog, 'Captured form field feedback');
+  let review = await reviewPanel(dialog, 'Captured form field feedback');
   const fields = review.getByLabel('Reviewed form field', { exact: true });
   await expect(fields.locator('option')).not.toHaveCount(1);
   await fields.selectOption({ index: 1 });
@@ -47,7 +47,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   expect(JSON.stringify(returned)).toContain('Please confirm this exact captured answer.'); expect(JSON.stringify(returned)).toContain('fieldReview');
   await page.reload(); dialog = await openPackageWorkspace(page);
   await choosePackage(dialog, 'Request: Attend training');
-  await packageSection(dialog, 'Review', true);
+  await packageSection(dialog, 'Review');
   await dialog.getByRole('button', { name: 'Open review Package review 1', exact: true }).click();
   await dialog.getByRole('navigation', { name: 'Captured review members', exact: true }).getByRole('button', { name: 'DonDocs request details worksheet', exact: true }).click();
   review = dialog.getByRole('region', { name: 'Captured form field feedback', exact: true });
@@ -58,6 +58,12 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   expect(geometry.scroll <= geometry.width + 1, JSON.stringify(geometry)).toBe(true);
   await page.screenshot({ path: info.outputPath(`form-field-review-${theme}-${width}px.png`) });
 });
+
+async function reviewPanel(dialog: Locator, name: string) {
+  const panel = dialog.getByRole('region', { name, exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
 
 const worksheetLabel = 'DonDocs request details worksheet';
 async function requestPackage(page: Page) {
@@ -70,7 +76,7 @@ async function openWorksheet(dialog: Locator) {
   return dialog.getByRole('region', { name: 'Captured form field feedback', exact: true });
 }
 async function proposeField(dialog: Locator, label: string, value: string, author = 'Blair Sample') {
-  const fields = await packageTool(dialog, 'Captured form field feedback');
+  const fields = await reviewPanel(dialog, 'Captured form field feedback');
   await fields.getByLabel('Reviewed form field', { exact: true }).selectOption({ label });
   await fields.getByLabel('Form comment reviewer name', { exact: true }).fill(author);
   await fields.getByLabel('Proposed form answer', { exact: true }).fill(value);
@@ -79,7 +85,7 @@ async function proposeField(dialog: Locator, label: string, value: string, autho
   await expect(fields.getByLabel('Proposed form answer', { exact: true })).toHaveValue('');
 }
 async function saveDecision(dialog: Locator) {
-  const decisions = await packageTool(dialog, 'Decide captured form corrections');
+  const decisions = await reviewPanel(dialog, 'Decide captured form corrections');
   const preview = decisions.getByRole('region', { name: 'Reviewed form correction preview', exact: true });
   await preview.getByRole('checkbox', { name: /^I reviewed this decision/ }).check();
   await preview.getByRole('button', { name: 'Save reviewed form decision', exact: true }).click();
@@ -126,9 +132,9 @@ for (const width of [1440, 320]) {
   test(`typed form correction accepts, rejects and undoes through saved controls at ${width}px`, async ({ page, context }, info) => {
     await page.setViewportSize({ width, height: 900 }); await context.addInitScript(initialize);
     const dialog = await requestPackage(page), id = await selectedPackageId(dialog);
-  await packageSection(dialog, 'Review', true);
+  await packageSection(dialog, 'Review');
     await dialog.getByRole('button', { name: 'New review copy', exact: true }).click(); await openWorksheet(dialog);
-    const fields = await packageTool(dialog, 'Captured form field feedback');
+    const fields = await reviewPanel(dialog, 'Captured form field feedback');
     await fields.getByLabel('Reviewed form field', { exact: true }).selectOption({ label: 'Request date' });
     await fields.getByLabel('Form comment reviewer name', { exact: true }).fill('Blair Sample');
     await fields.getByLabel('Proposed form answer', { exact: true }).fill('2026-02-30');
@@ -136,7 +142,7 @@ for (const width of [1440, 320]) {
     await expect(fields.getByRole('alert')).toContainText('Enter a real date');
     await fields.getByRole('button', { name: 'Cancel field correction', exact: true }).click();
     await proposeField(dialog, 'Requester', 'Blair Sample');
-    let decisions = await packageTool(dialog, 'Decide captured form corrections');
+    let decisions = await reviewPanel(dialog, 'Decide captured form corrections');
     await decisions.getByRole('button', { name: 'Review acceptance for Requester', exact: true }).click(); await saveDecision(dialog);
     await expect.poll(async () => answers(await savedPackage(page, id)).requester).toBe('Blair Sample');
     await expect(decisions.getByText('Accepted in a saved package revision.', { exact: true })).toBeVisible();
@@ -159,7 +165,7 @@ for (const width of [1440, 320]) {
   test(`returned form proposals reconcile newer answers in a fresh reviewer browser at ${width}px`, async ({ page, context, browser }, info) => {
     await page.setViewportSize({ width, height: 900 }); await context.addInitScript(initialize);
     const dialog = await requestPackage(page), id = await selectedPackageId(dialog);
-  await packageSection(dialog, 'Review', true);
+  await packageSection(dialog, 'Review');
     await dialog.getByRole('button', { name: 'New review copy', exact: true }).click();
     const copy = await reviewFile(page, dialog, 'copy');
     const independent = await browser.newContext({ ...projectBrowserContextOptions(info), viewport: { width, height: 900 }, serviceWorkers: 'block' });
@@ -172,13 +178,12 @@ for (const width of [1440, 320]) {
       await proposeField(reviewDialog, 'SSIC', '1600');
       const returned = await reviewFile(reviewer, reviewDialog, 'return');
       await openWorksheet(dialog); await proposeField(dialog, 'Requester', 'Newer Owner Name', 'Alex Example');
-      let decisions = await packageTool(dialog, 'Decide captured form corrections');
+      let decisions = await reviewPanel(dialog, 'Decide captured form corrections');
       await decisions.getByRole('button', { name: 'Review acceptance for Requester', exact: true }).click(); await saveDecision(dialog);
       await proposeField(dialog, 'Organization', 'Preserved Newer Organization', 'Alex Example');
       decisions = dialog.getByRole('region', { name: 'Decide captured form corrections', exact: true });
       await decisions.getByRole('button', { name: 'Review acceptance for Organization', exact: true }).click(); await saveDecision(dialog);
-      const collect = decisions.locator('details').filter({ has: page.locator('summary', { hasText: /^Collect returned form feedback$/ }) });
-      if (await collect.getAttribute('open') === null) await collect.locator('summary').first().click();
+      const collect = await openPackageDisclosure(decisions, 'Collect returned form feedback');
       await collect.getByLabel('Collect form feedback return', { exact: true }).setInputFiles({ name: 'returned-feedback.json', mimeType: 'application/json', buffer: returned });
       await collect.getByRole('checkbox', { name: /^I reviewed the returned field feedback/ }).check();
       await collect.getByRole('button', { name: 'Save bound form feedback', exact: true }).click();
@@ -211,7 +216,7 @@ for (const width of [1440, 320]) {
   await packageSection(dialog, 'Documents', true);
     await dialog.getByLabel('Add original PDF', { exact: true }).setInputFiles({ name: filename, mimeType: 'application/pdf', buffer: original });
     await expect(dialog.getByRole('navigation', { name: 'Package documents', exact: true }).locator('option').filter({ hasText: filename })).toHaveCount(1);
-  await packageSection(dialog, 'Review', true);
+  await packageSection(dialog, 'Review');
     await dialog.getByRole('button', { name: 'New review copy', exact: true }).click();
     const copy = await reviewFile(page, dialog, 'copy'), independent = await browser.newContext({ ...projectBrowserContextOptions(info), viewport: { width, height: 900 }, serviceWorkers: 'block' });
     try {
@@ -220,7 +225,7 @@ for (const width of [1440, 320]) {
       expect(await reviewer.evaluate(() => navigator.maxTouchPoints)).toBe(await page.evaluate(() => navigator.maxTouchPoints));
       const reviewDialog = await importReviewer(reviewer, copy);
       await reviewDialog.getByRole('navigation', { name: 'Captured review members', exact: true }).getByRole('button', { name: filename, exact: true }).click();
-      const regions = await packageTool(reviewDialog, 'Original PDF region review');
+      const regions = await reviewPanel(reviewDialog, 'Original PDF region review');
       await regions.getByLabel('Original PDF page for comment', { exact: true }).selectOption('2');
       const surface = regions.getByRole('button', { name: 'Draw a region on captured PDF page', exact: true }); await expect(surface).toBeEnabled();
       await surface.scrollIntoViewIfNeeded(); const bounds = await surface.boundingBox(); if (!bounds) throw new Error('The rendered original page has no geometry.');

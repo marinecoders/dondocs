@@ -18,11 +18,17 @@ async function inspectPdf(bytes: Uint8Array) {
 }
 
 async function readPreviewText(page: Page) {
-  const bytes = await page.evaluate(async () => {
+  const dataUrl = await page.evaluate(() => {
     const blob = (window as Window & { latestPreview?: Blob }).latestPreview;
-    return blob ? Array.from(new Uint8Array(await blob.arrayBuffer())) : [];
+    if (!blob) return '';
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
   });
-  return bytes.length ? (await inspectPdf(new Uint8Array(bytes))).text : '';
+  return dataUrl ? (await inspectPdf(Buffer.from(dataUrl.split(',')[1], 'base64'))).text : '';
 }
 
 const previewUpdateTimeout = 15_000;
@@ -302,7 +308,10 @@ test('starter examples disappear by edited category and exports only contain ent
     if (isMobile || await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
   };
   const closeMobilePreview = async () => {
-    if (isMobile) await page.getByRole('button', { name: 'Close preview', exact: true }).click();
+    if (!isMobile) return;
+    const preview = page.getByRole('dialog', { name: 'PDF preview', exact: true });
+    await preview.getByRole('button', { name: 'Close preview', exact: true }).click();
+    await expect(preview).toBeHidden();
   };
   const readPreview = () => readPreviewText(page);
   await openPreview();

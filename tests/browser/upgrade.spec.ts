@@ -18,11 +18,23 @@ const newBuild = resolve('dist');
 
 test.beforeAll(async () => {
   if (!oldBuild) throw new Error('Set UPGRADE_OLD_BUILD to a production build of the release being upgraded');
+  const baselineInfo = await readFile(resolve(oldBuild, 'build-info.json'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null; // Legacy releases may predate published build metadata.
+  });
+  if (baselineInfo) {
+    const baseline = JSON.parse(baselineInfo) as { version: string; builtAt: string };
+    const candidate = JSON.parse(await readFile(resolve(newBuild, 'build-info.json'), 'utf8')) as typeof baseline;
+    if (baseline.version === candidate.version) {
+      expect(Date.parse(candidate.builtAt), 'Build the same-version upgrade candidate after its baseline')
+        .toBeGreaterThan(Date.parse(baseline.builtAt));
+    }
+  }
   server = await startUpgradeServer({ root: () => root, workerRevision: () => workerRevision });
   server.retain(oldBuild);
   origin = server.origin;
 });
-test.afterAll(async () => { await server.close(); });
+test.afterAll(async () => { await server?.close(); });
 
 async function readSaved(page: Page) {
   return page.evaluate(async () => {

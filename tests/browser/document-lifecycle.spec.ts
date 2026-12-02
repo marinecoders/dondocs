@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { documentIdentity } from './documentIdentity';
 
 test.use({ serviceWorkers: 'block' });
@@ -129,7 +130,8 @@ for (const theme of ['light', 'dark', 'classic']) {
       .toEqual(expect.arrayContaining(['ORIGINAL SAMPLE DRAFT', 'CORRECTED SAMPLE LETTER']));
     await expect(await historyAction(page, /^Undo/)).toBeDisabled();
     await page.keyboard.press('Escape');
-    await subject.fill('EDITED SAMPLE LETTER');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await replaceInputText(subject, 'EDITED SAMPLE LETTER');
     await expect.poll(async () => (await savedState(page)).currentSubject, { timeout: 15_000 }).toBe('EDITED SAMPLE LETTER');
     await page.reload();
     await expect(subject).toHaveValue('EDITED SAMPLE LETTER');

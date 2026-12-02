@@ -7,6 +7,19 @@ import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(150_000);
 
+async function readPreviewPdf(page: Page, url: string) {
+  const data = await page.evaluate(async url => {
+    const blob = await (await fetch(url)).blob();
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }, url);
+  return Uint8Array.from(Buffer.from(data, 'base64'));
+}
+
 async function checkPreview(editor: Locator, page: Page, expected: string, field?: string, differentFrom?: string) {
   const show = editor.getByRole('button', { name: 'Show preview' });
   if (await show.isVisible()) await show.click();
@@ -16,20 +29,11 @@ async function checkPreview(editor: Locator, page: Page, expected: string, field
   await expect.poll(async () => {
     const url = await editor.locator('[data-pdf-layer="active"]').getAttribute('data-preview-blob');
     if (!url || previous === url) return text;
-    const data = await page.evaluate(async url => {
-      try {
-        const blob = await (await fetch(url)).blob();
-        return await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(',')[1]);
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
-        });
-      } catch { return ''; } // A newer preview can revoke the URL during a retry.
-    }, url);
+    // A newer preview can revoke the URL during a retry.
+    const data = await readPreviewPdf(page, url).catch(() => undefined);
     if (!data) return '';
     previous = url;
-    const pdf = await getDocument({ data: Uint8Array.from(Buffer.from(data, 'base64')), useSystemFonts: true }).promise;
+    const pdf = await getDocument({ data, useSystemFonts: true }).promise;
     try {
       if (field) {
         const fields = await pdf.getFieldObjects();
@@ -501,9 +505,9 @@ test('an optional highlight follows the actual UPB widgets without changing the 
   await name.focus();
   await expect(layer.locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(marker).toHaveCount(0);
-  const url = await layer.getAttribute('data-preview-blob');
-  const bytes = await page.evaluate(async src => Array.from(new Uint8Array(await (await fetch(src!)).arrayBuffer())), url);
-  const pdf = await getDocument({ data: Uint8Array.from(bytes) }).promise;
+  await expect(layer).toHaveAttribute('data-preview-blob', /^blob:/);
+  const url = (await layer.getAttribute('data-preview-blob'))!;
+  const pdf = await getDocument({ data: await readPreviewPdf(page, url) }).promise;
   try {
     const widgets = await pdf.getFieldObjects();
     await toggle.check();
@@ -524,8 +528,10 @@ test('an optional highlight follows the actual UPB widgets without changing the 
     }
     await toggle.uncheck();
     await expect(marker).toHaveCount(0);
-    await expect(layer).toHaveAttribute('data-preview-blob', url!);
+    await expect(layer).toHaveAttribute('data-preview-blob', url);
     await toggle.check();
+    await name.focus();
+    await expect(name).toBeFocused();
     await name.fill('EXAMPLE, TRAINING');
     await checkPreview(editor, page, 'EXAMPLE, TRAINING', '18 ACCUSED FULL NAME');
     await expect(marker).toBeInViewport();

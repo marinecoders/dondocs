@@ -1,19 +1,37 @@
 import { importSavedRequest } from './_helpers/retiredPackageFixtures';
 import { replaceInputText } from '../_helpers/replaceInputText';
-import { blockedPackagePdf, openPackagePreparation, packageSection, expandPackageTools, packageVersion, selectedPackageRevision, preparePackageExport, packageTool, openPackageWorkspace, choosePackage } from './_helpers/packageWorkspace';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { blockedPackagePdf, choosePackage, openPackageDisclosure, openPackageWorkspace, packageSection, packageVersion, preparePackageExport, selectedPackageRevision } from './_helpers/packageWorkspace';
+import { expect, test, type Locator } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block', actionTimeout: 15_000 });
 test.setTimeout(180_000);
-async function packages(page: Page) {
-  return openPackagePreparation(page);
+function overview(dialog: Locator) {
+  return dialog.getByRole('region', { name: 'Package overview', exact: true });
+}
+async function openInformation(dialog: Locator) {
+  const panel = overview(dialog);
+  const fieldLinks = panel.locator('summary:visible').filter({ hasText: /^Field links$/ });
+  if (await fieldLinks.isVisible()) await openPackageDisclosure(panel, 'Field links');
+  const information = panel.getByRole('region', { name: /^(Details|Package information)$/ });
+  await expect(information).toBeVisible();
+  const details = information.getByRole('button', { name: 'Field links and other details', exact: true });
+  if (await details.isVisible() && await details.getAttribute('aria-expanded') === 'false') await details.click();
+  return information;
+}
+async function openRelationships(dialog: Locator) {
+  const advanced = await openPackageDisclosure(overview(dialog), 'Advanced');
+  const disclosure = await openPackageDisclosure(advanced, 'Consistency checks');
+  const relationships = disclosure.getByRole('region', { name: 'Package relationships', exact: true });
+  await expect(relationships).toBeVisible();
+  return relationships;
 }
 async function saveInformation(dialog: Locator) {
-  const information = await packageTool(dialog, /^(Details|Package information)$/);
+  const information = await openInformation(dialog);
   await information.getByRole('button', { name: /^(Review changes|Preview package changes)$/ }).click();
   await expect(information.getByRole('button', { name: 'Apply package changes', exact: true })).toBeVisible(); if (await information.getByRole('checkbox', { name: /^I reviewed the package values, linked field changes/ }).isVisible()) await information.getByRole('checkbox', { name: /^I reviewed the package values, linked field changes/ }).check();
   await information.getByRole('button', { name: 'Apply package changes', exact: true }).click();
-  await expect(information.getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
+  await expect(dialog).toHaveAttribute('aria-busy', 'false');
+  await expect((await openInformation(dialog)).getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
 }
 async function saveRelationships(relationships: Locator) {
   await relationships.getByRole('button', { name: 'Review relationship changes', exact: true }).click();
@@ -29,9 +47,9 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     localStorage.setItem('dondocs_ui', JSON.stringify({ version: 1, state: { theme: value, editorLayout: 'focused' } }));
   }, theme);
   await page.goto('/');
-  let dialog = await packages(page);
+  let dialog = await openPackageWorkspace(page);
   await importSavedRequest(dialog);
-  const information = await packageTool(dialog, /^(Details|Package information)$/);
+  const information = await openInformation(dialog);
   await expect(information.getByLabel('Value label 1', { exact: true })).toBeVisible();
   const first = await information.getByLabel(/^Value label \d+$/).count() + 1;
   for (const [offset, label, value] of [[0, 'Start date', '2026-11-19'], [1, 'End date', '2026-11-17']] as const) {
@@ -41,9 +59,8 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     await information.getByLabel(`Value ${first + offset}`, { exact: true }).fill(value);
   }
   await saveInformation(dialog);
-  await expandPackageTools(dialog);
-  let relationships = await packageTool(dialog, 'Package relationships');
-  await expandPackageTools(relationships);
+  let relationships = await openRelationships(dialog);
+  await openPackageDisclosure(relationships, 'Add a relationship');
   await relationships.getByLabel('New relationship label', { exact: true }).fill('Action dates');
   await relationships.getByRole('combobox', { name: /^Relationship type/ }).selectOption('date-on-or-before');
   await relationships.getByRole('combobox', { name: /^First package value/ }).selectOption({ label: 'Package · Start date' });
@@ -56,48 +73,52 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await relationships.getByRole('button', { name: /Inspect Package · End date for Action dates/ }).click();
   await expect(information.locator('legend').filter({ hasText: /^End date$/ })).toBeFocused();
   await expect(await blockedPackagePdf(dialog)).toContainText('Action dates');
-  await packageSection(dialog, 'Review', true);
+  await packageSection(dialog, 'Review');
   await dialog.getByRole('button', { name: 'New review copy', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Action dates: The first date is later than the second date.');
   await expect(dialog.getByRole('button', { name: /^Open review / })).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Overview', exact: true }).click();
+  await packageSection(dialog, 'Overview');
+  relationships = await openRelationships(dialog);
   await relationships.getByLabel('Exception reason for Action dates', { exact: true }).fill('Fictional example: approved local date exception for this training scenario.');
   await relationships.getByRole('button', { name: 'Add exception to changes', exact: true }).click();
   await saveRelationships(relationships);
   await page.reload(); dialog = await openPackageWorkspace(page);
   await choosePackage(dialog, 'Request: Attend training');
-  await expandPackageTools(dialog);
-  relationships = await packageTool(dialog, 'Package relationships');
+  relationships = await openRelationships(dialog);
   await relationships.getByRole('button', { name: 'Check declared relationships', exact: true }).click();
   await expect(relationships.getByText(/^excepted:/)).toBeVisible();
   const exceptionRevision = await selectedPackageRevision(dialog);
   expect(exceptionRevision).not.toBe(conflictedRevision);
-  await preparePackageExport(dialog, 'pdf');
+  await preparePackageExport(dialog, 'pdf', false);
   await expect(dialog.getByRole('button', { name: 'Download PDF', exact: true })).toBeEnabled();
   if (await dialog.getByRole('checkbox', { name: /^I reviewed every included member, privacy findings/ }).isVisible()) await dialog.getByRole('checkbox', { name: /^I reviewed every included member, privacy findings/ }).check();
   await expect(dialog.getByRole('button', { name: 'Download PDF', exact: true })).toBeEnabled();
-  await packageSection(dialog, 'Review', true);
+  await packageSection(dialog, 'Review');
   await dialog.getByRole('button', { name: 'New review copy', exact: true }).click();
   await expect(dialog.getByText('Reviewing exact saved package revision', { exact: true })).toBeVisible();
-  await packageSection(dialog, 'Overview', true);
+  await packageSection(dialog, 'Overview');
+  relationships = await openRelationships(dialog);
   await expect(relationships.getByRole('textbox', { name: 'Relationship label 1' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Back to current package', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Overview', exact: true }).click();
+  await packageSection(dialog, 'Overview');
   await packageVersion(dialog, conflictedRevision);
+  relationships = await openRelationships(dialog);
   await relationships.getByRole('button', { name: 'Check declared relationships', exact: true }).click();
   await expect(relationships.getByText(/^conflict:/)).toBeVisible();
-  await packageSection(dialog, 'Overview', true);
+  await packageSection(dialog, 'Overview');
+  relationships = await openRelationships(dialog);
   await expect(relationships.getByRole('textbox', { name: 'Relationship label 1' })).toBeDisabled();
   await packageVersion(dialog, exceptionRevision);
   await expect(dialog).toHaveAttribute('data-revision-id', exceptionRevision);
-  const startDate = information.getByLabel(`Value ${first}`, { exact: true });
+  const startDate = (await openInformation(dialog)).getByLabel(`Value ${first}`, { exact: true });
   await expect(startDate).toHaveValue('2026-11-19');
   await replaceInputText(startDate, '2026-11-20');
   await saveInformation(dialog);
   await relationships.getByRole('button', { name: 'Check declared relationships', exact: true }).click();
   await expect(relationships.getByText('The saved exception does not apply to these current values.', { exact: true })).toBeVisible();
   await expect(await blockedPackagePdf(dialog)).toContainText('Action dates');
-  await dialog.getByRole('button', { name: 'Overview', exact: true }).click();
+  await packageSection(dialog, 'Overview');
+  relationships = await openRelationships(dialog);
   await relationships.getByRole('textbox', { name: 'Relationship label 1' }).fill('Unsaved label');
   await expect(dialog.getByRole('button', { name: 'Continue editing', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
