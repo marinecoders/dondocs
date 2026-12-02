@@ -8,6 +8,7 @@ export type { PageFurniture } from './pageFurniture';
 import { correspondenceStationery, type StationerySize } from '@/lib/stationery';
 import { applyLetterheadStyling, perfectLetterheadCentering } from './letterheadStyling';
 import { applyBodyTableLayouts } from './bodyTables';
+import { applyDocxBodyDefaults } from './bodyTypography';
 import { applyWindowEnvelopeSpacing } from './windowEnvelope';
 /**
  * Pandoc WASM Converter Service
@@ -275,12 +276,6 @@ async function fetchSealImage(sealType?: string, letterheadColor?: string): Prom
     throw new Error(`Failed to fetch seal image ${filename}: ${response.status}`);
   }
   return { path: filename, blob: await response.blob() };
-}
-
-/** Map fontSize string (e.g. '12pt') to OOXML half-points (e.g. 24) */
-function getFontSizeHalfPoints(fontSize: string): number {
-  const map: Record<string, number> = { '10pt': 20, '11pt': 22, '12pt': 24 };
-  return map[fontSize] || 24;
 }
 
 /**
@@ -672,30 +667,10 @@ export async function postProcessDocx(
   // that set font family, size, and line spacing to match the user's selection.
   const stylesFile = zip.file('word/styles.xml');
   if (stylesFile) {
-    let stylesXml = await stylesFile.async('string');
     const fontName = getDocxFontName(fontFamily);
-    const sizeHp = getFontSizeHalfPoints(fontSize);
+    let stylesXml = applyDocxBodyDefaults(await stylesFile.async('string'), fontName, fontSize);
     // Auto spacing uses 240ths of a line, independently of the font's size.
     const lineSpacing = 240;
-
-    const newDocDefaults = '<w:docDefaults>'
-      + '<w:rPrDefault><w:rPr>'
-      + `<w:rFonts w:ascii="${fontName}" w:eastAsia="${fontName}" w:hAnsi="${fontName}" w:cs="${fontName}"/>`
-      + `<w:sz w:val="${sizeHp}"/>`
-      + `<w:szCs w:val="${sizeHp}"/>`
-      + '<w:lang w:val="en-US" w:eastAsia="zh-CN" w:bidi="ar-SA"/>'
-      + '</w:rPr></w:rPrDefault>'
-      + '<w:pPrDefault><w:pPr>'
-      + `<w:spacing w:after="0" w:line="${lineSpacing}" w:lineRule="auto"/>`
-      + '</w:pPr></w:pPrDefault>'
-      + '</w:docDefaults>';
-
-    // Replace the entire docDefaults block (handles both empty self-closing
-    // tags like <w:rPrDefault/> and populated tags with content)
-    stylesXml = stylesXml.replace(
-      /<w:docDefaults>[\s\S]*?<\/w:docDefaults>/,
-      newDocDefaults
-    );
 
     // --- 8. Update BodyText and Compact styles' line spacing ---
     debug.verbose('DOCX', 'Step 8: Applying single-line style spacing');

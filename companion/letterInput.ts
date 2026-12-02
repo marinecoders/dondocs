@@ -279,7 +279,7 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
       ...partyFields(input),
 
       fontFamily: 'times',
-      fontSize: ['sl3', 'sl4'].includes(input.docType) ? '10pt' : '12pt',
+      fontSize: input.fontSize ?? (['sl3', 'sl4'].includes(input.docType) ? '10pt' : '12pt'),
       includeHyperlinks: input.publication?.includeHyperlinks ?? false,
       showSubjectOnContinuation: true,
       classificationBasis: input.classification?.basis,
