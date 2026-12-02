@@ -1,7 +1,8 @@
 import { saveGeneratedPdf } from './generatedPdfMetadata';
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import { debug } from '@/lib/debug';
-import { assertAssemblyPagesReadable, loadAssemblyPdf, type PdfImageCopyReason } from './assemblyPdf';
+import { assertAssemblyPagesReadable, loadAssemblyPdf, type AssemblyPdfSource, type PdfImageCopyReason } from './assemblyPdf';
+import { addSignatureFieldToPage } from './signatureFieldCore';
 
 /**
  * Assemble an endorsement onto the basic letter it endorses.
@@ -87,25 +88,17 @@ export async function validateBasicLetter(
 }
 
 /**
- * Validate the uploaded basic letter enough to embed it. Mirrors the check
- * mergeEnclosures runs on enclosure PDFs: it must load, have pages, and every
- * page must carry a content stream (an empty page cannot be copied).
+ * Validate the uploaded basic letter before copying it. Blank separator sheets
+ * are valid when the document otherwise contains readable page content.
  */
 async function loadBasicLetter(
-  data: Uint8Array | ArrayBuffer, signal?: AbortSignal
-): Promise<{ pdf: PDFDocument; pageImages: boolean; imageCopyReason?: PdfImageCopyReason } | { error: string }> {
+  data: Uint8Array | ArrayBuffer, signal?: AbortSignal, retainEmptySignatureSlots = false,
+): Promise<AssemblyPdfSource | { error: string }> {
   try {
-    const { pdf, pageImages, imageCopyReason } = await loadAssemblyPdf(toUint8(data), signal);
-    const pageCount = pdf.getPageCount();
-    if (pageCount === 0) return { error: 'The basic-letter PDF has no pages.' };
-    for (let i = 0; i < pageCount; i++) {
-      const contents = pdf.getPage(i).node.get(PDFName.of('Contents'));
-      if (!contents) {
-        return { error: `Page ${i + 1} of the basic letter is empty or corrupted.` };
-      }
-    }
-    await assertAssemblyPagesReadable(pdf, signal);
-    return { pdf, pageImages, imageCopyReason };
+    const loaded = await loadAssemblyPdf(toUint8(data), signal, { retainEmptySignatureSlots });
+    if (loaded.pdf.getPageCount() === 0) return { error: 'The basic-letter PDF has no pages.' };
+    await assertAssemblyPagesReadable(loaded.pdf, signal);
+    return loaded;
   } catch (err) {
     signal?.throwIfAborted();
     return { error: err instanceof Error ? err.message : 'The basic-letter PDF could not be read.' };
@@ -121,7 +114,7 @@ export async function assembleEndorsement(
   endorsementPdfBytes: Uint8Array,
   basicLetterData: Uint8Array | ArrayBuffer, signal?: AbortSignal
 ): Promise<AssembleResult | AssembleFailure> {
-  const basic = await loadBasicLetter(basicLetterData, signal);
+  const basic = await loadBasicLetter(basicLetterData, signal, true);
   if ('error' in basic) {
     debug.error('AssembleEndorsement', 'Basic letter rejected:', basic.error);
     return { pdfBytes: endorsementPdfBytes, ok: false, error: basic.error };
@@ -139,9 +132,22 @@ export async function assembleEndorsement(
     const endorsementPages = await out.copyPages(endorsement, endorsement.getPageIndices());
     for (const page of endorsementPages) out.addPage(page);
 
-    const pdfBytes = await saveGeneratedPdf(out);
+    // Put the imported slots in a distinct namespace so the generated
+    // endorsement can still add its own Signature1 field.
+    const names = new Set<string>();
+    for (const slot of basic.emptySignatureSlots ?? []) {
+      signal?.throwIfAborted();
+      const label = `Basic letter: ${slot.name}`;
+      let name = label;
+      for (let index = 2; names.has(name); index++) name = `${label} (${index})`;
+      names.add(name);
+      addSignatureFieldToPage(out, basicPages[slot.pageIndex], slot.rect, name);
+    }
+
+    const pdfBytes = await saveGeneratedPdf(out, { updateFieldAppearances: false });
     return { pdfBytes, basicLetterPageCount: basic.pdf.getPageCount(), ok: true };
   } catch (err) {
+    signal?.throwIfAborted();
     const error = err instanceof Error ? err.message : 'Assembly failed.';
     debug.error('AssembleEndorsement', 'Assembly failed:', error);
     return { pdfBytes: endorsementPdfBytes, ok: false, error };

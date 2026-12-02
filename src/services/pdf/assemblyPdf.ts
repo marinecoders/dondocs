@@ -1,4 +1,4 @@
-import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNull, PDFNumber, PDFRawStream, PDFStream, PDFString } from 'pdf-lib';
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNull, PDFNumber, type PDFPage, PDFRawStream, PDFStream, PDFString } from 'pdf-lib';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { createPdfResourceValidator } from './validatePdfResources';
 import { retainImportedPageContent } from './importedPageContent';
@@ -100,6 +100,85 @@ function hasPrintableAnnotations(pdf: PDFDocument, needsAppearances: boolean | u
   return printable;
 }
 
+export function visibleAssemblyPageBox(page: PDFPage): { left: number; bottom: number; right: number; top: number } {
+  const media = page.getMediaBox();
+  const crop = page.getCropBox();
+  const left = Math.max(media.x, crop.x);
+  const bottom = Math.max(media.y, crop.y);
+  const right = Math.min(media.x + media.width, crop.x + crop.width);
+  const top = Math.min(media.y + media.height, crop.y + crop.height);
+  if (right > left && top > bottom) return { left, bottom, right, top };
+  // A crop that does not intersect the media box is ignored by the viewer.
+  return { left: media.x, bottom: media.y, right: media.x + media.width, top: media.y + media.height };
+}
+
+interface EmptyAssemblySignatureSlot {
+  pageIndex: number;
+  rect: [number, number, number, number];
+  name: string;
+}
+
+interface AssemblyPdfOptions {
+  generatedHybridForm?: boolean;
+  forcePageImages?: boolean;
+  retainEmptySignatureSlots?: boolean;
+  onPageImage?: (image: { bytes: Uint8Array; width: number; height: number }) => void | Promise<void>;
+}
+
+export interface AssemblyPdfSource {
+  pdf: PDFDocument;
+  pageImages: boolean;
+  imageCopyReason?: PdfImageCopyReason;
+  emptySignatureSlots?: EmptyAssemblySignatureSlot[];
+}
+
+/** Read only the scalar data needed to recreate an empty, unconstrained slot.
+ * Uploaded field objects and actions still stay outside the visual copy.
+ */
+function readEmptySignatureSlots(pdf: PDFDocument, signal?: AbortSignal): EmptyAssemblySignatureSlot[] {
+  const form = pdf.catalog.lookup(PDFName.of('AcroForm'));
+  const fields = form instanceof PDFDict ? form.lookup(PDFName.of('Fields')) : undefined;
+  if (!(fields instanceof PDFArray)) return [];
+  const registered = new Set(fields.asArray());
+  const unsupportedKeys = ['Parent', 'Kids', 'Lock', 'SV', 'A', 'AA'].map(PDFName.of);
+  const valueKeys = ['V', 'DV'].map(PDFName.of);
+  const slots: EmptyAssemblySignatureSlot[] = [];
+  for (const [pageIndex, page] of pdf.getPages().entries()) {
+    for (const reference of page.node.Annots()?.asArray() ?? []) {
+      signal?.throwIfAborted();
+      if (!registered.has(reference)) continue;
+      const widget = pdf.context.lookup(reference);
+      if (!(widget instanceof PDFDict) || widget.lookup(PDFName.of('Subtype')) !== PDFName.of('Widget')
+        || widget.lookup(PDFName.of('FT')) !== PDFName.of('Sig') || unsupportedKeys.some(key => widget.has(key))) continue;
+      if (valueKeys.some(key => {
+        const value = widget.get(key, true);
+        return value !== undefined && value !== PDFNull;
+      })) continue;
+      const flags = widget.lookup(PDFName.of('F'));
+      const fieldFlags = widget.lookup(PDFName.of('Ff'));
+      if (!(flags instanceof PDFNumber) || flags.asNumber() !== 4
+        || (fieldFlags !== undefined && (!(fieldFlags instanceof PDFNumber) || fieldFlags.asNumber() !== 0))) continue;
+      const owner = widget.get(PDFName.of('P'));
+      if (owner !== undefined && owner !== page.ref) continue;
+
+      const name = widget.lookup(PDFName.of('T'));
+      const coords = widget.lookup(PDFName.of('Rect'));
+      if (!(name instanceof PDFString || name instanceof PDFHexString) || !(coords instanceof PDFArray) || coords.size() !== 4) continue;
+      const [x1, y1, x2, y2] = coords.asArray().map(value => {
+        const resolved = pdf.context.lookup(value);
+        return resolved instanceof PDFNumber ? resolved.asNumber() : NaN;
+      });
+      const text = name.decodeText().replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
+      const bounds = visibleAssemblyPageBox(page);
+      if (!text || ![x1, y1, x2, y2].every(Number.isFinite) || x2 <= x1 || y2 <= y1
+        || x1 < bounds.left || x2 > bounds.right || y1 < bounds.bottom || y2 > bounds.top) continue;
+      slots.push({ pageIndex, rect: [x1, y1, x2, y2], name: text });
+      registered.delete(reference);
+    }
+  }
+  return slots;
+}
+
 async function checkRenderedFormFields(page: PDFPageProxy, needsAppearances: boolean | undefined, widgetType: number, generatedHybridForm = false): Promise<void> {
   for (const annotation of await page.getAnnotations({ intent: 'print' })) {
     if (annotation.annotationType !== widgetType) continue;
@@ -153,17 +232,22 @@ async function assertDecodedImages(page: PDFPageProxy, imageKinds: ReadonlySet<n
 export async function assertAssemblyPagesReadable(pdf: PDFDocument, signal?: AbortSignal): Promise<void> {
   const probe = await PDFDocument.create();
   const validateResources = createPdfResourceValidator(pdf, signal);
+  let hasContents = false;
   for (const [index, page] of pdf.getPages().entries()) {
     signal?.throwIfAborted();
     try {
       await validateResources(page);
-      await (await probe.embedPage(page)).embed();
+      if (page.node.has(PDFName.of('Contents'))) {
+        await (await probe.embedPage(page)).embed();
+        hasContents = true;
+      }
     } catch (cause) {
       signal?.throwIfAborted();
       const detail = cause instanceof Error ? ` ${cause.message}` : '';
       throw new Error(`PDF page ${index + 1} is unreadable.${detail} Export a readable copy in your PDF application and attach it again.`, { cause });
     }
   }
+  if (!hasContents) throw new Error('This PDF contains only empty pages.');
 }
 
 function bytesOf(data: Uint8Array | ArrayBuffer): Uint8Array {
@@ -214,7 +298,9 @@ function checkImages(pdf: PDFDocument): void {
  * Render that encrypted case, or printable upload annotations, to a separate,
  * bounded visual derivative. Vector copies retain page content and geometry.
  */
-export async function loadAssemblyPdf(data: Uint8Array | ArrayBuffer, signal?: AbortSignal, options: { generatedHybridForm?: boolean; forcePageImages?: boolean; onPageImage?: (image: { bytes: Uint8Array; width: number; height: number }) => void | Promise<void> } = {}): Promise<{ pdf: PDFDocument; pageImages: boolean; imageCopyReason?: PdfImageCopyReason }> {
+export async function loadAssemblyPdf(
+  data: Uint8Array | ArrayBuffer, signal?: AbortSignal, options: AssemblyPdfOptions = {},
+): Promise<AssemblyPdfSource> {
   signal?.throwIfAborted();
   const source = bytesOf(data);
   const pdf = await PDFDocument.load(source, { ignoreEncryption: true });
@@ -225,8 +311,9 @@ export async function loadAssemblyPdf(data: Uint8Array | ArrayBuffer, signal?: A
   const printableAnnotations = !pdf.isEncrypted && hasPrintableAnnotations(pdf, needsAppearances);
   const imageCopyReason = pdf.isEncrypted ? 'permissions' : printableAnnotations ? 'annotations' : undefined;
   if (!imageCopyReason && !options.forcePageImages) {
+    const emptySignatureSlots = options.retainEmptySignatureSlots ? readEmptySignatureSlots(pdf, signal) : undefined;
     retainImportedPageContent(pdf, signal);
-    return { pdf, pageImages: false };
+    return { pdf, pageImages: false, ...(emptySignatureSlots?.length ? { emptySignatureSlots } : {}) };
   }
   if (source.byteLength > PROTECTED_PDF_LIMITS.bytes) throw new Error('PDF image copies must be 25 MB or smaller. Split this PDF and try again.');
   if (typeof document === 'undefined') throw new Error('This environment cannot prepare PDF page images. Export an unprotected, flattened copy in your PDF application and attach it again.');
@@ -313,7 +400,6 @@ export async function loadAssemblyPdf(data: Uint8Array | ArrayBuffer, signal?: A
 export async function inspectAssemblyPdf(data: Uint8Array | ArrayBuffer): Promise<{ pageCount: number; pageImages: boolean; imageCopyReason?: PdfImageCopyReason }> {
   const { pdf, pageImages, imageCopyReason } = await loadAssemblyPdf(data);
   if (!pdf.getPageCount()) throw new Error('The PDF has no pages.');
-  for (const page of pdf.getPages()) if (!page.node.get(PDFName.of('Contents'))) throw new Error('The PDF contains an empty or unreadable page.');
   await assertAssemblyPagesReadable(pdf);
   return { pageCount: pdf.getPageCount(), pageImages, ...(imageCopyReason ? { imageCopyReason } : {}) };
 }

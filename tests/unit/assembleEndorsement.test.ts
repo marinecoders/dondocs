@@ -7,7 +7,8 @@
  * silently dropped export.
  */
 import { describe, it, expect } from 'vitest';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib';
+import { addSignatureFieldToPage } from '@/services/pdf/signatureFieldCore';
 import {
   assembleEndorsement,
   validateBasicLetter,
@@ -84,6 +85,39 @@ describe('assembleEndorsement', () => {
     if (!result.ok) return;
     expect(result.basicLetterPageCount).toBe(1);
     expect(await pageCount(result.pdfBytes)).toBe(2);
+  });
+
+  it('recreates a registered empty basic-letter signature on its copied page without importing other widgets', async () => {
+    const letter = await PDFDocument.load(await makePdf(['LETTER-1', 'LETTER-2']));
+    const signingPage = letter.getPage(1);
+    addSignatureFieldToPage(letter, signingPage, [310, 250, 455, 285], 'Signature1');
+    addSignatureFieldToPage(letter, signingPage, [310, 190, 455, 230], 'Constrained signature');
+    addSignatureFieldToPage(letter, signingPage, [310, 140, 455, 180], 'Signature with action');
+    const annotations = signingPage.node.Annots()!;
+    annotations.lookup(1, PDFDict).set(PDFName.of('Lock'), letter.context.obj({ Action: 'All' }));
+    annotations.lookup(2, PDFDict).set(PDFName.of('A'), letter.context.obj({ S: 'Named', N: 'NextPage' }));
+    annotations.push(letter.context.register(letter.context.obj({
+      Type: 'Annot', Subtype: 'Widget', FT: 'Sig', T: 'Unregistered', Rect: [310, 90, 455, 130], F: 4,
+    })));
+    const original = new Uint8Array(await letter.save({ updateFieldAppearances: false }));
+    expect(await validateBasicLetter(original)).toMatchObject({ ok: true, pageCount: 2 });
+
+    const result = await assembleEndorsement(await makePdf(['ENDORSEMENT']), original);
+    expect(result.ok).toBe(true);
+    const output = await PDFDocument.load(result.pdfBytes);
+    const fields = output.getForm().getFields();
+    expect(fields.map(field => field.getName())).toEqual(['Basic letter: Signature1']);
+    const widget = fields[0].acroField.getWidgets()[0];
+    const copied = output.getPage(1);
+    expect(widget.P()).toBe(copied.ref);
+    expect(widget.getRectangle()).toEqual({ x: 310, y: 250, width: 145, height: 35 });
+    expect(copied.node.Annots()?.asArray()).toEqual([fields[0].ref]);
+    expect(output.getPage(0).node.Annots()?.size() ?? 0).toBe(0);
+    const freshPage = output.getPage(2);
+    addSignatureFieldToPage(output, freshPage, [310, 250, 455, 285], 'Signature1');
+    expect(output.getForm().getFields().map(field => field.getName())).toEqual(['Basic letter: Signature1', 'Signature1']);
+    expect((await PDFDocument.load(original)).getForm().getFields().map(field => field.getName()))
+      .toEqual(['Signature1', 'Constrained signature', 'Signature with action']);
   });
 
   it('rejects an unreadable upload and returns the endorsement unchanged', async () => {

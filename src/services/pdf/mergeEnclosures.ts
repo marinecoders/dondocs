@@ -1,6 +1,6 @@
 import { saveGeneratedPdf } from './generatedPdfMetadata';
 import { appendPublicationOutline } from './publicationDestinations';
-import { assertAssemblyPagesReadable, loadAssemblyPdf } from './assemblyPdf';
+import { assertAssemblyPagesReadable, loadAssemblyPdf, visibleAssemblyPageBox } from './assemblyPdf';
 import type { PDFObject } from 'pdf-lib';
 import { PDFDocument, rgb, PDFPage, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFDict, PDFString, PDFHexString, degrees } from 'pdf-lib';
 import { assertInstalledFontText, embedPdfFont } from './fonts';
@@ -1117,16 +1117,6 @@ async function validatePdf(data: ArrayBuffer, enclosureNumber: number, signal?: 
       return { pdf: null, error: 'PDF has no pages' };
     }
 
-    // Try to access each page to detect corruption
-    for (let i = 0; i < pageCount; i++) {
-      const page = pdf.getPage(i);
-      // Check if page has contents (required for embedding)
-      const contents = page.node.get(PDFName.of('Contents'));
-      if (!contents) {
-        return { pdf: null, error: `Page ${i + 1} is missing content stream (corrupted or empty page)` };
-      }
-    }
-
     await assertAssemblyPagesReadable(pdf, signal);
     return { pdf, error: null };
   } catch (err) {
@@ -1317,7 +1307,12 @@ async function addPdfEnclosure(
   for (let i = 0; i < pageCount; i++) {
     try {
       const srcPage = enclosurePdf.getPage(i);
-      const { width: srcWidth, height: srcHeight } = srcPage.getSize();
+      const bounds = visibleAssemblyPageBox(srcPage);
+      const srcWidth = bounds.right - bounds.left;
+      const srcHeight = bounds.top - bounds.bottom;
+      if (![srcWidth, srcHeight].every(size => Number.isFinite(size) && size > 0)) {
+        throw new Error(`Page ${i + 1} has invalid visible dimensions.`);
+      }
 
       // ============================================================
       // ROTATION HANDLING
@@ -1331,7 +1326,7 @@ async function addPdfEnclosure(
       // We use NEGATIVE rotation because pdf-lib's rotation direction
       // is opposite to what the PDF spec intends.
       // ============================================================
-      const rotation = srcPage.getRotation().angle;
+      const rotation = ((srcPage.getRotation().angle % 360) + 360) % 360;
       const isRotated90or270 = rotation === 90 || rotation === 270;
 
       // When a page is rotated 90° or 270°, its visual width/height are swapped.
@@ -1340,18 +1335,14 @@ async function addPdfEnclosure(
       const visualWidth = isRotated90or270 ? srcHeight : srcWidth;
       const visualHeight = isRotated90or270 ? srcWidth : srcHeight;
 
-      // Check if page has content
-      const contents = srcPage.node.get(PDFName.of('Contents'));
-      if (!contents) {
-        throw new Error(`Page ${i + 1} has no content stream (empty or malformed page)`);
-      }
-
       const reserveHeading = labelStyle !== 'corner';
       const landscape = visualWidth > visualHeight;
       const outputWidth = reserveHeading ? Math.max(landscape ? PAGE_HEIGHT : PAGE_WIDTH, visualWidth) : PAGE_WIDTH;
       const outputHeight = reserveHeading ? Math.max(landscape ? PAGE_WIDTH : PAGE_HEIGHT, visualHeight) : PAGE_HEIGHT;
-      const embeddedPage = await mainPdf.embedPage(srcPage);
-      await embeddedPage.embed();
+      // A valid blank sheet still receives the enclosure decorations and its
+      // position in the sequence. The page embedder requires a content stream.
+      const embeddedPage = srcPage.node.has(PDFName.of('Contents')) ? await mainPdf.embedPage(srcPage, bounds) : undefined;
+      await embeddedPage?.embed();
       const page = mainPdf.addPage([outputWidth, outputHeight]);
 
       // Record first page for hyperlink navigation
@@ -1401,14 +1392,16 @@ async function addPdfEnclosure(
         drawY = y;
       }
 
-      // Apply negative rotation to display page upright
-      page.drawPage(embeddedPage, {
-        x: drawX,
-        y: drawY,
-        xScale: scale,
-        yScale: scale,
-        rotate: rotation !== 0 ? degrees(-rotation) : undefined,
-      });
+      if (embeddedPage) {
+        // Apply negative rotation to display page upright.
+        page.drawPage(embeddedPage, {
+          x: drawX,
+          y: drawY,
+          xScale: scale,
+          yScale: scale,
+          rotate: rotation !== 0 ? degrees(-rotation) : undefined,
+        });
+      }
 
       // Border at visual position with visual dimensions
       if (drawBorder) {
@@ -1428,9 +1421,11 @@ async function addPdfEnclosure(
         if (header) addEnclosureHeader(page, helveticaBold, header, labelStyle);
       }
 
-      // Publications number every page; correspondence numbers multi-page enclosures.
-      if (pageCount > 1 || labelStyle === 'footer') {
-        addPageNumber(page, i + 1, helveticaBold, labelStyle === 'corner' ? 10 : 12, labelStyle === 'footer');
+      // The correspondence cover, if present, is the first sheet of the enclosure.
+      const pageNumber = i + (labelStyle === 'corner' && enclosure.hasCoverPage ? 2 : 1);
+      const showPageNumber = labelStyle === 'corner' ? pageNumber > 1 : pageCount > 1 || labelStyle === 'footer';
+      if (showPageNumber) {
+        addPageNumber(page, pageNumber, helveticaBold, labelStyle === 'corner' ? 10 : 12, labelStyle === 'footer');
       }
 
       // Add classification marking at bottom
@@ -1531,11 +1526,11 @@ function calculatePageLayout(
 
     case 'border':
     default: {
-      // 85% scale with border, centered
-      // Adjust vertical position to account for header
+      // Keep the familiar 85% scale only where the entire page and its border fit.
       const headerSpace = 36;
       const availHeight = pageHeight - headerSpace - (publication ? 2 : 1) * MARGIN;
-      const scale = publication ? Math.min(0.85, (pageWidth - 2 * MARGIN) / srcWidth, availHeight / srcHeight) : 0.85;
+      const availWidth = pageWidth - (publication ? 2 * MARGIN : 1);
+      const scale = Math.min(0.85, availWidth / srcWidth, availHeight / srcHeight);
       const scaledWidth = srcWidth * scale;
       const scaledHeight = srcHeight * scale;
       return {

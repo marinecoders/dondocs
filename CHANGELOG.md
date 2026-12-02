@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.414]
+
+### Fixed
+
+- Preserve the visible area, blank sheets, and unsigned signature slots when assembling correspondence PDFs. Correct page numbering within attached enclosures.
+
 ## [1.3.413]
 
 ### Fixed
