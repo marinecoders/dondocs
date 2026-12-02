@@ -57,7 +57,10 @@ export async function openPackagePreparation(page: Page) {
 }
 
 export async function packageSection(dialog: Locator, section: 'Overview' | 'Documents' | 'Review' | 'Delivery', advanced = false) {
-  await dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).getByRole('button', { name: section, exact: true }).click();
+  const button = dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).getByRole('button', { name: section, exact: true });
+  await expect(button).toBeEnabled({ timeout: 90_000 });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-current', 'location');
   if (advanced) await expandPackageTools(dialog);
 }
 

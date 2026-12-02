@@ -351,6 +351,7 @@ test('legacy Page 11 saves uploaded signature bytes in its package working copy'
   await capturePackageDocument(workspace);
   await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Legacy images', exact: true });
+  const signatureImage = editor.getByRole('button', { name: 'Remove signature image' });
   await editor.getByRole('tab', { name: 'Signature block 1: upload or draw a signature' }).click();
   const fileInput = editor.locator('input[type=file][accept="image/*"]').first();
   const png = await page.evaluate(() => {
@@ -360,10 +361,13 @@ test('legacy Page 11 saves uploaded signature bytes in its package working copy'
     return canvas.toDataURL().split(',')[1];
   });
   await fileInput.setInputFiles({ name: 'training.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
-  await expect(editor.getByRole('button', { name: 'Remove signature image' })).toBeVisible();
+  await expect(signatureImage).toBeVisible();
   await editor.getByRole('button', { name: 'Back to package' }).click();
-  await workspace.getByRole('button', { name: 'Edit document' }).click();
-  await expect(editor.getByRole('button', { name: 'Remove signature image' })).toBeVisible();
+  await expect(editor).toBeHidden();
+  await expect(workspace).toHaveAttribute('aria-busy', 'false');
+  await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
+  await expect(editor).toBeVisible();
+  await expect(signatureImage).toBeVisible();
 });
 
 test('delivery corrections preserve input after a failed save and advance to the next document', async ({ page, context }) => {

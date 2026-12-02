@@ -169,15 +169,17 @@ test('reopens the latest saved GENADMIN and protects edits from another tab', as
     localStorage.setItem('dondocs_ui', JSON.stringify({ version: 1, state: { previewVisible: false } }));
   });
   await page.goto('/');
-  const other = await context.newPage();
   const local = async (target: typeof page) => {
     await target.getByRole('button', { name: 'Document tools' }).click();
     await target.getByRole('menuitem', { name: 'Draft an AMHS message…' }).click();
-    return target.getByRole('dialog', { name: 'AMHS message draft' });
+    const draft = target.getByRole('dialog', { name: 'AMHS message draft' });
+    await expect(draft.getByRole('heading', { name: 'AMHS message draft' })).toBeFocused();
+    return draft;
   };
   let dialog = await local(page);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
+  const other = await context.newPage();
   await other.goto('/');
   const otherDialog = await local(other);
   const otherSubject = otherDialog.getByLabel('Subject', { exact: true });
@@ -186,18 +188,21 @@ test('reopens the latest saved GENADMIN and protects edits from another tab', as
   await otherSave.click();
   await expect(otherDialog.getByRole('status')).toHaveText('Saved in this browser');
 
+  await page.bringToFront();
   dialog = await local(page);
   const subject = dialog.getByLabel('Subject', { exact: true });
   await expect(subject).toHaveValue('Draft saved in second tab');
   await subject.fill('Unsaved edits in first tab');
+  await other.bringToFront();
   await otherSubject.fill('Newer saved message');
   await otherSave.click();
   await expect(otherDialog.getByRole('status')).toHaveText('Saved in this browser');
+  await page.bringToFront();
   await expect(subject).toHaveValue('Unsaved edits in first tab');
   await dialog.getByRole('button', { name: 'Save draft', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('changed in another tab');
   await expect(subject).toHaveValue('Unsaved edits in first tab');
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expect(dialog).toBeHidden();
   dialog = await local(page);

@@ -5,6 +5,7 @@ import { getPackageRevision, listActionPackages } from '@/lib/actionPackages';
 import { applyPreparedConditionalPackage, prepareConditionalPackage, readConditionalPackageTemplate, startConditionalPackage } from '@/lib/packageConditional';
 import { buildPortableActionPackage, parsePortableActionPackage } from '@/lib/actionPackageTransfer';
 import { packageFormValues, savePackageFormValues } from '@/lib/packageFormEditing';
+import { packageFormFields } from '@/lib/packageFormFields';
 import { inspectPackageRequirements } from '@/lib/packageRequirements';
 import { resolveMaintainedRecipe } from '@/lib/maintainedPackageActions';
 import { correspondenceMember, equals, program, question } from '@/lib/packageRecipeMembers';
@@ -17,15 +18,18 @@ it('runs a forms-led training recipe with independent edits, conditional corresp
   const policy = resolveExportDeploymentPolicy({ hostname: 'localhost', environment: null, runtime: { status: 'absent' } });
   vi.spyOn(classification, 'getExportDeploymentPolicy').mockResolvedValue(policy);
   vi.spyOn(classification, 'getExportDeploymentPolicySync').mockReturnValue(policy);
-  const directory = 'public/templates/NAVMC10132 - Unit Punishment Book/';
+  // Use a compact official AcroForm for this composition and transfer check.
+  const directory = 'public/templates/dd/0368/2024-11-26/';
   vi.stubGlobal('fetch', async (url: string) => {
     const file = decodeURIComponent(url).split('/').at(-1);
     if (file !== 'form.json' && file !== 'original.pdf') throw new Error('Unexpected catalog request');
     return new Response(new Uint8Array(await readFile(directory + file)));
   });
 
-  const form = { kind: 'official-form', formId: 'navmc10132', required: true, facts: { '18_accused_full_name': 'name' } } as const;
-  const signature = '9 NJP AUTHORITY SIGNATURE';
+  const edition = { id: 'dd0368', edition: '2011-08.upd20241126' };
+  const form = { kind: 'official-form', formId: edition.id, required: true, facts: { member_name: 'name' } } as const;
+  const field = await packageFormFields(edition);
+  const signature = field('authority_signature');
   const source = await resolveMaintainedRecipe({ kind: 'dondocs-package-template', version: 2, id: 'training-records',
     createdAt: 0, name: 'Training records', primaryMemberKey: 'first',
     program: program([question('name', 'Name'), question('forward', 'Forward for review?', 'boolean')]),
@@ -49,16 +53,16 @@ it('runs a forms-led training recipe with independent edits, conditional corresp
     if (member.kind !== 'native') throw new Error('Expected an editable form');
     const values = packageFormValues(member);
     if (values.kind !== 'configured') throw new Error('Expected catalog answers');
-    expect(values.answers['18_accused_full_name']).toBe('Training Example');
+    expect(values.answers.member_name).toBe('Training Example');
     record = await savePackageFormValues(record, member,
-      { ...values, answers: { ...values.answers, '21_remarks': 'Copy ' + (index + 1) } }, signal);
+      { ...values, answers: { ...values.answers, remarks: 'Copy ' + (index + 1) } }, signal);
   }
   answers.values.forward = true;
   await apply();
   [record] = await listActionPackages(record.id);
   const revision = getPackageRevision(record);
   expect(revision.members.map(member => member.role)).toEqual(['supporting-document', 'enclosure', 'endorsement']);
-  expect(revision.members.slice(0, 2).map(member => member.kind === 'native' && member.session.genericForm?.answers['21_remarks'])).toEqual(['Copy 1', 'Copy 2']);
+  expect(revision.members.slice(0, 2).map(member => member.kind === 'native' && member.session.genericForm?.answers.remarks)).toEqual(['Copy 1', 'Copy 2']);
   const readiness = await inspectPackageRequirements(revision, 'pdf');
   expect(readiness.items.filter(item => item.signatureFields?.includes(signature)).map(item => item.memberId)).toEqual([forms[0].id]);
   const transferred = await parsePortableActionPackage(await buildPortableActionPackage(record));

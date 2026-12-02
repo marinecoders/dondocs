@@ -729,8 +729,8 @@ it("cancels a held package member write before its parent CAS", async () => {
   const startReview = within(dialog).getByRole("button", { name: "New review copy" });
   await waitFor(() => expect(startReview).toBeEnabled(), { timeout: 15_000 });
   await user.click(startReview);
-  const nav = await within(dialog).findByRole("navigation", { name: "Captured review members" });
   await within(dialog).findByRole("button", { name: "Download review copy" }, { timeout: 15_000 });
+  const nav = within(dialog).getByRole("navigation", { name: "Captured review members" });
   await waitFor(() => expect(within(nav).getByRole("button", { name: member.label })).toBeEnabled());
   await user.click(within(nav).getByRole("button", { name: member.label }));
   await user.type(await within(dialog).findByLabelText("Package comment reviewer name"), "Synthetic reviewer");
