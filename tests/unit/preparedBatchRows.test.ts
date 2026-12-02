@@ -7,7 +7,7 @@ import { inspectSavedBatchResult } from '@/services/exports/batchResultsZip';
 const policy = resolveExportDeploymentPolicy({ hostname: 'example.test', environment: { maxLevel: 'top_secret_sci', allowedLevels: [...CLASSIFICATION_LEVELS] }, runtime: { status: 'absent' } });
 const context = (): BatchRowContext => ({ batchId: 'batch-a', rowId: 'row-a', filename: 'original.pdf', capturedAt: 1, source: {
   timestamp: 1, documentMode: 'custom', documentCategory: 'correspondence', docType: 'standard_letter', formType: 'navmc_10274',
-  formData: { subject: '{{NAME}}', classLevel: 'cui' }, paragraphs: [{ text: '{{BODY}}', level: 0, portionMarking: 'S' }], references: [], enclosures: [], copyTos: [], distributions: [],
+  formData: { subject: '{{NAME}}', classLevel: 'cui', officeCode: 'QA', serial: 'S20' }, paragraphs: [{ text: '{{BODY}}', level: 0, portionMarking: 'S' }], references: [], enclosures: [], copyTos: [], distributions: [],
 } });
 it('owns each row before asynchronous policy reads and reviews substituted output', async () => {
   const input = { ...context() };const values = { NAME: 'Original', BODY: 'SSN 123-45-6789' };
