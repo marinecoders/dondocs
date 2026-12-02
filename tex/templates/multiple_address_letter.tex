@@ -52,13 +52,13 @@
 %=============================================================================
 
 \newcommand{\printDateAndTitle}{%
-    \hfill
+    \noindent\hfill
     \begin{tabular}[t]{@{}l@{}}
         \ifInReplyEnabled
             {\fontsize{5pt}{6pt}\selectfont IN REPLY REFER TO}\\
         \fi
-        \DocumentSSIC\\
-        \DocumentSerial\\
+        \ifdefempty{\DocumentSSIC}{}{\DocumentSSIC\\}%
+        \ifdefempty{\DocumentSerial}{}{\DocumentSerial\\}%
         \DocumentDate
     \end{tabular}
     \par\vspace{12pt}%
@@ -78,10 +78,10 @@
     % Build Via rows into a macro before the tabular (safe for SwiftLaTeX)
     \def\@viarows{\ViaRows}%
     \begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
-        From:\hspace{2\fontdimen2\font} & \FromLine\ifdefempty{\FromLineTwo}{}{\tabularnewline & \FromLineTwo}\ifdefempty{\FromLineThree}{}{\tabularnewline & \FromLineThree}\ifdefempty{\FromLineFour}{}{\tabularnewline & \FromLineFour}\tabularnewline
+        From:\hspace{2\fontdimen2\font} & \FromLine\ifdefempty{\FromLineTwo}{}{\tabularnewline & \FromLineTwo}\ifdefempty{\FromLineThree}{}{\tabularnewline & \FromLineThree}\ifdefempty{\FromLineFour}{}{\tabularnewline & \FromLineFour}%
         % To: line - may be omitted for Method 2
         \ifdefempty{\ToLine}{}{%
-            To:\hspace{6\fontdimen2\font} & \ToLine\ifdefempty{\ToLineTwo}{}{\tabularnewline & \ToLineTwo}\ifdefempty{\ToLineThree}{}{\tabularnewline & \ToLineThree}\ifdefempty{\ToLineFour}{}{\tabularnewline & \ToLineFour}}%
+            \tabularnewline To:\hspace{6\fontdimen2\font} & \ToLine\ifdefempty{\ToLineTwo}{}{\tabularnewline & \ToLineTwo}\ifdefempty{\ToLineThree}{}{\tabularnewline & \ToLineThree}\ifdefempty{\ToLineFour}{}{\tabularnewline & \ToLineFour}}%
         \@viarows
         % \noalign, not \\[12pt]: the optional space is swallowed when the row above wraps
         \tabularnewline\noalign{\vskip 12pt}%
@@ -138,10 +138,7 @@
         % Required: Name (use abbreviated if available, else full name uppercased)
         \dondocsSignatureAnchor{single}%
         \ifNotEmptyElse{\SignatoryAbbrev}{\SignatoryAbbrev\\}{\ifNotEmpty{\SignatoryName}{\MakeUppercase{\SignatoryName}\\}}%
-        % Optional: Rank
-        \optionalLine{\SignatoryRank}%
-        % Optional: Title
-        \optionalLine{\SignatoryTitle}%
+        \optionalLine{\ActingTitle}%
         % Optional: By direction authority line
         \optionalField{\ByDirection}%
     \end{minipage}%

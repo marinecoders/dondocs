@@ -124,7 +124,7 @@ export function additionalProofreadFindings(source: ProofreadSource, catalog?: R
   if (source.docType === 'multiple_address_letter') {
     const addresses = (data.to ?? '').split(/\r?\n/).filter(line => line.trim());
     if (addresses.length > 4) add('multiple-addresses', 'Review the addressee list',
-      'The To field has more than four nonempty lines. If these are separate addressees, use the Distribution list. Wrapped address lines need human review.',
+      'These addressees print under Distribution. Put each addressee on a single input line so the document can wrap long titles correctly.',
       'addressing', 'to', { chapter: 8, query: 'Listing Addressees' });
   }
   const signers = config.uiMode === 'joint'

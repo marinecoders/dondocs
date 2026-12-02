@@ -1,6 +1,20 @@
 import { normalizeDate } from '@/lib/dateFormatting';
+import { ALL_SERVICE_RANKS } from '@/data/ranks';
 import type { DocumentData } from '@/types/document';
 import { composeSenderSymbol } from './senderSymbol';
+
+/** Chapter 11 calls for the spelled-out grade. Preserve free-text grades. */
+export function businessLetterRank(value: string | undefined): string {
+  const grade = value?.trim() ?? '';
+  const [abbreviation, suffix] = grade.split(/,\s*/, 2);
+  for (const service of ALL_SERVICE_RANKS) {
+    if (suffix && suffix.toUpperCase() !== service.suffix) continue;
+    const rank = service.categories.flatMap(category => category.ranks).find(entry =>
+      entry.abbrev.toLowerCase() === abbreviation.toLowerCase());
+    if (rank) return suffix ? `${rank.title}, ${suffix}` : rank.title;
+  }
+  return grade;
+}
 
 /** The same identification lines appear on the opening and continuation pages. */
 export function businessLetterIdentification(data: Partial<DocumentData>) {

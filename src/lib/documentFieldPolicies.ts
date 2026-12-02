@@ -119,6 +119,7 @@ export const DOCUMENT_DATA_FIELD_POLICIES = {
   body: 'text', inReplyTo: 'value', inReplyToText: 'text', includeHyperlinks: 'value', showSubjectOnContinuation: 'value',
   includeEndorsementSubject: 'value', underlineSubject: 'value', salutation: 'text', complimentaryClose: 'text',
   businessEnclosuresCountOnly: 'value', businessSeparateMailing: 'text',
+  businessAttention: 'text', businessSubjectOnly: 'value',
   memorandumFor: 'text', attnLine: 'text', throughLine: 'text', coordination: 'text', preparedBy: 'text',
 } satisfies PoliciesFor<DocumentData>;
 

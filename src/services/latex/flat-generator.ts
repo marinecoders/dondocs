@@ -35,7 +35,7 @@ import { agreementParagraphs } from './agreementLayout';
 import { jointSignatories, signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
 import type { DocumentData, Reference, Enclosure, Paragraph, CopyTo, Distribution, DocTypeConfig } from '@/types/document';
 import { composeSenderSymbol } from './senderSymbol';
-import { businessLetterClosing, businessLetterIdentification } from './businessLetter';
+import { businessLetterClosing, businessLetterIdentification, businessLetterRank } from './businessLetter';
 import { keepTypedSpaces, latexLineBreaks, wrapAddressLines } from './escaper';
 import { LAYOUT, TEXT_WIDTH_IN } from '@/services/docx/layout-config';
 import { composeBasicLetterId, enclosureStartNumber, pageStartNumber } from '@/lib/endorsement';
@@ -44,6 +44,7 @@ import { ancestorLabelsPerParagraph, headquartersAddressIndentIn, type LabelFont
 import { assertAppendedEndorsementsAddressed, resolveAppendedEndorsements } from '@/lib/appendedEndorsement';
 import { splitAddressForLetterhead } from '@/lib/unitAddress';
 import { formatViaLines } from '@/lib/viaLines';
+import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
 import { documentDistributionStatement } from './distributionStatement';
 import { safeUrl } from '@/lib/url-safety';
@@ -534,12 +535,13 @@ function trimLastRow(rows: string[]): string {
 
 /** Address block (From/To/Via/Subj) using tabular for proper alignment.
  * Colon spacing per SECNAV Ch 7: From=2sp, To=6sp, Via=5sp, Subj=3sp */
-function buildAddressBlock(data: Partial<DocumentData>, config: DocTypeConfig): string {
+function buildAddressBlock(data: Partial<DocumentData>, config: DocTypeConfig, multipleAddresses = false): string {
   const rows: string[] = [];
 
   if (config.fromTo) {
     if (data.from) rows.push(`From:\\hspace{2\\fontdimen2\\font} & ${escapeAddressWrapped(data.from)} \\\\`);
-    if (data.to) rows.push(`To:\\hspace{6\\fontdimen2\\font} & ${escapeAddressWrapped(data.to)} \\\\`);
+    const recipients = multipleAddresses ? actionAddresseeLines(data.to) : data.to ? [data.to] : [];
+    recipients.forEach((recipient, i) => rows.push(`${i === 0 ? 'To:\\hspace{6\\fontdimen2\\font} ' : ''}& ${escapeAddressWrapped(recipient)} \\\\`));
   }
 
   if (config.via && data.via?.trim()) {
@@ -886,10 +888,11 @@ ${rows}
 
 /** Business letter signature (centered with complimentary close)
  * Per SECNAV Ch 11, Para 11-10-12: close and signature block centered */
-function buildBusinessSignature(data: Partial<DocumentData>, smallWidth?: number): string {
-  if (smallWidth) {
-    const columns = `@{}p{${smallWidth / 2}in}@{}p{${smallWidth / 2}in}@{}`;
-    const lines = [buildFullName(data.sigFirst, data.sigMiddle, data.sigLast), data.sigRank || '', data.sigTitle || '', signatureAuthorityLine(data)].filter(Boolean);
+function buildBusinessSignature(data: Partial<DocumentData>, centerStartWidth?: number, chapterEleven = false): string {
+  if (centerStartWidth) {
+    const columns = `@{}p{${centerStartWidth / 2}in}@{}p{${centerStartWidth / 2}in}@{}`;
+    const rank = chapterEleven ? businessLetterRank(data.sigRank) : data.sigRank;
+    const lines = [buildFullName(data.sigFirst, data.sigMiddle, data.sigLast), rank, data.sigTitle, signatureAuthorityLine(data)].filter((line): line is string => Boolean(line));
     const rows = lines.map(value => String.raw` & ${escapeTabularWrapped(value)} \\`);
     if (data.signatureType === 'image') rows.unshift(String.raw` & ${signatureGraphic(data)} \\`);
     if (!rows.length) rows.push(String.raw` & \\`);
@@ -1378,6 +1381,7 @@ function buildJointAddressBlock(data: Partial<DocumentData>): string {
   if (middle?.from) rows.push(` & ${escapeTabularWrapped(middle.from)} \\\\`);
   if (data.jointJuniorFrom) rows.push(` & ${escapeTabularWrapped(data.jointJuniorFrom)} \\\\`);
   if (data.jointTo) rows.push(`To:\\hspace{6\\fontdimen2\\font} & ${escapeTabularWrapped(data.jointTo)} \\\\`);
+  formatViaLines(data.via).forEach((recipient, i) => rows.push(`${i === 0 ? 'Via:\\hspace{5\\fontdimen2\\font} ' : ''}& ${escapeAddressWrapped(recipient)} \\\\`));
   if (data.jointSubject) {
     // 12pt space before Subj (matches PDF's \tabularnewline[12pt] in templates)
     // Use explicit empty spacer row because pandoc ignores \\[12pt] row spacing
@@ -1443,10 +1447,8 @@ function buildStandardLayout(store: DocumentStore, config: DocTypeConfig): strin
   const window = windowEnvelopeLayout(store.docType, data);
   if (window) content += buildWindowEnvelopeOpening(store, config, window);
   else if (config.letterhead) content += buildLetterhead(data, config, store.docType);
-  // Multiple address letter: date block is left-aligned (PDF's \hfill at paragraph boundary is a no-op)
-  const ssicAlignRight = store.docType !== 'multiple_address_letter';
   const directive = directiveLayout(store.docType, data, escapeFlat);
-  if (!window && config.ssic) content += buildSSICBlock(data, ssicAlignRight, directive);
+  if (!window && config.ssic) content += buildSSICBlock(data, true, directive);
   if (directive) content += '\\noindent\\underline{' + directive.designation + '}\\par\n\n\\vspace{12pt}\n\n';
 
   // New-page endorsement: header comes AFTER letterhead/SSIC per SECNAV spec
@@ -1454,7 +1456,7 @@ function buildStandardLayout(store: DocumentStore, config: DocTypeConfig): strin
     content += buildEndorsementHeader(store.docType, data);
   }
 
-  if (!window) content += buildAddressBlock(data, config);
+  if (!window) content += buildAddressBlock(data, config, store.docType === 'multiple_address_letter');
   if (directive) {
     const authority = directiveAuthorityRows(data).map(([label, value]) => label + ' ' + escapeFlat(value));
     if (authority.length) content += '\\vspace{12pt}\n\\noindent ' + authority.join('\\newline\n') + '\\par\n\n';
@@ -1541,9 +1543,12 @@ function buildBusinessLayout(store: DocumentStore, config: DocTypeConfig): strin
   }
 
   if (!window) content += buildRecipientAddress(data);
+  if (!window && isBusinessLetter && data.businessAttention?.trim()) {
+    content += '\\noindent Attention: ' + escapeFlat(data.businessAttention.trim()) + '\n\n';
+  }
 
   // Salutation — SECNAV Ch 11, Para 11-6
-  if (!window) content += buildSalutation(data);
+  if (!window && !(isBusinessLetter && data.businessSubjectOnly)) content += buildSalutation(data);
 
   // Optional subject line — SECNAV Ch 11, Para 11-7
   // Executive correspondence (Ch 12) uses Title Case, other business letters use ALL CAPS
@@ -1559,7 +1564,7 @@ function buildBusinessLayout(store: DocumentStore, config: DocTypeConfig): strin
     : buildFormalLists(store, config);
   content += buildTransmittalNote(store);
   content += buildBody(store, config, store.paragraphs, stock.textWidth, Math.min(5, stock.textHeight - 1));
-  content += buildBusinessSignature(data, stock.small ? stock.textWidth : undefined) + closingEnd(store.docType);
+  content += buildBusinessSignature(data, isBusinessLetter || stock.small ? stock.textWidth : undefined, isBusinessLetter) + closingEnd(store.docType);
   if (isBusinessLetter) content += buildBusinessNotations(store);
   content += buildDistribution(store.distributions);
   content += buildCopyTo(store.copyTos);
@@ -1893,6 +1898,7 @@ function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig):
 export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, target: 'docx' | 'tex' = 'docx',
   wordProofreadBookmarks?: ReadonlyMap<string, number>,
 ): string {
+  store = routeActionAddressees(store);
   if (store.docType === 'technical_volume' || store.docType === 'tm_ietm_front_matter') {
     throw new Error('This publication uses configuration fragments and a native Word renderer.');
   }

@@ -212,6 +212,7 @@ export function validateLetter(body: Partial<LetterInput>, defaults: CompanionDe
     if (DOC_TYPE_CONFIG[body.docType ?? '']?.signature === 'dual' && !body.signature.imageSigner) problems.push('Choose the junior or senior imageSigner for dual-signer Word output.');
   }
   if (body.docType === 'business_letter') {
+    if (body.businessSubjectOnly && !body.subject?.trim()) problems.push('Enter the subject that replaces the salutation.');
     let number = 0;
     for (const paragraph of body.paragraphs ?? []) {
       if (!paragraph.figure) continue;

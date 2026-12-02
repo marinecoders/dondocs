@@ -6,7 +6,7 @@ import { resolveLetterheadMode } from '@/lib/letterheadMode';
 import { VolumeSupplementSection } from '@/components/editor/VolumeSupplementSections';
 import { VolumeDetailsSection, VolumeOutlineSection, VolumeBodySection } from '@/components/editor/VolumeSections';
 import { publicationVolumeErrors } from '@/lib/publicationVolume';
-import type { DocumentData, EndItem } from '@/types/document';
+import type { Distribution, DocumentData, EndItem } from '@/types/document';
 import { MANUAL_SECTION_IDS } from '@/data/techpub/manualFrontMatter';
 import { manualFrontMatterFindings } from '@/lib/manualFrontMatterValidation';
 import { ManualFrontMatterSection } from '@/components/editor/ManualFrontMatterSections';
@@ -105,6 +105,7 @@ interface SectionErrorInput extends Pick<Partial<DocumentData>, 'docType' | 'dir
   letterheadMode?: 'full' | 'title-only' | 'preprinted';
   windowEnvelope?: import('@/lib/windowEnvelope').WindowEnvelopeLayout;
   salutation?: string;
+  businessSubjectOnly?: boolean;
   unitLine1?: string;
   from?: string;
   to?: string;
@@ -131,7 +132,7 @@ export function errorBearingIds(config: DocTypeConfig): readonly string[] {
 }
 
 /** Run the complete SL-3 preflight once per update, rather than once per section. */
-export function missingEditorSections(ids: readonly string[], formData: SectionErrorInput, paragraphs: { text?: string }[], config: DocTypeConfig, endItems: EndItem[] = []): string[] {
+export function missingEditorSections(ids: readonly string[], formData: SectionErrorInput, paragraphs: { text?: string }[], config: DocTypeConfig, endItems: EndItem[] = [], distributions: readonly Distribution[] = []): string[] {
   if (config === DOC_TYPE_CONFIG.tm_ietm_front_matter) {
     const missing = new Set(manualFrontMatterFindings({ docType: 'tm_ietm_front_matter', formData }).map(finding => finding.section));
     return ids.filter(id => missing.has(id as typeof MANUAL_SECTION_IDS[number]));
@@ -146,7 +147,7 @@ export function missingEditorSections(ids: readonly string[], formData: SectionE
     }).map(sl3ErrorSection));
     return ids.filter((id) => missing.has(id));
   }
-  return ids.filter((id) => getSectionError(id, formData, paragraphs, config, endItems));
+  return ids.filter((id) => getSectionError(id, formData, paragraphs, config, endItems, distributions));
 }
 
 export function getSectionError(
@@ -155,6 +156,7 @@ export function getSectionError(
   paragraphs: { text?: string }[],
   config: DocTypeConfig,
   endItems: EndItem[] = [],
+  distributions: readonly Distribution[] = [],
 ): boolean {
   if (config === DOC_TYPE_CONFIG.technical_volume) return id === 'volume-details' ? unfilled(formData.subject) : publicationVolumeErrors(formData.volume, paragraphs as import('@/types/document').Paragraph[]).length > 0;
   if (config === DOC_TYPE_CONFIG.tm_ietm_front_matter) return manualFrontMatterFindings({ docType: 'tm_ietm_front_matter', formData }).some(finding => finding.section === id);
@@ -180,12 +182,14 @@ export function getSectionError(
       const fromError = config.fromTo && !(config === DOC_TYPE_CONFIG.naval_letter && formData.windowEnvelope === 'standard') ? unfilled(formData.from) : false;
       // "To" also carries the Memorandum For addressee — the doc type renders a
       // dedicated required field for its "MEMORANDUM FOR [addressee]" title line.
-      const toError =
+      const distributed = config === DOC_TYPE_CONFIG.multiple_address_letter && distributions.some(recipient => !unfilled(recipient.text));
+      const toError = !distributed && (
         (config.fromTo || config.recipientAddress || config.memoTitle === 'MEMORANDUM FOR')
           ? unfilled(formData.to)
-          : false;
+          : false);
       const headingError = config === DOC_TYPE_CONFIG.business_letter && formData.windowEnvelope === 'salutation'
-        ? unfilled(formData.salutation) : (config.uiMode !== 'business' || config === DOC_TYPE_CONFIG.business_letter && formData.windowEnvelope === 'subject') && unfilled(formData.subject);
+        ? unfilled(formData.salutation)
+        : (config.uiMode !== 'business' || config === DOC_TYPE_CONFIG.business_letter && (formData.windowEnvelope === 'subject' || formData.businessSubjectOnly === true)) && unfilled(formData.subject);
       return fromError || toError || headingError;
     }
     case 'body':
@@ -327,6 +331,7 @@ export function useDocumentCompleteness(): DocumentCompleteness {
   const documentMode = useDocumentStore((s) => s.documentMode);
   const paragraphs = useDocumentStore((s) => s.paragraphs);
   const endItems = useDocumentStore((s) => s.endItems);
+  const distributions = useDocumentStore((s) => s.distributions);
   const navmc10274 = useFormStore((s) => s.navmc10274);
   const navmc11811 = useFormStore((s) => s.navmc11811);
   // Config-driven forms carry `required` on the fields the author marked
@@ -352,9 +357,9 @@ export function useDocumentCompleteness(): DocumentCompleteness {
       return completenessFrom([], () => false);
     }
     const required = ids.filter((id) => errorBearingIds(config).includes(id));
-    const missing = new Set(missingEditorSections(required, directiveFormatting(docType, documentMode, formData), paragraphs, config, endItems));
+    const missing = new Set(missingEditorSections(required, directiveFormatting(docType, documentMode, formData), paragraphs, config, endItems, distributions));
     return completenessFrom(required, (id) => missing.has(id));
-  }, [idKey, isFormsMode, formType, navmc10274, navmc11811, formData, docType, documentMode, paragraphs, config, instance, endItems]);
+  }, [idKey, isFormsMode, formType, navmc10274, navmc11811, formData, docType, documentMode, paragraphs, config, instance, endItems, distributions]);
 }
 
 export function renderEditorSection(id: string, config: DocTypeConfig): ReactNode {

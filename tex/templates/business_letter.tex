@@ -67,11 +67,11 @@
     }%
     %
     % Salutation with colon - SECNAV Ch 11, Para 11-6
-    \noindent \BusinessSalutation
+    \ifNotEmpty{\BusinessSalutation}{\noindent \BusinessSalutation\par}%
     %
     % Subject line (optional) - SECNAV Ch 11, Para 11-7
     \ifNotEmpty{\SubjectLine}{%
-        \par\vspace{12pt}%
+        \ifNotEmpty{\BusinessSalutation}{\vspace{12pt}}%
         \noindent SUBJECT: \MakeUppercase{\SubjectLine}%
     }%
     %
@@ -107,23 +107,20 @@
 %                  SIGNATURE BLOCK (Business Letter Style)
 %=============================================================================
 % SECNAV Ch 11, Para 11-10-12:
-%   - Complimentary close "Sincerely," CENTERED, 2 lines below text
-%   - Signature block CENTERED, 4 lines below "Sincerely,"
+%   - Start the complimentary close and each signature line at the page center.
 %   - Name in ALL CAPS
 %   - Optional: Rank, Title, "By direction of the Commander"
 
 \newcommand{\printSignature}{%
-    % Complimentary close - CENTERED, 2 lines below text
+    % Complimentary close, 2 lines below text
     \par\vspace{24pt}%
-    \begin{center}
-        \BusinessClose
-    \end{center}
+    \noindent\hspace*{.5\linewidth}\BusinessClose\par
     %
-    % Signature block - CENTERED, 4 lines below complimentary close
+    % Signature block, 4 lines below complimentary close
     \vspace{48pt}%
-    \begin{center}
-        \begin{minipage}{3in}
-            \centering
+    \noindent\hspace*{.5\linewidth}%
+        \begin{minipage}{.5\linewidth}
+            \raggedright
             % Digital signature field (empty box for CAC signing)
         \ifHasDigitalSigField
             \DigitalSignatureBox
@@ -145,8 +142,7 @@
             \optionalLine{\SignatoryTitle}%
             % Optional: By direction authority line
             \optionalField{\ByDirection}%
-        \end{minipage}
-    \end{center}
+        \end{minipage}\par
 }
 
 

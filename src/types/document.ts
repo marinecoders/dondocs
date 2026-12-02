@@ -420,6 +420,8 @@ export interface DocumentData {
   showSubjectOnContinuation: boolean;
   businessEnclosuresCountOnly?: boolean;
   businessSeparateMailing?: string;
+  businessAttention?: string;
+  businessSubjectOnly?: boolean;
   /** Ch 9 lets a same-page endorsement omit the subject when the whole page is
    *  photocopied. Omitting is the norm, so this is opt-in. */
   includeEndorsementSubject: boolean;
@@ -480,6 +482,7 @@ export interface DocTypeConfig {
   // Compliance restrictions (used in compliant mode)
   compliance: {
     numberedParagraphs: boolean;     // false = no numbered paragraphs (business letters)
+    numberedSubparagraphs?: boolean;
     allowReferences: boolean;        // false = no formal references section (business letters)
     allowEnclosures: boolean;        // false = no formal enclosures section
     requiresSalutation: boolean;     // true = needs "Dear Mr./Ms.:" (business letters)
@@ -576,11 +579,11 @@ export const DOC_TYPE_CONFIG: Record<string, DocTypeConfig> = {
     recipientAddress: true,
     subjectPrefix: 'SUBJECT: ',
     regulations: { fontSize: '12pt', fontSizeOptions: ['10pt', '11pt', '12pt'], fontFamily: 'times', ref: 'Ch 11' },
-    compliance: { ...BUSINESS_COMPLIANCE, allowEnclosures: true }, // Closing notation (Ch 11 ¶10)
+    compliance: { ...BUSINESS_COMPLIANCE, numberedSubparagraphs: true, allowEnclosures: true },
   },
   multiple_address_letter: {
     letterhead: true, ssic: true, fromTo: true, via: true, memoHeader: false, signature: 'abbrev', uiMode: 'standard',
-    showSignatureRankTitle: true, // PDF template uses \optionalLine for rank/title
+    showSignatureRankTitle: false,
     regulations: { fontSize: '12pt', fontSizeOptions: ['10pt', '11pt', '12pt'], fontFamily: 'times', ref: 'Ch 8' },
     compliance: DEFAULT_COMPLIANCE,
   },

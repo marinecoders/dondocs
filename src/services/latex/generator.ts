@@ -31,8 +31,9 @@ import { iTypeDestructionNotice } from '@/lib/iTypeClassification';
 import { publicationReferenceText } from './publicationReferenceText';
 import { publicationNavigation, navigationTex } from './publicationNavigation';
 import { escapeLatex, escapeLatexUrl, keepTypedSpaces, latexLineBreaks, processBodyText, processCorrespondenceBodyText, formatSubjectForLatex, formatAddressForLatex, formatPdfLine } from './escaper';
+import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { composeSenderSymbol } from './senderSymbol';
-import { businessLetterClosing, businessLetterIdentification } from './businessLetter';
+import { businessLetterClosing, businessLetterIdentification, businessLetterRank } from './businessLetter';
 import { tableSpec } from '@/data/techpub/tables';
 import { renderBodyTable } from './bodyTable';
 import { assertRichBlockShape } from '@/lib/bodyTable';
@@ -304,8 +305,14 @@ ${isBusinessLetter ? `% Business letter: format recipient address as block with 
     .map(line => formatPdfLine(line))
     .join('\n')))
 }}` : `\\setTo
-    {${previewHint(hints, config.uiMode === 'joint' ? 'jointTo' : 'to', formatAddressForLatex(toLine))}}
-    {}{}{}{}`}
+${store.docType === 'multiple_address_letter' ? (() => {
+  const recipients = actionAddresseeLines(toLine);
+  return Array.from({ length: 4 }, (_, i) => {
+    const value = formatAddressForLatex(recipients[i]);
+    return `    {${i === 0 ? previewHint(hints, 'to', value) : value}}`;
+  }).join('\n');
+})() : `    {${previewHint(hints, config.uiMode === 'joint' ? 'jointTo' : 'to', formatAddressForLatex(toLine))}}
+    {}{}{}{}`}`}
 
 ${data.via?.trim() ? (() => {
   const rows = formatViaLines(data.via).map((line, i) =>
@@ -317,7 +324,8 @@ ${data.via?.trim() ? (() => {
 ${['standard_memorandum', 'executive_memorandum'].includes(store.docType) ? `\\setReferenceLabel{${store.references.length > 1 ? 'Reference(s)' : 'Reference'}:\\hspace{1em}}` : ''}
 ${continuationHeading ? `\\setContinuationSubject{${continuationHeading}}` : '% Continuation heading disabled'}
 
-\\setBusinessSalutation{${previewHint(hints, 'salutation', escapeLatex(data.salutation?.trim()))}}
+\\setAttentionLine{${store.docType === 'business_letter' ? formatPdfLine(data.businessAttention ?? '') : ''}}
+\\setBusinessSalutation{${store.docType === 'business_letter' && data.businessSubjectOnly ? '' : previewHint(hints, 'salutation', escapeLatex(data.salutation?.trim()))}}
 \\setBusinessClose{${previewHint(hints, 'complimentaryClose', escapeLatex(data.complimentaryClose?.trim()))}}
 
 \\setPOC{${metadataText(validatedPocEmail(data.pocEmail))}}
@@ -623,7 +631,7 @@ export function generateSignatoryTex(store: DocumentStore, hints?: PreviewHints)
     {${escapeLatex(firstName)}}
     {${escapeLatex(middleName)}}
     {${previewHint(hints, 'sigLast', escapeLatex(lastName))}}
-    {${previewHint(hints, 'sigRank', escapeLatex(data.sigRank))}}
+    {${previewHint(hints, 'sigRank', escapeLatex(store.docType === 'business_letter' ? businessLetterRank(data.sigRank) : data.sigRank))}}
     {${previewHint(hints, 'sigTitle', signatureText(data.sigTitle))}}
 
 \\setSignatoryName{${renderedName(fullName, value => value)}}
@@ -1460,6 +1468,7 @@ export function enclosureRenderData(store: Pick<DocumentStore, 'docType' | 'form
 }
 
 export function generateAllLatexFiles(store: DocumentStore, resolvedLevel?: string, referenceDate = new Date(), bodyAdapter?: LatexBodyAdapter, options?: { previewHints?: boolean; hiddenStarterSections?: readonly StarterExampleSection[] }): GeneratedFiles {
+  store = routeActionAddressees(store);
   const hints = options?.previewHints && !bodyAdapter ? getPreviewHints(store, referenceDate, options.hiddenStarterSections) : undefined;
   if (!hints) assertAppendedEndorsementsAddressed(store.docType, store.formData);
   if (isDirective(store.docType)) store = { ...store, formData: {

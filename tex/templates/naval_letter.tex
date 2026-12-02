@@ -27,7 +27,7 @@
     % SSIC block right-positioned, left-aligned per SECNAV M-5216.5 Ch 7 Section 3:
     % "The longest line of the sender's symbol should end close to the right margin."
     % \hfill pushes the block right; {l} left-aligns content within it.
-    \hfill
+    \noindent\hfill
     \begin{tabular}[t]{@{}l@{}}
         % Optional "IN REPLY REFER TO" line per SECNAV M-5216.5 App C, Para 3.a
         \ifInReplyEnabled
@@ -39,7 +39,7 @@
         \DocumentDate
     \end{tabular}
     \endgroup
-    \par\vspace{12pt}%
+    \par
     \ifdefempty{\DirectiveDesignation}{}{%
         \noindent\uline{\DirectiveDesignation}\par\vspace{12pt}%
     }%

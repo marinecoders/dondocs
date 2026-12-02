@@ -2180,11 +2180,11 @@ const LATEX_TEMPLATES = {
     }%
     %
     % Salutation with colon - SECNAV Ch 11, Para 11-6
-    \\noindent \\BusinessSalutation
+    \\ifNotEmpty{\\BusinessSalutation}{\\noindent \\BusinessSalutation\\par}%
     %
     % Subject line (optional) - SECNAV Ch 11, Para 11-7
     \\ifNotEmpty{\\SubjectLine}{%
-        \\par\\vspace{12pt}%
+        \\ifNotEmpty{\\BusinessSalutation}{\\vspace{12pt}}%
         \\noindent SUBJECT: \\MakeUppercase{\\SubjectLine}%
     }%
     %
@@ -2220,23 +2220,20 @@ const LATEX_TEMPLATES = {
 %                  SIGNATURE BLOCK (Business Letter Style)
 %=============================================================================
 % SECNAV Ch 11, Para 11-10-12:
-%   - Complimentary close "Sincerely," CENTERED, 2 lines below text
-%   - Signature block CENTERED, 4 lines below "Sincerely,"
+%   - Start the complimentary close and each signature line at the page center.
 %   - Name in ALL CAPS
 %   - Optional: Rank, Title, "By direction of the Commander"
 
 \\newcommand{\\printSignature}{%
-    % Complimentary close - CENTERED, 2 lines below text
+    % Complimentary close, 2 lines below text
     \\par\\vspace{24pt}%
-    \\begin{center}
-        \\BusinessClose
-    \\end{center}
+    \\noindent\\hspace*{.5\\linewidth}\\BusinessClose\\par
     %
-    % Signature block - CENTERED, 4 lines below complimentary close
+    % Signature block, 4 lines below complimentary close
     \\vspace{48pt}%
-    \\begin{center}
-        \\begin{minipage}{3in}
-            \\centering
+    \\noindent\\hspace*{.5\\linewidth}%
+        \\begin{minipage}{.5\\linewidth}
+            \\raggedright
             % Digital signature field (empty box for CAC signing)
         \\ifHasDigitalSigField
             \\DigitalSignatureBox
@@ -2258,8 +2255,7 @@ const LATEX_TEMPLATES = {
             \\optionalLine{\\SignatoryTitle}%
             % Optional: By direction authority line
             \\optionalField{\\ByDirection}%
-        \\end{minipage}
-    \\end{center}
+        \\end{minipage}\\par
 }
 
 
@@ -4655,13 +4651,13 @@ const LATEX_TEMPLATES = {
 %=============================================================================
 
 \\newcommand{\\printDateAndTitle}{%
-    \\hfill
+    \\noindent\\hfill
     \\begin{tabular}[t]{@{}l@{}}
         \\ifInReplyEnabled
             {\\fontsize{5pt}{6pt}\\selectfont IN REPLY REFER TO}\\\\
         \\fi
-        \\DocumentSSIC\\\\
-        \\DocumentSerial\\\\
+        \\ifdefempty{\\DocumentSSIC}{}{\\DocumentSSIC\\\\}%
+        \\ifdefempty{\\DocumentSerial}{}{\\DocumentSerial\\\\}%
         \\DocumentDate
     \\end{tabular}
     \\par\\vspace{12pt}%
@@ -4681,10 +4677,10 @@ const LATEX_TEMPLATES = {
     % Build Via rows into a macro before the tabular (safe for SwiftLaTeX)
     \\def\\@viarows{\\ViaRows}%
     \\begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
-        From:\\hspace{2\\fontdimen2\\font} & \\FromLine\\ifdefempty{\\FromLineTwo}{}{\\tabularnewline & \\FromLineTwo}\\ifdefempty{\\FromLineThree}{}{\\tabularnewline & \\FromLineThree}\\ifdefempty{\\FromLineFour}{}{\\tabularnewline & \\FromLineFour}\\tabularnewline
+        From:\\hspace{2\\fontdimen2\\font} & \\FromLine\\ifdefempty{\\FromLineTwo}{}{\\tabularnewline & \\FromLineTwo}\\ifdefempty{\\FromLineThree}{}{\\tabularnewline & \\FromLineThree}\\ifdefempty{\\FromLineFour}{}{\\tabularnewline & \\FromLineFour}%
         % To: line - may be omitted for Method 2
         \\ifdefempty{\\ToLine}{}{%
-            To:\\hspace{6\\fontdimen2\\font} & \\ToLine\\ifdefempty{\\ToLineTwo}{}{\\tabularnewline & \\ToLineTwo}\\ifdefempty{\\ToLineThree}{}{\\tabularnewline & \\ToLineThree}\\ifdefempty{\\ToLineFour}{}{\\tabularnewline & \\ToLineFour}}%
+            \\tabularnewline To:\\hspace{6\\fontdimen2\\font} & \\ToLine\\ifdefempty{\\ToLineTwo}{}{\\tabularnewline & \\ToLineTwo}\\ifdefempty{\\ToLineThree}{}{\\tabularnewline & \\ToLineThree}\\ifdefempty{\\ToLineFour}{}{\\tabularnewline & \\ToLineFour}}%
         \\@viarows
         % \\noalign, not \\\\[12pt]: the optional space is swallowed when the row above wraps
         \\tabularnewline\\noalign{\\vskip 12pt}%
@@ -4741,10 +4737,7 @@ const LATEX_TEMPLATES = {
         % Required: Name (use abbreviated if available, else full name uppercased)
         \\dondocsSignatureAnchor{single}%
         \\ifNotEmptyElse{\\SignatoryAbbrev}{\\SignatoryAbbrev\\\\}{\\ifNotEmpty{\\SignatoryName}{\\MakeUppercase{\\SignatoryName}\\\\}}%
-        % Optional: Rank
-        \\optionalLine{\\SignatoryRank}%
-        % Optional: Title
-        \\optionalLine{\\SignatoryTitle}%
+        \\optionalLine{\\ActingTitle}%
         % Optional: By direction authority line
         \\optionalField{\\ByDirection}%
     \\end{minipage}%
@@ -4819,7 +4812,7 @@ const LATEX_TEMPLATES = {
     % SSIC block right-positioned, left-aligned per SECNAV M-5216.5 Ch 7 Section 3:
     % "The longest line of the sender's symbol should end close to the right margin."
     % \\hfill pushes the block right; {l} left-aligns content within it.
-    \\hfill
+    \\noindent\\hfill
     \\begin{tabular}[t]{@{}l@{}}
         % Optional "IN REPLY REFER TO" line per SECNAV M-5216.5 App C, Para 3.a
         \\ifInReplyEnabled
@@ -4831,7 +4824,7 @@ const LATEX_TEMPLATES = {
         \\DocumentDate
     \\end{tabular}
     \\endgroup
-    \\par\\vspace{12pt}%
+    \\par
     \\ifdefempty{\\DirectiveDesignation}{}{%
         \\noindent\\uline{\\DirectiveDesignation}\\par\\vspace{12pt}%
     }%

@@ -11,7 +11,7 @@ export function resolveParagraphLayout(level: number, ancestors: readonly string
 }
 
 export function paragraphHasLabel(level: number, config: DocTypeConfig): boolean {
-  return config.compliance.numberedParagraphs || (!!config.headquartersMemo && level > 0);
+  return config.compliance.numberedParagraphs || (level > 0 && !!(config.compliance.numberedSubparagraphs || config.headquartersMemo));
 }
 
 /** Add the run-in period only when the heading actually needs one. */

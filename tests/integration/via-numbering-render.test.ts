@@ -72,7 +72,7 @@ describe('via addressee numbering — rendered PDF and DOCX', () => {
     expect(result.logTail).toContain('Address block is too tall');
   }, 60_000);
 
-  it.each([6, 10])('retains all %i routes in both outputs', async count => {
+  it.each([4, 5, 6, 10])('retains all %i routes in both outputs', async count => {
     const { pdf, docx } = await renderBoth(Array.from({ length: count }, (_, i) => `ROUTE${i + 1} Command`).join('\n'));
     for (const text of [pdf, docx]) {
       for (let i = 1; i <= count; i++) expect(text).toMatch(new RegExp(`\\(${i}\\)\\s+ROUTE${i}\\b`));
