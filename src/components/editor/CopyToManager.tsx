@@ -9,9 +9,13 @@ import {
 } from '@/components/ui/accordion';
 import { HelpTip } from '@/components/ui/help-tip';
 import { useDocumentStore } from '@/stores/documentStore';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+
+import { wordCopyToPageTypes } from '@/lib/correspondencePageBreaks';
 
 export function CopyToManager() {
-  const { copyTos, addCopyTo, updateCopyTo, removeCopyTo } = useDocumentStore();
+  const { docType, copyTos, addCopyTo, updateCopyTo, removeCopyTo, formData, setField } = useDocumentStore();
 
   return (
     <Accordion type="single" collapsible>
@@ -36,6 +40,13 @@ export function CopyToManager() {
         </AccordionTrigger>
         <AccordionContent>
           <div className="pt-2 editor-recipient-list">
+            {wordCopyToPageTypes.has(docType) && copyTos.some(recipient => recipient.text.trim()) && (
+              <div className="flex items-center gap-2 py-2">
+                <Checkbox id="wordCopyToNewPage" checked={!!formData.wordCopyToNewPage}
+                  onCheckedChange={checked => setField('wordCopyToNewPage', checked === true)} />
+                <Label htmlFor="wordCopyToNewPage">Start Copy To on the next Word page</Label>
+              </div>
+            )}
             {copyTos.length === 0 && (
               <p className="text-xs text-muted-foreground">None added.</p>
             )}

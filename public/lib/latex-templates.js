@@ -1160,6 +1160,9 @@ const LATEX_TEMPLATES = {
     \\ifdefempty{\\AckFrom}{}{%
         \\par
         \\ifstrequal{#1}{FIRST}{%
+            \\ifdefined\\AckFirstOnNewPage
+                \\printAckNewPage{#1}%
+            \\else
             % Preserve the one-sheet acknowledgement when it fits. Otherwise
             % use a new-page heading with all the basic letter identifiers.
             \\sbox{\\AckSamePageBox}{\\begin{minipage}{\\textwidth}%
@@ -1175,6 +1178,7 @@ const LATEX_TEMPLATES = {
                 \\printAckNewPage{#1}%
             \\else
                 \\vspace{24pt}\\noindent\\usebox{\\AckSamePageBox}\\par
+            \\fi
             \\fi
         }{\\printAckNewPage{#1}}%
     }%

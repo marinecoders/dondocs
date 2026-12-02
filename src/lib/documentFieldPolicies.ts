@@ -103,6 +103,7 @@ export const DOCUMENT_DATA_FIELD_POLICIES = {
   sigFirst: 'text', sigMiddle: 'text', sigLast: 'text', sigRank: 'text', sigTitle: 'text', officeCode: 'text',
   byTitle: 'value', byDirection: 'value', byDirectionAuthority: 'text', acting: 'value', actingTitle: 'text', seniorActing: 'value', juniorActing: 'value',
   signatureImage: 'asset', signatureType: 'control', signatureImageSigner: 'control', appendEndorsement: 'value', additionalEndorsements: array(object(endorsement)),
+  appendEndorsementOnNewPage: 'value', wordCopyToNewPage: 'value',
   endorsementFrom: 'text', endorsementTo: 'text', endorsementBody: 'text', endorsementSigFirst: 'text',
   endorsementSigMiddle: 'text', endorsementSigLast: 'text', endorsementSerial: 'text', endorsementDate: 'document-date',
   classLevel: 'control', customClassification: 'text', classifiedBy: 'text', classificationBasis: 'control',
