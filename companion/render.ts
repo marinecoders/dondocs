@@ -49,7 +49,6 @@ export async function renderPdf(
   }
   const errors = publicationExportErrors(store);
   if (errors.length) throw new Error(errors.join('\n'));
-  const officeFonts = await loadCompanionOfficeFonts(store.docType);
   const engine = await createNodeEngine();
   // Abort disposes the engine, which rejects the compile in flight; nothing
   // keeps spinning after the caller has stopped waiting. The signal may have
@@ -57,7 +56,9 @@ export async function renderPdf(
   if (signal?.aborted) { await engine.dispose(); throw new Error('render aborted'); }
   signal?.addEventListener('abort', () => { void engine.dispose(); }, { once: true });
   try {
-    prepareEngine(engine, { ...await loadAssets(), officeFonts });
+    const [assets, officeFonts] = await Promise.all([loadAssets(), loadCompanionOfficeFonts(store.docType)]);
+    if (signal?.aborted) throw new Error('render aborted');
+    prepareEngine(engine, { ...assets, officeFonts });
     const generated = generateAllLatexFiles(store);
     const files: Record<string, string | Uint8Array> = { ...generated.texFiles };
     if (generated.signatureImage) files['attachments/signature.png'] = generated.signatureImage;
