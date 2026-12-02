@@ -30,7 +30,8 @@ describe('owned tagged correspondence projection', () => {
     expect(generateAllLatexFiles(source).texFiles['body.tex']).toBe(body);
     expect(source.paragraphs).toHaveLength(5);
     source.paragraphs.push({ level: 0, header: 'Final heading', text: '' });
-    expect(generateAllLatexFiles(source).texFiles['body.tex']).toContain('Final Heading');
+    expect(generateAllLatexFiles(source).texFiles['body.tex'])
+      .toContain(String.raw`\uline{Final}\dondocsUnderlineSpace{}\uline{Heading}`);
     expect(taggedCorrespondenceIssues(source)).toContain('Remove empty body paragraphs before tagged export.');
   });
 
