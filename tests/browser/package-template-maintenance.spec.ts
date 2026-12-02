@@ -1,5 +1,5 @@
 import { choosePackage, newPackage, openPackageWorkspace, packageSection, selectedPackageRevision, showPackageLibrary } from './_helpers/packageWorkspace';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { compileFormDefinition } from '../../src/services/forms/model';
