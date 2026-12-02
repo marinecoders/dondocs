@@ -35,6 +35,7 @@ import { agreementParagraphs } from './agreementLayout';
 import { jointSignatories, signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
 import type { DocumentData, Reference, Enclosure, Paragraph, CopyTo, Distribution, DocTypeConfig } from '@/types/document';
 import { composeSenderSymbol } from './senderSymbol';
+import { decisionMemoAddressee } from './decisionMemo';
 import { businessLetterClosing, businessLetterIdentification, businessLetterRank } from './businessLetter';
 import { keepTypedSpaces, latexLineBreaks, wrapAddressLines } from './escaper';
 import { LAYOUT, TEXT_WIDTH_IN } from '@/services/docx/layout-config';
@@ -539,12 +540,12 @@ function trimLastRow(rows: string[]): string {
 
 /** Address block (From/To/Via/Subj) using tabular for proper alignment.
  * Colon spacing per SECNAV Ch 7: From=2sp, To=6sp, Via=5sp, Subj=3sp */
-function buildAddressBlock(data: Partial<DocumentData>, config: DocTypeConfig, multipleAddresses = false): string {
+function buildAddressBlock(data: Partial<DocumentData>, config: DocTypeConfig, separateTo = false): string {
   const rows: string[] = [];
 
   if (config.fromTo) {
     if (data.from) rows.push(`From:\\hspace{2\\fontdimen2\\font} & ${escapeAddressWrapped(data.from)} \\\\`);
-    const recipients = multipleAddresses ? actionAddresseeLines(data.to) : data.to ? [data.to] : [];
+    const recipients = separateTo ? actionAddresseeLines(data.to) : data.to ? [data.to] : [];
     recipients.forEach((recipient, i) => rows.push(`${i === 0 ? 'To:\\hspace{6\\fontdimen2\\font} ' : ''}& ${escapeAddressWrapped(recipient)} \\\\`));
   }
 
@@ -1130,21 +1131,12 @@ function buildMemoHeader(config: DocTypeConfig, data?: Partial<DocumentData>): s
 `;
 }
 
-function buildDecisionBlock(): string {
-  // Decision block: APPROVED/DISAPPROVED signature lines.
-  // Use simple paragraph layout instead of tabular — pandoc handles \rule
-  // inside tabular inconsistently, but standalone \rule works reliably.
-  // Each label + signature line on its own paragraph for clean DOCX output.
-  return `\\vspace{24pt}
-\\noindent
-\\rule{\\textwidth}{0.5pt}
-
-\\vspace{12pt}
-\\noindent APPROVED:\\hspace{1em}\\rule{3in}{0.5pt}
-
-\\vspace{24pt}
-\\noindent DISAPPROVED:\\hspace{1em}\\rule{3in}{0.5pt}
-`;
+function buildDecisionBlock(to?: string): string {
+  const addressee = decisionMemoAddressee(to);
+  if (!addressee) return '';
+  const rule = '\\_'.repeat(24);
+  const choices = ['Approved', 'Disapproved', 'Other'].map(choice => `\\noindent ${rule} ${choice}\n\n`);
+  return `\\vspace{24pt}\n\\noindent ${escapeFlat(addressee.toUpperCase())} DECISION:\n\n${choices.join('')}`;
 }
 
 /** Centered MOA/MOU title using tabularX with \newline breaks.
@@ -1581,7 +1573,8 @@ function buildMemoLayout(store: DocumentStore, config: DocTypeConfig): string {
     // 12pt after memo title (matches PDF's \par\vspace{12pt} in letterhead_memorandum.tex)
     content += '\\vspace{12pt}\n';
   }
-  content += buildAddressBlock(data, config);
+  const addressing = store.docType === 'mfr' && data.mfrFileCopy ? { ...data, subject: '' } : data;
+  content += buildAddressBlock(addressing, config, store.docType === 'plain_paper_memorandum');
   content += buildReferences(store.references, false, store.referenceLinkTarget);
   content += buildEnclosures(
     store.enclosures,
@@ -1589,8 +1582,9 @@ function buildMemoLayout(store: DocumentStore, config: DocTypeConfig): string {
   );
   content += buildTransmittalNote(store);
   content += buildBody(store, config);
-  if (config.hasDecisionBlock) content += buildDecisionBlock();
-  content += buildSignature(data, config, store.docType) + closingEnd(store.docType);
+  content += buildSignature(data, config, store.docType);
+  if (config.hasDecisionBlock) content += buildDecisionBlock(data.to);
+  content += closingEnd(store.docType);
   content += buildDistribution(store.distributions);
   content += buildCopyTo(store.copyTos);
 

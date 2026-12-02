@@ -120,6 +120,7 @@ export const DOCUMENT_DATA_FIELD_POLICIES = {
   includeEndorsementSubject: 'value', underlineSubject: 'value', salutation: 'text', complimentaryClose: 'text',
   businessEnclosuresCountOnly: 'value', businessSeparateMailing: 'text',
   businessAttention: 'text', businessSubjectOnly: 'value',
+  mfrFileCopy: 'value',
   memorandumFor: 'text', attnLine: 'text', throughLine: 'text', coordination: 'text', preparedBy: 'text',
 } satisfies PoliciesFor<DocumentData>;
 

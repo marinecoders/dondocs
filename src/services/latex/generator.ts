@@ -34,6 +34,7 @@ import { publicationNavigation, navigationTex } from './publicationNavigation';
 import { escapeLatex, escapeLatexUrl, keepTypedSpaces, latexLineBreaks, processBodyText, processCorrespondenceBodyText, formatSubjectForLatex, formatAddressForLatex, formatPdfLine } from './escaper';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { composeSenderSymbol } from './senderSymbol';
+import { decisionMemoAddressee } from './decisionMemo';
 import { businessLetterClosing, businessLetterIdentification, businessLetterRank } from './businessLetter';
 import { tableSpec } from '@/data/techpub/tables';
 import { renderBodyTable } from './bodyTable';
@@ -204,7 +205,8 @@ ${(() => {
   //   Executive types (Ch 12 ¶2l): Title Case (NOT ALL CAPS)
   //   This applies to all executive uiMode types AND executive_correspondence
   //   All other types: ALL CAPS
-  const rawSubject = config.uiMode === 'joint' ? data.jointSubject : memoHeading ? memoHeading.subject : isMOAMode ? data.moaSubject : data.subject;
+  const rawSubject = store.docType === 'mfr' && data.mfrFileCopy ? ''
+    : config.uiMode === 'joint' ? data.jointSubject : memoHeading ? memoHeading.subject : isMOAMode ? data.moaSubject : data.subject;
   const usesTitleCaseSubject = isExecutiveMode || store.docType === 'executive_correspondence';
   const subjectText = usesTitleCaseSubject ? toTitleCase(rawSubject || '') : rawSubject?.toUpperCase();
   const formattedSubject = store.docType === 'technical_volume'
@@ -344,6 +346,11 @@ ${closing.countOnly ? '\\def\\BusinessEnclosureCountOnly{}' : ''}
   // The 'to' field holds the addressee text (e.g., "All Department Heads")
   if (store.docType === 'mf' && (data.to || hints?.to)) {
     tex += `\\setMemorandumForAddressee{${previewHint(hints, 'to', escapeLatex(data.to))}}\n`;
+  }
+
+  if (store.docType === 'decision_memorandum') {
+    const addressee = decisionMemoAddressee(toLine);
+    if (addressee) tex += `\\def\\DecisionAddresseeTitle{${escapeLatex(addressee)}}\n`;
   }
 
   // Executive memo fields (standard_memorandum, action_memorandum, information_memorandum)

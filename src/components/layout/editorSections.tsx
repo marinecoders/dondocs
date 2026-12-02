@@ -106,6 +106,7 @@ interface SectionErrorInput extends Pick<Partial<DocumentData>, 'docType' | 'dir
   windowEnvelope?: import('@/lib/windowEnvelope').WindowEnvelopeLayout;
   salutation?: string;
   businessSubjectOnly?: boolean;
+  mfrFileCopy?: boolean;
   unitLine1?: string;
   from?: string;
   to?: string;
@@ -189,7 +190,8 @@ export function getSectionError(
           : false);
       const headingError = config === DOC_TYPE_CONFIG.business_letter && formData.windowEnvelope === 'salutation'
         ? unfilled(formData.salutation)
-        : (config.uiMode !== 'business' || config === DOC_TYPE_CONFIG.business_letter && (formData.windowEnvelope === 'subject' || formData.businessSubjectOnly === true)) && unfilled(formData.subject);
+        : !(config === DOC_TYPE_CONFIG.mfr && formData.mfrFileCopy)
+          && (config.uiMode !== 'business' || config === DOC_TYPE_CONFIG.business_letter && (formData.windowEnvelope === 'subject' || formData.businessSubjectOnly === true)) && unfilled(formData.subject);
       return fromError || toError || headingError;
     }
     case 'body':

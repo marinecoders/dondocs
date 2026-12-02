@@ -141,9 +141,11 @@ export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, 
       macros.push(`\\setViaRows{${rows.join('\n')}}`);
     }
   }
-  const subject = top('H1').id;
-  format = replaceOnce(format, 'Subj:\\hspace{3\\fontdimen2\\font}', wrap(subject, 'Subj:\\hspace{3\\fontdimen2\\font}'));
-  wrapMacro('SubjectLine', subject);
+  if (!memorandumForRecord || !fields.mfrFileCopy) {
+    const subject = top('H1').id;
+    format = replaceOnce(format, 'Subj:\\hspace{3\\fontdimen2\\font}', wrap(subject, 'Subj:\\hspace{3\\fontdimen2\\font}'));
+    wrapMacro('SubjectLine', subject);
+  }
   const references: { label: number; body: number }[] = [];
   if (source.references.length) {
     wrapMacro('ReferenceLabel', top('H2').id);

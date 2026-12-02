@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.422]
+
+### Fixed
+
+- Add the Memorandum for the Record file-copy opening, preserve separate plain-paper routes, and place single-addressee decision choices below the signature.
+
 ## [1.3.421]
 
 ### Fixed

@@ -2454,7 +2454,7 @@ const LATEX_TEMPLATES = {
 %=============================================================================
 % The addressee's title for the decision block (e.g., "COMMANDING OFFICER")
 
-\\newcommand{\\DecisionAddresseeTitle}{}
+\\providecommand{\\DecisionAddresseeTitle}{}
 \\newcommand{\\setDecisionAddressee}[1]{\\renewcommand{\\DecisionAddresseeTitle}{#1}}
 
 
@@ -2548,15 +2548,16 @@ const LATEX_TEMPLATES = {
     \\end{minipage}%
     %
     % Decision Block - 2 lines below signature, at LEFT margin
-    \\vspace{24pt}%
-
-    \\noindent\\MakeUppercase{\\DecisionAddresseeTitle} DECISION:
-    \\vspace{12pt}
-    \\noindent\\underline{\\hspace{2in}} Approved
-    \\vspace{12pt}
-    \\noindent\\underline{\\hspace{2in}} Disapproved
-    \\vspace{12pt}
-    \\noindent\\underline{\\hspace{2in}} Other%
+    \\ifdefempty{\\DecisionAddresseeTitle}{}{%
+        \\par\\vspace{24pt}%
+        \\noindent\\MakeUppercase{\\DecisionAddresseeTitle} DECISION:\\par
+        \\vspace{12pt}%
+        \\noindent\\underline{\\hspace{2in}} Approved\\par
+        \\vspace{12pt}%
+        \\noindent\\underline{\\hspace{2in}} Disapproved\\par
+        \\vspace{12pt}%
+        \\noindent\\underline{\\hspace{2in}} Other\\par
+    }%
 }
 
 
@@ -4233,10 +4234,12 @@ const LATEX_TEMPLATES = {
 %=============================================================================
 
 \\newcommand{\\printAddressBlock}{%
-    \\noindent
-    \\begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
-        Subj:\\hspace{3\\fontdimen2\\font} & \\SubjectLine%
-    \\end{tabular}%
+    \\ifdefempty{\\SubjectLine}{}{%
+        \\noindent
+        \\begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
+            Subj:\\hspace{3\\fontdimen2\\font} & \\SubjectLine%
+        \\end{tabular}%
+    }%
     %
     % CUI block
     \\ifCUIEnabled

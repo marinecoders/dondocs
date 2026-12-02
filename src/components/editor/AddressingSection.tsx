@@ -144,6 +144,7 @@ export function AddressingSection({ config }: AddressingSectionProps) {
   const isCompliantMode = documentMode === 'compliant';
   const continuationRequired = isCompliantMode && usesBasicLetterContinuation(docType);
   const businessSubjectOnly = isBusinessLetter && !windowMode && formData.businessSubjectOnly;
+  const mfrFileCopy = docType === 'mfr' && formData.mfrFileCopy;
   const showSalutation = windowMode === 'salutation' || (windowMode !== 'subject' && !businessSubjectOnly && config.compliance.requiresSalutation);
   const requiresSalutation = showSalutation && (windowMode === 'salutation' || isCompliantMode);
   const dateFormat = isCompliantMode || isBusinessLetter ? config.compliance.dateFormat : 'military';
@@ -530,7 +531,11 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                 rendered (same-page omits it; new-page repeats the basic
                 letter subject per Ch 9 §1). For non-endorsements the user
                 types the actual subject of this document. */}
-            <div className="space-y-2">
+            {docType === 'mfr' && <div className="flex items-center gap-2">
+              <Checkbox id="mfrFileCopy" checked={!!mfrFileCopy} onCheckedChange={checked => setField('mfrFileCopy', checked === true)} />
+              <Label htmlFor="mfrFileCopy">Use on the file copy (omit subject)</Label>
+            </div>}
+            {!mfrFileCopy && <div className="space-y-2">
               <Label htmlFor="subject">
                 {isEndorsement ? "Subject (basic letter's subject)" : 'Subject'}
               </Label>
@@ -544,7 +549,7 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                 className="uppercase"
               />
               {config.uiMode === 'business' && <p id="subject-optional" className="text-xs text-muted-foreground">{windowMode === 'salutation' ? 'The window-envelope layout is set to print the salutation.' : windowMode === 'subject' || businessSubjectOnly ? 'The subject replaces the salutation in this layout.' : 'A subject line is optional for this letter format.'}</p>}
-            </div>
+            </div>}
 
             {isSamePageEndorsement && (
               <div className="flex items-start space-x-2 pt-1">

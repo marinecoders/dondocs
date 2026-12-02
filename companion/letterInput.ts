@@ -250,6 +250,7 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
       businessEnclosuresCountOnly: input.businessEnclosuresCountOnly,
       businessAttention: input.businessAttention ?? (docType === 'business_letter' ? input.attnLine : undefined),
       businessSubjectOnly: input.businessSubjectOnly,
+      mfrFileCopy: input.mfrFileCopy,
       attnLine: input.attnLine ?? '',
       throughLine: input.throughLine ?? '',
       inReplyTo: input.inReplyTo ?? false,

@@ -101,6 +101,7 @@ describe('getSectionError — addressing only flags fields the doc type exposes'
     expect(getSectionError('addressing', { ...blankish, subject: 'For the record' }, noParas, DOC_TYPE_CONFIG.mfr)).toBe(false);
     // ...but a blank Subject still errors.
     expect(getSectionError('addressing', { ...blankish, subject: '' }, noParas, DOC_TYPE_CONFIG.mfr)).toBe(true);
+    expect(getSectionError('addressing', { ...blankish, subject: '', mfrFileCopy: true }, noParas, DOC_TYPE_CONFIG.mfr)).toBe(false);
   });
 
   it('does NOT flag From on a business letter (recipientAddress, no From), but still checks To + Subject', () => {

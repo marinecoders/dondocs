@@ -46,7 +46,8 @@ export function taggedCorrespondenceIssues(source: TaggedCorrespondenceSource, r
   if (resolveAppendedEndorsements(source.docType, source.formData).length) issues.push('Appended endorsements are not yet qualified for tagged output.');
   const { subject, date, from, to } = source.formData;
   if (source.docType === 'mfr') {
-    if (!paintsText(subject) || !paintsText(date)) issues.push('Complete the subject and date before tagged export.');
+    if (!paintsText(date)) issues.push('Complete the date before tagged export.');
+    if (!source.formData.mfrFileCopy && !paintsText(subject)) issues.push('Complete the subject before tagged export.');
   } else if (source.docType === 'mf') {
     if (!paintsText(subject) || !paintsText(date) || !paintsText(to)) issues.push('Complete the subject, date and memorandum addressee before tagged export.');
   } else {
