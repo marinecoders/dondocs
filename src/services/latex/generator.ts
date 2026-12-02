@@ -12,7 +12,7 @@ import { bodyTableText, bodyTableLiteral } from './bodyTableText';
 import { toTitleCase } from '@/lib/titleCase';
 import { closingTailStart, hasBottomSignature, printableCorrespondenceParagraphs } from '@/lib/correspondenceClosing';
 import { abbreviatedFullSignatoryName } from '@/lib/signatoryName';
-import { resolveParagraphLayout, paragraphHasLabel } from './paragraphLayout';
+import { resolveParagraphLayout, paragraphHasLabel, paragraphHeading } from './paragraphLayout';
 import { documentOutputConfig, jointMemoHeading } from '@/lib/documentOutputConfig';
 import { jointSignatories, signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
 import { resolvePageNumbering } from '@/lib/pageNumbering';
@@ -30,7 +30,7 @@ import { publicationReferences, FOOTNOTE_REFERENCE_TOKEN, type PublicationRefere
 import { iTypeDestructionNotice } from '@/lib/iTypeClassification';
 import { publicationReferenceText } from './publicationReferenceText';
 import { publicationNavigation, navigationTex } from './publicationNavigation';
-import { escapeLatex, escapeLatexUrl, keepTypedSpaces, latexLineBreaks, processBodyText, formatSubjectForLatex, formatAddressForLatex } from './escaper';
+import { escapeLatex, escapeLatexUrl, keepTypedSpaces, latexLineBreaks, processBodyText, processCorrespondenceBodyText, formatSubjectForLatex, formatAddressForLatex, formatPdfLine } from './escaper';
 import { composeSenderSymbol } from './senderSymbol';
 import { businessLetterClosing, businessLetterIdentification } from './businessLetter';
 import { tableSpec } from '@/data/techpub/tables';
@@ -202,18 +202,15 @@ ${(() => {
   //   Executive types (Ch 12 ¶2l): Title Case (NOT ALL CAPS)
   //   This applies to all executive uiMode types AND executive_correspondence
   //   All other types: ALL CAPS
-  // Also wrap at 57 characters per SECNAV formatting requirements
   const rawSubject = config.uiMode === 'joint' ? data.jointSubject : memoHeading ? memoHeading.subject : isMOAMode ? data.moaSubject : data.subject;
   const usesTitleCaseSubject = isExecutiveMode || store.docType === 'executive_correspondence';
-  const formattedSubject = store.docType === 'technical_volume' ? bodyTableLiteral(rawSubject?.toUpperCase() ?? '') : usesTitleCaseSubject
-    ? formatSubjectForLatex(toTitleCase(rawSubject || ''))
-    : formatSubjectForLatex(rawSubject?.toUpperCase());
-  // Wrap in \uline{} when the user has opted to underline the subject.
-  // \uline is provided by the `ulem` package (already loaded in the template)
-  // and handles multi-line subjects correctly via \newline breaks.
+  const subjectText = usesTitleCaseSubject ? toTitleCase(rawSubject || '') : rawSubject?.toUpperCase();
+  const formattedSubject = store.docType === 'technical_volume'
+    ? bodyTableLiteral(subjectText ?? '', data.underlineSubject ? ['underline'] : [])
+    : formatSubjectForLatex(subjectText, data.underlineSubject);
   const subjectKey = config.uiMode === 'joint' ? 'jointSubject' : isMOAMode ? 'moaSubject' : 'subject';
-  const subjectLine = previewHint(hints, subjectKey, data.underlineSubject
-    ? `\\uline{${formattedSubject}}` : formattedSubject);
+  const subjectLine = previewHint(hints, subjectKey, formattedSubject && !isTechnicalPublication(store.docType)
+    ? `\\dondocsSubjectText{${formattedSubject}}` : formattedSubject);
 
   // `\enableInReplyReferTo` is a boolean toggle defined in main.tex —
   // flips `\ifInReplyEnabled` which the templates use to render the
@@ -304,7 +301,7 @@ ${isBusinessLetter ? `% Business letter: format recipient address as block with 
   previewHint(hints, 'to', latexLineBreaks((toLine || '')
     .split(/\r?\n/)
     .filter(line => line.trim())
-    .map(line => escapeLatex(line.trim()))
+    .map(line => formatPdfLine(line))
     .join('\n')))
 }}` : `\\setTo
     {${previewHint(hints, config.uiMode === 'joint' ? 'jointTo' : 'to', formatAddressForLatex(toLine))}}
@@ -754,7 +751,7 @@ function generateJointLetterSignatoryTex(store: DocumentStore, hints?: PreviewHi
 \\renewcommand{\\SeniorCommandName}{${escapeLatex(data.jointSeniorName)}}
 \\renewcommand{\\SeniorCommandZip}{${escapeLatex(data.jointSeniorZip)}}
 \\renewcommand{\\SeniorCommandCode}{${escapeLatex(data.jointSeniorCode)}}
-\\renewcommand{\\SeniorFromLine}{${escapeLatex(data.jointSeniorFrom)}}
+\\renewcommand{\\SeniorFromLine}{${formatAddressForLatex(data.jointSeniorFrom)}}
 
 % Senior signatory uses standard signatory fields
 \\setSignatory
@@ -774,7 +771,7 @@ function generateJointLetterSignatoryTex(store: DocumentStore, hints?: PreviewHi
 \\renewcommand{\\JuniorSSIC}{${escapeLatex(data.jointJuniorSSIC)}}
 \\renewcommand{\\JuniorSerial}{${escapeLatex(composeSenderSymbol(undefined, data.jointJuniorSerial))}}
 \\renewcommand{\\JuniorDate}{${escapeLatex(data.jointJuniorDate)}}
-\\renewcommand{\\JuniorFromLine}{${escapeLatex(data.jointJuniorFrom)}}
+\\renewcommand{\\JuniorFromLine}{${formatAddressForLatex(data.jointJuniorFrom)}}
 \\renewcommand{\\JuniorSignatoryName}{${previewHint(hints, juniorSignerKey, escapeLatex(juniorFullName.toUpperCase()))}}
 \\renewcommand{\\JuniorSignatoryTitle}{${escapeLatex(signers.juniorTitle)}}
 \\renewcommand{\\JuniorByDirection}{${data.juniorActing ? 'Acting' : ''}}
@@ -924,11 +921,6 @@ ${rows.join('\n')}
 }
 
 
-
-/** Underline entire header text using ulem's \uline for proper positioning. */
-function underlineWords(text: string): string {
-  return `\\uline{${text}}`;
-}
 
 /**
  * One of the publication's fixed tables, drawn from its column set.
@@ -1122,7 +1114,9 @@ export function generateBodyTex(store: DocumentStore, adapter?: LatexBodyAdapter
     store = { ...store, paragraphs: printableCorrespondenceParagraphs(store.paragraphs, hintIndex) };
   }
   const crossReferences = publicationReferences(store.paragraphs, store.publicationTables);
-  const bodyText = store.docType === 'i_type' ? (text: string) => publicationReferenceText(text, crossReferences) : processBodyText;
+  const bodyText = store.docType === 'i_type'
+    ? (text: string) => publicationReferenceText(text, crossReferences)
+    : isTechnicalPublication(store.docType) ? processBodyText : processCorrespondenceBodyText;
   const navigation = store.docType === 'i_type' ? publicationNavigation(store.paragraphs, store.publicationTables, toTitleCase) : new Map();
   const labels = calculateLabels(store.paragraphs, store.docType === 'i_type');
   // Where each subparagraph's label must sit: under its parent's text, per
@@ -1284,21 +1278,11 @@ export function generateBodyTex(store: DocumentStore, adapter?: LatexBodyAdapter
     const renderedLabel = i === hintIndex && !headerText && shownLabel ? `\\PreviewHint{${shownLabel}}` : shownLabel;
     const labelGap = renderedLabel ? `${tag('label', renderedLabel)}~~` : '';
 
-    // The period belongs to the sentence the heading introduces, not to the
-    // heading — so a heading that introduces nothing does not get one. ¶13d
-    // says only to underline the heading and Title Case it, but the manual
-    // demonstrates the rule throughout: of its own 75 standalone Title Case
-    // headings, 69 are bare ("14. Signature Line", "a. General"), and the ones
-    // carrying a period are sentence fragments rather than headings. The
-    // Adjutant master template states it outright: "1. Format" — no period.
-    const headingDot = para.text.trim() || i === hintIndex ? '.' : '';
-
-    // Authors type the period themselves out of habit, and the generator adds
-    // its own, so "Format." printed as "Format..". Drop a trailing one — the
-    // DOCX path has always done this. Costs the period on a heading that ends
-    // in an abbreviation, which is the rarer case by far.
-    const formattedHeader = headerText ? toTitleCase(headerText.replace(/\.$/, '')) : '';
-    const renderedHeader = headerText ? tag('heading', `${underlineWords(escapeLatex(formattedHeader))}${headingDot}`) : '';
+    const heading = paragraphHeading(headerText || '', !!para.text.trim() || i === hintIndex);
+    const headingTex = isTechnicalPublication(store.docType)
+      ? `\\uline{${escapeLatex(heading.text)}}`
+      : formatPdfLine(heading.text, true);
+    const renderedHeader = headerText ? tag('heading', headingTex + heading.punctuation) : '';
     const renderedBody = tag('body', `${portionPrefix}${i === hintIndex ? previewHint(hints, 'body', '') : bodyText(para.text)}`);
 
     if (store.docType === 'i_type' && para.tableKey && store.publicationTables?.[para.tableKey]?.length) {

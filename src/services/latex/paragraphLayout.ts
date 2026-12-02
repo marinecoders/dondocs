@@ -1,4 +1,5 @@
 import type { DocTypeConfig } from '@/types/document';
+import { toTitleCase } from '@/lib/titleCase';
 import { subparagraphIndentIn, type LabelFont } from './subparagraphIndent';
 
 /** Absolute offsets from the left margin; renderers choose their own markup. */
@@ -11,4 +12,11 @@ export function resolveParagraphLayout(level: number, ancestors: readonly string
 
 export function paragraphHasLabel(level: number, config: DocTypeConfig): boolean {
   return config.compliance.numberedParagraphs || (!!config.headquartersMemo && level > 0);
+}
+
+/** Add the run-in period only when the heading actually needs one. */
+export function paragraphHeading(header: string, followedByBody: boolean) {
+  const text = toTitleCase(header.trim().replace(/(?<!\.)\.$/, '').replace(/\s+/g, ' '));
+  const punctuation = followedByBody && !/[.,:;!?…]$/.test(text) ? '.' : '';
+  return { text, punctuation };
 }
