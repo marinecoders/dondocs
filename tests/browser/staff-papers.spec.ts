@@ -35,9 +35,10 @@ test('adds a native coordination sheet directly to a package', async ({ page }) 
   const dialog = await openPackageWorkspace(page);
   await newBlankPackage(dialog, 'Administrative package');
   await packageSection(dialog, 'Documents');
-  const button = dialog.getByRole('button', { name: /^Add coordination page/ });
-  if (!await button.isVisible()) await dialog.getByText('Add documents', { exact: true }).click();
-  await button.click();
+  const add = dialog.locator('details[data-add-package-document]');
+  await expect(add).toBeVisible();
+  if (await add.getAttribute('open') === null) await add.locator('summary').click();
+  await add.getByRole('button', { name: 'Add Coordination page Staff Papers', exact: true }).click();
   await expect(dialog.getByRole('heading', { name: '1. Coordination page', exact: true })).toBeVisible();
   await dialog.getByText('Document details', { exact: true }).click();
   await expect(dialog.getByLabel('Role for Coordination page', { exact: true })).toHaveValue('coordination-sheet');

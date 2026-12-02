@@ -1,3 +1,4 @@
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { importSavedRequest } from './_helpers/retiredPackageFixtures';
 import { openAddDocuments, openPackagePreparation, packageSection, selectedPackageId, packageTool, prepareReviewTransfer, openPackageWorkspace, choosePackage, choosePackageById } from './_helpers/packageWorkspace';
 import { expect, test, type Page, type Locator, type Download } from '@playwright/test';
@@ -234,15 +235,21 @@ for (const width of [1440, 320]) {
       await regions.getByLabel('PDF region comment', { exact: true }).fill('Reply on the same captured page.');
       await regions.getByRole('button', { name: 'Post PDF region reply', exact: true }).click();
       await expect(regions.getByLabel('PDF region comment', { exact: true })).toHaveValue('');
-      await regions.getByLabel('Original PDF page for comment', { exact: true }).selectOption('1');
+      const pageSelect = regions.getByLabel('Original PDF page for comment', { exact: true });
+      await pageSelect.selectOption('1');
+      await expect(pageSelect).toHaveValue('1');
+      await expect(surface).toBeEnabled({ timeout: 30_000 });
       for (const [key, value] of Object.entries({ left: '12.5', top: '15', width: '20', height: '10' })) {
         const input = regions.getByLabel(`PDF region ${key} percent`, { exact: true });
         await input.fill(value);
         await input.blur();
         await expect(input).toHaveValue(value);
       }
-      await regions.getByLabel('PDF region comment', { exact: true }).fill('Keyboard-selected exact first-page region.');
-      await regions.getByRole('button', { name: 'Post PDF region comment', exact: true }).click();
+      await replaceInputText(regions.getByLabel('PDF region comment', { exact: true }), 'Keyboard-selected exact first-page region.');
+      await expect(regions.getByLabel('PDF region reviewer name', { exact: true })).toHaveValue('Blair Sample');
+      const post = regions.getByRole('button', { name: 'Post PDF region comment', exact: true });
+      await expect(post).toBeEnabled();
+      await post.click();
       await expect(regions.getByText('Original page 1 · Open', { exact: true })).toBeVisible();
       const returned = await reviewFile(reviewer, reviewDialog, 'return'), payload = JSON.parse(returned.toString());
       const round = payload.package.reviewRounds[0], member = round.baseline.members.find((member: { label: string }) => member.label === filename);

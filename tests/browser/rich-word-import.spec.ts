@@ -7,6 +7,7 @@ import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { wordDrawing, wordImportFixture, wordParagraph, wordRun, WORD_NS } from '../_helpers/wordImportFixture';
 import { docxImageFixture } from '../_helpers/docxImageFixture';
+import { downloadRetainedWord } from '../_helpers/downloadRetainedWord';
 import { downloadBrowserPdf } from '../_helpers/downloadBrowserPdf';
 
 test.use({ serviceWorkers: 'block', actionTimeout: 15_000 });
@@ -18,17 +19,6 @@ async function download(page: Page, action: () => Promise<unknown>) {
   const result = await pending;
   expect(await result.failure()).toBeNull();
   return readFile((await result.path())!);
-}
-async function downloadRetainedWord(page: Page) {
-  const source = page.getByRole('complementary', { name: 'Retained Word source', exact: true });
-  const save = source.getByRole('button', { name: 'Save original Word file', exact: true });
-  const pending = page.waitForEvent('download', { timeout: 90_000 });
-  await source.getByRole('button', { name: 'Download original Word file', exact: true }).click();
-  const result = await Promise.race([pending, save.waitFor({ timeout: 90_000 }).then(() => null)]);
-  if (!result) await save.click();
-  const file = result ?? await pending;
-  expect(await file.failure()).toBeNull();
-  return readFile((await file.path())!);
 }
 async function actions(page: Page, name: string) {
   await page.getByRole('button', { name: 'Document actions', exact: true }).click();

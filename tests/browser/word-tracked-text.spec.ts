@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile, writeFile } from 'node:fs/promises';
 import { wordImportFixture, wordParagraph, wordRun } from '../_helpers/wordImportFixture';
+import { downloadRetainedWord } from '../_helpers/downloadRetainedWord';
 import { closeReviewRounds } from '../_helpers/closeReviewRounds';
 import { replaceParagraphText } from '../_helpers/replaceParagraphText';
 
@@ -99,7 +100,7 @@ for (const theme of ['light', 'dark', 'classic'] as const) test(`Word tracked te
   modal = await reviews(page);
   await expect(modal.getByRole('article', { name: 'Suggestion 4: Word tracked paragraph text', exact: true })).toContainText('Rejected');
   await closeReviewRounds(modal, 'close-button');
-  expect(await download(page, () => page.getByRole('button', { name: 'Download original Word file', exact: true }).click())).toEqual(Buffer.from(source));
+  expect(await downloadRetainedWord(page)).toEqual(Buffer.from(source));
   expect(errors).toEqual([]);
   expect(resizeDeferrals, 'repeated WebKit ResizeObserver delivery errors').toBeLessThanOrEqual(1);
 });

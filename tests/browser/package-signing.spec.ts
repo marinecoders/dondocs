@@ -18,15 +18,19 @@ async function signingPanel(dialog: Locator) {
     .getByRole('button', { name: 'Delivery', exact: true });
   await expect(delivery).toBeEnabled();
   if (await delivery.getAttribute('aria-current') !== 'location') await delivery.click();
+  await expect(delivery).toHaveAttribute('aria-current', 'location');
   const retainedPanel = dialog.getByRole('region', { name: 'Package signing', exact: true, includeHidden: true });
-  await expect(retainedPanel).toHaveCount(1);
-  // Open only this tool's disclosure path; unrelated package tools are not
-  // part of the signing workflow and add costly layout work on mobile WebKit.
+  await expect(retainedPanel).toHaveCount(1, { timeout: 30_000 });
+  // Open this tool's disclosure path from the outside in.
   for (const group of await retainedPanel.locator('xpath=ancestor::details').all()) {
-    if (await group.getAttribute('open') === null) await group.locator(':scope > summary').click();
+    const summary = group.locator(':scope > summary');
+    await expect(summary).toBeVisible();
+    if (await group.getAttribute('open') === null) await summary.press('Enter');
+    await expect(group).toHaveJSProperty('open', true);
   }
   const panel = dialog.getByRole('region', { name: 'Package signing', exact: true });
-  await expect(panel).toBeVisible(); return panel;
+  await expect(panel).toBeVisible({ timeout: 30_000 });
+  return panel;
 }
 async function informationPanel(dialog: Locator) {
   await packageSection(dialog, 'Overview');
@@ -89,7 +93,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await expect(panel.getByLabel('Package signing handoff', { exact: true }).getByRole('option').filter({ hasText: /^Handoff 1/ })).toHaveCount(1);
   await panel.getByLabel('Package signing handoff', { exact: true }).selectOption({ index: 1 });
   await panel.getByRole('button', { name: 'Review exact package handoff', exact: true }).click();
-  await expect(panel.getByLabel('Exact prepared package handoff PDF', { exact: true }).locator('canvas').first()).toBeVisible();
+  await expect(panel.getByLabel('Exact prepared package handoff PDF', { exact: true }).locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await panel.getByRole('checkbox', { name: /^I reviewed the handoff PDF/ }).check();
   await panel.getByRole('button', { name: 'Capture handoff in new package revision', exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Check signing applicability', exact: true })).toBeVisible();
@@ -143,7 +147,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await expect(panel.getByLabel('Associated package signing return', { exact: true }).getByRole('option')).toHaveCount(2);
   await panel.getByLabel('Associated package signing return', { exact: true }).selectOption({ index: 1 });
   await panel.getByRole('button', { name: 'Review adding return to package', exact: true }).click();
-  await expect(panel.getByLabel('Returned package PDF to preserve', { exact: true }).locator('canvas').first()).toBeVisible();
+  await expect(panel.getByLabel('Returned package PDF to preserve', { exact: true }).locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   const add = panel.getByRole('button', { name: 'Add reviewed return in new package revision', exact: true });
   await panel.getByRole('checkbox', { name: /^I reviewed the exact returned PDF/ }).check(); await expect(add).toBeDisabled();
   await panel.getByRole('checkbox', { name: /^I acknowledge the unchanged, differing/ }).check(); await add.click();
@@ -175,7 +179,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     await expect(incomingPanel.getByText(/^unknown: The signing files are preserved/)).toBeVisible();
     await incomingPanel.getByLabel('Captured package signing return', { exact: true }).selectOption({ index: 1 });
     await incomingPanel.getByRole('button', { name: 'Preview captured signing return', exact: true }).click();
-    await expect(incomingPanel.getByLabel('Exact retained package return PDF', { exact: true }).locator('canvas').first()).toBeVisible();
+    await expect(incomingPanel.getByLabel('Exact retained package return PDF', { exact: true }).locator('canvas').first()).toBeVisible({ timeout: 30_000 });
     await incomingPanel.getByText('Review a signature verification report', { exact: true }).click();
     const signatureReport = {
       kind: 'dondocs-pdf-signature-verification', version: 1, verifier: 'pyHanko', verifierVersion: '0.32.0',

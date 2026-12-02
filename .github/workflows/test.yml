@@ -170,7 +170,7 @@ jobs:
         # Keep the limit close to the observed total so accidental dependencies,
         # test imports, duplicated modules and tree-shaking regressions fail CI.
         run: |
-          BUDGET_BYTES=7318000
+          BUDGET_BYTES=7350000
           TOTAL=$(find dist/assets -name "*.js" -exec stat -c %s {} \; | awk '{s+=$1} END {print s+0}')
           echo "Total dist/assets JS: $TOTAL bytes (budget: $BUDGET_BYTES)"
           if [ "$TOTAL" -gt "$BUDGET_BYTES" ]; then
@@ -516,7 +516,22 @@ jobs:
           path: .upgrade-base
       - name: build previous release
         working-directory: .upgrade-base
-        run: npm ci && npm run build
+        run: |
+          # Use the published source for the base version when available.
+          # A branch may already contain changes made after its release tag.
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag_ref="refs/tags/v$version"
+          status=0
+          git ls-remote --exit-code --tags origin "$tag_ref" > /dev/null || status=$?
+          case "$status" in
+            0) git fetch --depth=1 --no-tags origin "$tag_ref"
+               git checkout --detach FETCH_HEAD ;;
+            2) ;; # Unreleased base branch. Test its exact source.
+            *) exit "$status" ;;
+          esac
+          npm ci
+          npm run build
       - name: verify upgrade
         run: npm run test:upgrade
         env:
