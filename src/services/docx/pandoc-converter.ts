@@ -612,6 +612,7 @@ export async function postProcessDocx(
   // Keep the first acknowledgement together when it fits, including its header.
   // Additional endorsements keep their last two body paragraphs with the signer.
   // Word can split an oversized group; widow control retains two text lines.
+  // Recipient headings keep only their first addressee with them.
   let endorsementTail = false;
   let closingTail = false;
   xml = xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, (paragraph) => {
@@ -620,7 +621,8 @@ export async function postProcessDocx(
     if (paragraph.includes('w:name="DonDocsAckStartFIRST')) endorsementTail = true;
     if (paragraph.includes('w:name="DonDocsAckTail')) endorsementTail = true;
     if (paragraph.includes('w:name="DonDocsAckSignature')) endorsementTail = false;
-    if (!endorsementTail && !closingTail) return paragraph;
+    const recipientHeading = /w:name="DonDocsRecipientHeading(?:CopyTo|Distribution)"/.test(paragraph);
+    if (!endorsementTail && !closingTail && !recipientHeading) return paragraph;
     const properties = '<w:keepNext/><w:widowControl/>';
     return paragraph.includes('<w:pPr>')
       ? paragraph.replace(/<w:pPr>(<w:pStyle\b[^>]*\/>)?/, (_, style = '') => `<w:pPr>${style}${properties}`)

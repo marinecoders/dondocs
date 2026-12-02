@@ -44,6 +44,11 @@ describe('recipient list completeness and pagination', () => {
     expect(document.documentElement.getAttribute('xmlns:w')).toBe(wordNamespace);
     const paragraphs = Array.from(document.getElementsByTagName('w:p'));
     const textOf = (paragraph: Element) => Array.from(paragraph.getElementsByTagName('w:t'), node => node.textContent ?? '').join('');
+    const headingIndex = paragraphs.findIndex(paragraph => textOf(paragraph) === (kind === 'copy' ? 'Copy to:' : 'Distribution:'));
+    expect(headingIndex).toBeGreaterThanOrEqual(0);
+    expect(paragraphs[headingIndex].getElementsByTagName('w:keepNext')).toHaveLength(1);
+    expect(textOf(paragraphs[headingIndex + 1])).toBe(entries[0].text);
+    expect(document.documentElement.textContent).not.toMatch(/see next page|Cont['’]d/);
     const styleDocument = new DOMParser().parseFromString(await zip.file('word/styles.xml')!.async('string'), 'application/xml');
     expect(styleDocument.getElementsByTagName('parsererror')).toHaveLength(0);
     expect(styleDocument.documentElement.getAttribute('xmlns:w')).toBe(wordNamespace);

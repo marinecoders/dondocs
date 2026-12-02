@@ -3,6 +3,7 @@ import { useDocumentStore, type DocumentState } from '@/stores/documentStore';
 import { generateAllLatexFiles } from '@/services/latex/generator';
 import { prepareEngine, compileDocument } from '@/services/latex/renderDocument';
 import { createNodeEngine, loadAssets } from '../../companion/nodeEngine';
+import { pdfTextLayout } from '../_helpers/pdfTextLayout';
 
 // The render suites compile with a full TeX Live, so they cannot see a package
 // the browser lacks. This drives the vendored pdfTeX wasm the browser runs,
@@ -53,5 +54,20 @@ describe('the browser engine, from the bundle alone', () => {
   it('compiles a fresh naval letter', async () => {
     const pdf = await compile('naval_letter');
     expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe('%PDF-');
+  }, 120_000);
+
+  it('repeats the Copy to label at page breaks in the bundled PDF engine', async () => {
+    const copyTos = Array.from({ length: 80 }, (_, index) => ({ text: `COPY-OFFICE-${index + 1}` }));
+    const pdf = await compile('naval_letter', {
+      formData: { subject: 'COPY TO PAGINATION', letterheadMode: 'preprinted', signatureType: 'none', sigLast: 'Example' },
+      paragraphs: [{ text: 'Recipient list test.', level: 0 }],
+      copyTos,
+    });
+    const { boxes } = await pdfTextLayout(pdf);
+    const labels = boxes.filter(box => box.text.startsWith('Copy to:'));
+    expect(labels[0]).toMatchObject({ page: 1, text: 'Copy to:' });
+    expect(labels[1].text.replace('’', "'")).toBe("Copy to: (Cont'd)");
+    expect(labels[1].page).toBe(2);
+    expect(boxes.filter(box => box.text.startsWith('COPY-OFFICE-')).map(box => box.text)).toEqual(copyTos.map(row => row.text));
   }, 120_000);
 });

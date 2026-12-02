@@ -1,3 +1,4 @@
+import { generateRecipientList } from '@/services/latex/recipientList';
 import { printableCorrespondenceParagraphs } from '@/lib/correspondenceClosing';
 import { taggedReferenceUrl } from './links';
 import mainTemplate from '../../../../tex/main.tex?raw';
@@ -14,6 +15,7 @@ import { escapeLatex, formatAddressForLatex } from '@/services/latex/escaper';
 import { splitAddressForLetterhead } from '@/lib/unitAddress';
 import { hasBodyCaption } from '@/lib/bodyCaption';
 import { formatViaLines } from '@/lib/viaLines';
+import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { composeSenderSymbol } from '@/services/latex/senderSymbol';
 import { signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
 import { DOC_TYPE_CONFIG } from '@/types/document';
@@ -56,7 +58,7 @@ function replaceOnce(source: string, target: string, replacement: string): strin
 /** Called synchronously with an owned prepared model. Both TeX strings and the
  * structure plan are completed before any asynchronous compiler operation. */
 export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, resolvedLevel?: string, referenceDate = new Date(), options: TaggedCorrespondenceOptions = {}): TaggedCorrespondencePreparation {
-  source = { ...source, paragraphs: printableCorrespondenceParagraphs(source.paragraphs) };
+  source = routeActionAddressees({ ...source, paragraphs: printableCorrespondenceParagraphs(source.paragraphs) });
   const issues = taggedCorrespondenceIssues(source, resolvedLevel);
   if (issues.length) throw new Error(issues.join('\n'));
   const nonce = crypto.randomUUID().replaceAll('-', '');
@@ -127,6 +129,11 @@ export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, 
       const to = top('P').id;
       format = replaceOnce(format, 'To:\\hspace{6\\fontdimen2\\font}', wrap(to, 'To:\\hspace{6\\fontdimen2\\font}'));
       wrapMacro('ToLine', to);
+      if (qualification === 'multiple-address-letter') {
+        actionAddresseeLines(fields.to).slice(1).forEach((_, i) => {
+          wrapMacro(['ToLineTwo', 'ToLineThree', 'ToLineFour'][i], top('P').id);
+        });
+      }
     }
     if (fields.via?.trim()) {
       const via = top('P').id;
@@ -226,7 +233,7 @@ export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, 
   const signatureConfig = DOC_TYPE_CONFIG[source.docType];
   const nameOnlyTitle = signatureConfig.showSignatureRankTitle === false
     ? signaturePosition({ ...fields, acting: fields.acting && supportsActing }, signatureConfig) : '';
-  const printsRankAndTitle = qualification === 'multiple-address-letter' || memorandumForRecord || memorandumFor;
+  const printsRankAndTitle = memorandumForRecord || memorandumFor;
   const printedRank = printsRankAndTitle && fields.sigRank?.trim();
   const printedTitle = printsRankAndTitle && fields.sigTitle?.trim();
   if (hasSigner || authority || nameOnlyTitle || printedRank || printedTitle) {
@@ -237,17 +244,21 @@ export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, 
     if (printedRank) wrapMacro('SignatoryRank', signature);
     if (printedTitle) wrapMacro('SignatoryTitle', signature);
   }
-  const listRows = (title: string, rows: readonly { text: string }[], macroName: string): string | undefined => {
+  const listRows = (title: string, rows: readonly { text: string }[], listType: 'Distribution' | 'CopyTo'): string | undefined => {
     if (!rows.length) return;
     const heading = top('H2').id;
     const list = top('L');
-    const content = [`    \\noindent ${wrap(heading, title)}\\par`];
+    const content: string[] = [];
     list.children = rows.map(row => {
       const paragraph = node('P');
-      content.push(`    \\noindent ${wrap(paragraph.id, escapeLatex(row.text))}\\par`);
+      content.push(wrap(paragraph.id, escapeLatex(row.text)));
       return node('LI', [node('LBody', [paragraph])]);
     });
-    return `\\setHas${macroName}\n\\newcommand{\\${macroName}Rows}{%\n${content.join('\n')}\n}\n`;
+    return generateRecipientList(listType, content, {
+      heading: wrap(heading, title),
+      forward: wrap(heading, `${title} (see next page)`),
+      continued: wrap(-1, `${title} (Cont'd)`),
+    });
   };
   const distribution = listRows('Distribution:', source.distributions, 'Distribution');
   const copyTo = listRows('Copy to:', source.copyTos, 'CopyTo');

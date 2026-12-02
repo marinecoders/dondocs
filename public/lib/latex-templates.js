@@ -1637,18 +1637,7 @@ const LATEX_TEMPLATES = {
 \\hasdistributionfalse
 \\newcommand{\\setHasDistribution}{\\global\\hasdistributiontrue}
 
-% Print distribution list
-% SECNAV M-5216.5 Ch 7 15c lists the addressees "in a single column at the
-% left margin and single spaced below" the label line, and the manual renders
-% it that way five times in Ch 7. A tabular put the first addressee beside the
-% label and every one of them 47pt in from the margin.
-\\newcommand{\\printDistribution}{%
-    \\ifhasdistribution
-        \\vspace{12pt}
-        \\DistributionRows
-    \\fi
-}
-
+\\newcommand{\\printDistribution}{\\ifhasdistribution\\DistributionRows\\fi}
 
 %=============================================================================
 %                        COPY TO COMMANDS
@@ -1659,19 +1648,78 @@ const LATEX_TEMPLATES = {
 \\newif\\ifhascopyto
 \\hascopytofalse
 \\newcommand{\\setHasCopyTo}{\\global\\hascopytotrue}
+\\newcommand{\\printCopyTo}{\\ifhascopyto\\CopyToRows\\fi}
 
-% Print copy-to list
-% SECNAV M-5216.5 Ch 7 15c lists the addressees "in a single column at the
-% left margin and single spaced below" the label line, and the manual renders
-% it that way five times in Ch 7. A tabular put the first addressee beside the
-% label and every one of them 47pt in from the margin.
-\\newcommand{\\printCopyTo}{%
-    \\ifhascopyto
-        \\vspace{12pt}
-        \\CopyToRows
+% Both lists are flush with the left margin. Let longtable repeat the label
+% on real continuation pages. The first row and heading are measured together
+% so a heading that would be orphaned becomes a forward cue instead.
+\\newsavebox{\\dondocsEmptyRecipientBox}
+\\newsavebox{\\dondocsRecipientEntry}
+\\newsavebox{\\dondocsRecipientPart}
+\\newsavebox{\\dondocsRecipientStart}
+\\newdimen\\dondocsRecipientRoom
+\\newdimen\\dondocsRecipientBaseline
+\\newdimen\\dondocsRecipientRowLimit
+\\newdimen\\dondocsRecipientCueReserve
+\\newcommand{\\dondocsPrepareRecipient}[1]{%
+    \\global\\setbox\\dondocsRecipientEntry=\\vbox{%
+        \\hsize=\\linewidth\\baselineskip=\\dondocsRecipientBaseline\\lineskip=1pt%
+        \\noindent\\strut#1\\strut\\endgraf}%
+    \\dondocsSplitRecipient
+}
+\\newcommand{\\dondocsSplitRecipient}{%
+    \\ifdim\\dimexpr\\ht\\dondocsRecipientEntry+\\dp\\dondocsRecipientEntry\\relax>\\dondocsRecipientRowLimit
+        % Long pasted entries may themselves span pages. A longtable row
+        % cannot break, so split only those entries at actual text lines.
+        \\splittopskip=0pt\\vbadness=10000\\vfuzz=\\maxdimen
+        \\global\\setbox\\dondocsRecipientPart=\\vsplit\\dondocsRecipientEntry to \\dondocsRecipientRowLimit
+        \\global\\setbox\\dondocsRecipientPart=\\vbox{\\unvbox\\dondocsRecipientPart}%
+        \\global\\setbox\\dondocsRecipientEntry=\\box\\dondocsRecipientEntry
+    \\else
+        \\global\\setbox\\dondocsRecipientPart=\\copy\\dondocsRecipientEntry
+        \\global\\setbox\\dondocsRecipientEntry=\\box\\dondocsEmptyRecipientBox
     \\fi
 }
-
+\\newcommand{\\dondocsPrintRecipientParts}{%
+    \\unvbox\\dondocsRecipientPart\\tabularnewline
+    \\ifvoid\\dondocsRecipientEntry\\else
+        \\noalign{\\dondocsSplitRecipient}%
+        \\expandafter\\dondocsPrintRecipientParts
+    \\fi
+}
+\\newcommand{\\dondocsRecipientRow}[1]{%
+    \\noalign{\\dondocsPrepareRecipient{#1}}\\dondocsPrintRecipientParts
+}
+\\newcommand{\\dondocsRecipientList}[5]{%
+    % Let TeX settle a pending page break before measuring the remaining area.
+    \\par\\penalty0
+    \\begingroup
+    \\setlength{\\LTpre}{12pt}%
+    \\setlength{\\LTpost}{0pt}%
+    \\renewcommand{\\arraystretch}{1}%
+    \\dondocsRecipientBaseline=\\baselineskip
+    \\dondocsRecipientRowLimit=.5\\textheight
+    \\dondocsPrepareRecipient{#4}%
+    \\setbox\\dondocsRecipientStart=\\hbox{%
+        \\begin{tabular}{@{}p{\\linewidth}@{}}#1\\tabularnewline\\unvcopy\\dondocsRecipientPart\\end{tabular}}%
+    \\dondocsRecipientRoom=\\dimexpr\\pagegoal-\\pagetotal-\\pagedepth\\relax
+    \\def\\dondocsFirstRecipientHeading{#1}%
+    \\ifdim\\dondocsRecipientRoom<\\dimexpr\\LTpre+\\ht\\dondocsRecipientStart+\\dp\\dondocsRecipientStart\\relax
+        \\ifdim\\dondocsRecipientRoom>\\dimexpr12pt+\\baselineskip\\relax
+            \\nopagebreak[4]\\vskip12pt\\noindent#2\\par
+            \\def\\dondocsFirstRecipientHeading{#3}%
+        \\fi
+        \\newpage
+        \\setlength{\\LTpre}{0pt}%
+    \\fi
+    \\begin{longtable}[l]{@{}p{\\linewidth}@{}}%
+        \\dondocsFirstRecipientHeading\\tabularnewline\\endfirsthead
+        #3\\tabularnewline\\endhead
+        \\dondocsPrintRecipientParts
+        #5%
+    \\end{longtable}%
+    \\endgroup
+}
 
 %=============================================================================
 %                        BODY PARAGRAPH COMMANDS
@@ -1913,7 +1961,20 @@ const LATEX_TEMPLATES = {
     \\fi
     % The signature already includes its spacing above the name. Suppress
     % the extra interline glue TeX would insert before this vertical box.
-    \\par\\nopagebreak[4]\\nointerlineskip\\box\\dondocsClosingBox
+    \\par\\nopagebreak[4]\\nointerlineskip
+    % Reserve one line for a possible forward cue when a recipient list
+    % follows the signature directly. Undo the reserve before placing it.
+    \\dondocsRecipientCueReserve=0pt
+    \\ifdefempty{\\AppendedEndorsements}{%
+        \\ifhasdistribution\\dondocsRecipientCueReserve=\\dimexpr12pt+\\baselineskip+1pt\\relax
+        \\else\\ifhascopyto\\dondocsRecipientCueReserve=\\dimexpr12pt+\\baselineskip+1pt\\relax\\fi\\fi
+    }{}%
+    \\ifdim\\dondocsRecipientCueReserve>0pt
+        \\vbox{\\unvbox\\dondocsClosingBox\\kern\\dondocsRecipientCueReserve}\\penalty0%
+        \\kern-\\dondocsRecipientCueReserve
+    \\else
+        \\box\\dondocsClosingBox
+    \\fi
 \\else
     \\printSignature
 \\fi

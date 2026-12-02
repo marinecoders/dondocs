@@ -466,6 +466,12 @@ local function handle_raw_inline(el)
     return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="' .. memo_bookmark_id .. '" w:name="' .. name .. '"/><w:bookmarkEnd w:id="' .. memo_bookmark_id .. '"/>')
   end
 
+  local recipient_heading = text:match("^\\dondocsrecipientheading%{(%a+)%}$")
+  if recipient_heading == "CopyTo" or recipient_heading == "Distribution" then
+    local id = recipient_heading == "CopyTo" and 110002 or 110003
+    return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="' .. id .. '" w:name="DonDocsRecipientHeading' .. recipient_heading .. '"/><w:bookmarkEnd w:id="' .. id .. '"/>')
+  end
+
   if text:match("^\\dondocsclosingtail%{%}$") then
     return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="110000" w:name="DonDocsClosingTail"/><w:bookmarkEnd w:id="110000"/>')
   end
