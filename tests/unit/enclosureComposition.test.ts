@@ -46,7 +46,8 @@ describe('correspondence enclosure composition', () => {
     expect(result.errors).toEqual([]);
     const output = await PDFDocument.load(result.pdfBytes);
     const resources = output.getPage(1).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
-    const embedded = resources.lookup(resources.keys()[0], PDFRawStream);
+    const embedded = resources.lookup(resources.keys()[0]);
+    if (!(embedded instanceof PDFRawStream)) throw new Error('Expected an embedded page stream');
     const numbers = (key: string) => embedded.dict.lookup(PDFName.of(key), PDFArray)
       .asArray().map(value => (value as PDFNumber).asNumber());
     expect(numbers('BBox')).toEqual([130, 140, 550, 720]);
