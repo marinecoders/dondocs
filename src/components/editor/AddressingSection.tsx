@@ -19,7 +19,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { InputWithVariables } from '@/components/ui/variable-autocomplete';
+import { InputWithVariables, TextareaWithVariables } from '@/components/ui/variable-autocomplete';
 import { HelpTip } from '@/components/ui/help-tip';
 import { IconTip } from '@/components/ui/icon-tip';
 import { useDocumentStore } from '@/stores/documentStore';
@@ -143,7 +143,8 @@ export function AddressingSection({ config }: AddressingSectionProps) {
   const directive = isDirective(docType);
   const isCompliantMode = documentMode === 'compliant';
   const continuationRequired = isCompliantMode && usesBasicLetterContinuation(docType);
-  const showSalutation = windowMode === 'salutation' || (windowMode !== 'subject' && config.compliance.requiresSalutation);
+  const businessSubjectOnly = isBusinessLetter && !windowMode && formData.businessSubjectOnly;
+  const showSalutation = windowMode === 'salutation' || (windowMode !== 'subject' && !businessSubjectOnly && config.compliance.requiresSalutation);
   const requiresSalutation = showSalutation && (windowMode === 'salutation' || isCompliantMode);
   const dateFormat = isCompliantMode || isBusinessLetter ? config.compliance.dateFormat : 'military';
   const isSSICOptional = isCompliantMode && config.optionalSSIC;
@@ -414,12 +415,18 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                     <Label htmlFor="to">To</Label>
                     <div className="flex gap-2">
                       <div className="flex-1">
-                        <InputWithVariables
+                        {docType === 'multiple_address_letter' ? <TextareaWithVariables
+                          id="to"
+                          rows={2}
+                          value={formData.to || ''}
+                          onValueChange={(v) => setField('to', v)}
+                          aria-describedby="multiple-address-help"
+                        /> : <InputWithVariables
                           id="to"
                           value={formData.to || ''}
                           onValueChange={(v) => setField('to', v)}
                           aria-invalid={validationVisible && unfilled(formData.to) ? true : undefined}
-                        />
+                        />}
                       </div>
                       <IconTip label="Look up a unit">
                         <Button
@@ -433,6 +440,7 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                         </Button>
                       </IconTip>
                     </div>
+                    {docType === 'multiple_address_letter' && <p id="multiple-address-help" className="text-xs text-muted-foreground">Enter one addressee per line. Five or more addressees print under Distribution.</p>}
                   </div>
                 )}
               </div>
@@ -449,7 +457,6 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                     size="sm"
                     className="text-xs font-normal"
                     onClick={addViaLine}
-                    disabled={viaLines.length >= 4}
                   >
                     <Plus className="h-4 w-4 mr-1" />
                     Add via
@@ -480,14 +487,21 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                     </div>
                   </SortableContext>
                 </DndContext>
-                {viaLines.length >= 4 && (
-                  <p className="text-xs text-muted-foreground flex items-center gap-1">
-                    <AlertCircle className="h-3 w-3" />
-                    Maximum of 4 via addressees supported
-                  </p>
-                )}
               </div>
             )}
+
+            {isBusinessLetter && !windowMode && <>
+              <div className="space-y-2">
+                <Label htmlFor="businessAttention">Attention (optional)</Label>
+                <InputWithVariables id="businessAttention" value={formData.businessAttention ?? ''}
+                  onValueChange={value => setField('businessAttention', value)} />
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox id="businessSubjectOnly" checked={!!businessSubjectOnly}
+                  onCheckedChange={checked => setField('businessSubjectOnly', checked === true)} />
+                <Label htmlFor="businessSubjectOnly">Use the subject in place of the salutation</Label>
+              </div>
+            </>}
 
             {showSalutation && (
               <div className="space-y-2">
@@ -524,12 +538,12 @@ export function AddressingSection({ config }: AddressingSectionProps) {
                 id="subject"
                 value={formData.subject || ''}
                 onValueChange={(v) => setField('subject', v)}
-                aria-required={windowMode === 'subject' || undefined}
-                aria-invalid={validationVisible && (config.uiMode !== 'business' || windowMode === 'subject') && unfilled(formData.subject) ? true : undefined}
+                aria-required={windowMode === 'subject' || businessSubjectOnly || undefined}
+                aria-invalid={validationVisible && (config.uiMode !== 'business' || windowMode === 'subject' || businessSubjectOnly) && unfilled(formData.subject) ? true : undefined}
                 aria-describedby={config.uiMode === 'business' ? 'subject-optional' : undefined}
                 className="uppercase"
               />
-              {config.uiMode === 'business' && <p id="subject-optional" className="text-xs text-muted-foreground">{windowMode === 'salutation' ? 'The window-envelope layout is set to print the salutation.' : windowMode === 'subject' ? 'The subject replaces the salutation in this layout.' : 'A subject line is optional for this letter format.'}</p>}
+              {config.uiMode === 'business' && <p id="subject-optional" className="text-xs text-muted-foreground">{windowMode === 'salutation' ? 'The window-envelope layout is set to print the salutation.' : windowMode === 'subject' || businessSubjectOnly ? 'The subject replaces the salutation in this layout.' : 'A subject line is optional for this letter format.'}</p>}
             </div>
 
             {isSamePageEndorsement && (

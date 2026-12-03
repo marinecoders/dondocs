@@ -3,6 +3,8 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { postProcessDocx } from '@/services/docx/pandoc-converter';
 import { businessLetterContinuation } from '@/services/latex/businessLetter';
+import { toStore } from '../../companion/letterInput';
+import { validateLetter } from '../../companion/validateLetter';
 import { compileFixture, formatFailure } from '../_helpers/compileLatex';
 import { compileDocxFixture, formatDocxFailure } from '../_helpers/compileDocx';
 import { buildBaseline } from '../_helpers/compileMatrix';
@@ -36,6 +38,50 @@ async function wordParts(store: ReturnType<typeof businessLetter>) {
 }
 
 describe.skipIf(!available)('business letter Chapter 11 output', () => {
+  it.each([false, true])('preserves five inside-address lines and optional salutation, subject-only=%s', async businessSubjectOnly => {
+    const inside = ['RECORDS COORDINATOR', 'TRAINING SERVICES', '142 EXAMPLE STREET', 'SUITE 900', 'NORFOLK VA 23511'];
+    const input = { docType: 'business_letter', subject: 'Records request', to: inside.join('\n'),
+      businessAttention: 'Registration Office', businessSubjectOnly,
+      paragraphs: [{ text: 'Please send a copy of the annual training records.' }],
+    } as const;
+    const request = { ...input, paragraphs: [...input.paragraphs] };
+    expect(validateLetter(request)).toEqual([]);
+    if (businessSubjectOnly) expect(validateLetter({ ...request, subject: '' })).toContain('Enter the subject that replaces the salutation.');
+    const store = toStore(request);
+    const [native, word] = await Promise.all([compileFixture(store), compileDocxFixture(store)]);
+    expect(native.ok, formatFailure('Chapter 11 address', native)).toBe(true);
+    expect(word.ok, formatDocxFailure('Chapter 11 address', word)).toBe(true);
+    const pdf = (await pdfTextLayout(native.pdfBytes!)).boxes.map(box => box.text).join(' ');
+    const docx = await (await JSZip.loadAsync(word.docxBytes!)).file('word/document.xml')!.async('string');
+    for (const text of [pdf, docx]) {
+      expect(text).toMatch(/RECORDS COORDINATOR.*TRAINING SERVICES.*142 EXAMPLE STREET.*SUITE 900.*NORFOLK VA 23511.*Attention: Registration Office.*RECORDS REQUEST/s);
+      expect(text.includes('Dear Sir or Madam:')).toBe(!businessSubjectOnly);
+    }
+  });
+
+  it('retains subordinate labels and starts the close and spelled-out signing lines at page center', async () => {
+    const store = businessLetter();
+    Object.assign(store.formData, { complimentaryClose: 'Sincerely,', sigRank: 'GySgt, USMC', sigTitle: 'Training Director' });
+    store.paragraphs = [
+      { text: 'TOPICMAIN describes the activity.', level: 0 },
+      { text: 'FIRSTSUBTOPIC introduces the tasks.', level: 1 },
+      { text: 'NESTEDSUBTOPIC identifies the first task.', level: 2 },
+    ];
+    const native = await compileFixture(store);
+    expect(native.ok, formatFailure('Chapter 11 signing and subparagraphs', native)).toBe(true);
+    const { boxes } = await pdfTextLayout(native.pdfBytes!);
+    const text = boxes.map(box => box.text).join(' ');
+    expect(text).not.toMatch(/1\.\s+TOPICMAIN/);
+    expect(text).toMatch(/a\.\s+FIRSTSUBTOPIC.*\(1\)\s+NESTEDSUBTOPIC/);
+    for (const line of ['Sincerely,', 'CLOSINGSIGNATURE', 'Gunnery Sergeant, USMC', 'Training Director']) {
+      expect(boxes.find(box => box.text === line)?.left, line).toBeCloseTo(306, 0);
+    }
+    const docx = await (await wordParts(store))('document');
+    expect(docx).toMatch(/a\..*FIRSTSUBTOPIC.*\(1\).*NESTEDSUBTOPIC/s);
+    expect(docx).toContain('Gunnery Sergeant, USMC');
+    expect(docx).not.toContain('GySgt');
+  });
+
   it('repeats the sender block on every continuation and places closing notations after the signature', async () => {
     const store = businessLetter();
     store.paragraphs = Array.from({ length: 75 }, (_, index) => ({ level: 0,

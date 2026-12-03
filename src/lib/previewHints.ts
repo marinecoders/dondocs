@@ -262,7 +262,8 @@ export function getPreviewHints({ docType, documentMode, formData, paragraphs, c
     }
     if (config.uiMode === 'business') {
       const compliant = documentMode !== 'custom';
-      if (envelope === 'salutation' || !envelope && ((compliant && config.compliance.requiresSalutation) || showExamples('addressing'))) {
+      if (envelope === 'salutation' || !envelope && !(docType === 'business_letter' && data.businessSubjectOnly)
+        && ((compliant && config.compliance.requiresSalutation) || showExamples('addressing'))) {
         add('salutation', previewExamples.salutation, 'Salutation');
       }
       if ((compliant && config.compliance.requiresComplimentaryClose) || showExamples('signature')) add('complimentaryClose', previewExamples.close, 'Complimentary close', 'signature');

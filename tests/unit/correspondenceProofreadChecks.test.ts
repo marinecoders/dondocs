@@ -70,9 +70,9 @@ describe('additional correspondence proofreading', () => {
     expect(additionalProofreadFindings(draft({ docType: 'executive_correspondence', enclosures: [{ title: '' }],
       paragraphs: [{ level: 0, text: 'enclosure (99)' }] }))).toEqual([]);
   });
-  it('presents multiline To as an advisory instead of treating every wrapped line as an addressee', () => {
+  it('explains when the multiline To list will print under Distribution', () => {
     const f = additionalProofreadFindings(draft({ docType: 'multiple_address_letter', formData: { date: '19 Nov 26', to: 'a\nb\nc\nd\ne' } }));
-    expect(f).toHaveLength(1);expect(f[0].message).toMatch(/If these are separate addressees/);
+    expect(f).toHaveLength(1);expect(f[0].message).toMatch(/print under Distribution/);
   });
   it('checks CUI completeness only when the CUI configuration is active', () => {
     expect(ids(draft({ formData: { date: '19 Nov 26', classLevel: 'unclassified' } }))).toEqual([]);

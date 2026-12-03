@@ -109,6 +109,15 @@ describe('getSectionError — addressing only flags fields the doc type exposes'
     // From blank is fine (no From field); empty To still errors.
     expect(getSectionError('addressing', { from: '', to: '', subject: 'X' }, noParas, DOC_TYPE_CONFIG.business_letter)).toBe(true);
     expect(getSectionError('addressing', { from: '', to: 'Acme Corp', subject: 'X' }, noParas, DOC_TYPE_CONFIG.business_letter)).toBe(false);
+    expect(getSectionError('addressing', { to: 'Acme Corp', businessSubjectOnly: true }, noParas, DOC_TYPE_CONFIG.business_letter)).toBe(true);
+    expect(getSectionError('addressing', { to: 'Acme Corp', businessSubjectOnly: true, subject: 'X' }, noParas, DOC_TYPE_CONFIG.business_letter)).toBe(false);
+  });
+
+  it('accepts an explicit Chapter 8 Distribution list in place of To', () => {
+    const addressing = { from: 'Commanding Officer', subject: 'Training notice' };
+    const config = DOC_TYPE_CONFIG.multiple_address_letter;
+    expect(getSectionError('addressing', addressing, noParas, config)).toBe(true);
+    expect(getSectionError('addressing', addressing, noParas, config, [], [{ text: 'Training coordinator' }])).toBe(false);
   });
 
   it('flags the Memorandum For addressee (mf writes the MEMORANDUM FOR line from `to`)', () => {

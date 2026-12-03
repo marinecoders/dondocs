@@ -12,11 +12,13 @@ describeToolchainRequirement('three-command joint letter');
 describe.skipIf(!hasPdfToolchain)('three-command joint letter output', () => {
   it.each([false, true])('renders every command and correct signing order, third=%s', async additional => {
     const fixture = jointLetterFixture(additional);
+    fixture.formData.via = 'First Routing Office\nSecond Routing Office';
     const result = await compileFixture(fixture);
     expect(result.ok, formatFailure('joint_letter', result)).toBe(true);
     const { boxes, collisions } = await pdfTextLayout(result.pdfBytes!);
     const text = boxes.map(box => box.text).join(' ');
     for (const value of ['SENIOR COMMAND', 'JUNIOR COMMAND', 'A. SENIOR', 'B. JUNIOR', 'Coordinate the shared action']) expect(text).toContain(value);
+    expect(text).toMatch(/Via:\s+\(1\) First Routing Office\s+\(2\) Second Routing Office/);
     const junior = boxes.find(box => box.text.includes('B. JUNIOR'))!;
     const senior = boxes.find(box => box.text.includes('A. SENIOR'))!;
     expect(junior.left).toBeLessThan(senior.left);
@@ -33,6 +35,7 @@ describe.skipIf(!hasPdfToolchain)('three-command joint letter output', () => {
     execFileSync('pandoc', ['--from=latex', '--to=docx', texPath, '-o', docxPath]);
     const xml = execFileSync('unzip', ['-p', docxPath, 'word/document.xml'], { encoding: 'utf8' });
     expect(xml).toContain('B. JUNIOR'); expect(xml).toContain('A. SENIOR');
+    expect(xml).toMatch(/Via:.*\(1\) First Routing Office.*\(2\) Second Routing Office/s);
     expect(xml.includes('C. MIDDLE')).toBe(additional);
     if (additional) {
       expect(xml).toContain('Deputy Commander');

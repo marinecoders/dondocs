@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.420]
+
+### Fixed
+
+- Preserve letter routing, starter and continuation recipient labels, sender blocks, and the Chapter 11 business-letter opening and closing.
+
 ## [1.3.419]
 
 ### Fixed

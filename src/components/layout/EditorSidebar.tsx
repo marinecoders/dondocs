@@ -102,7 +102,7 @@ export function EditorSidebar({ updateAction }: { updateAction?: ReactNode }) {
   const docErrorSignature = useDocumentStore((s) =>
     !validationVisible || isFormsMode
       ? ''
-      : missingEditorSections(errorBearingIds(config), s.formData, s.paragraphs, config, s.endItems).join(',')
+      : missingEditorSections(errorBearingIds(config), s.formData, s.paragraphs, config, s.endItems, s.distributions).join(',')
   );
   const formErrorSignature = useFormStore((s) => {
     if (!validationVisible || !isFormsMode) return '';

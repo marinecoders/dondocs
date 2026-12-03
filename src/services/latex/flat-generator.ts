@@ -35,15 +35,16 @@ import { agreementParagraphs } from './agreementLayout';
 import { jointSignatories, signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
 import type { DocumentData, Reference, Enclosure, Paragraph, CopyTo, Distribution, DocTypeConfig } from '@/types/document';
 import { composeSenderSymbol } from './senderSymbol';
-import { businessLetterClosing, businessLetterIdentification } from './businessLetter';
+import { businessLetterClosing, businessLetterIdentification, businessLetterRank } from './businessLetter';
 import { keepTypedSpaces, latexLineBreaks, wrapAddressLines } from './escaper';
 import { LAYOUT, TEXT_WIDTH_IN } from '@/services/docx/layout-config';
 import { composeBasicLetterId, enclosureStartNumber, pageStartNumber } from '@/lib/endorsement';
 import { paragraphMark, delimitParagraphMark, isUnderlinedLevel } from './paragraphLabel';
-import { ancestorLabelsPerParagraph, headquartersAddressIndentIn, type LabelFont } from './subparagraphIndent';
+import { ancestorLabelsPerParagraph, headquartersAddressIndentIn, textWidthMilliEm, type LabelFont } from './subparagraphIndent';
 import { assertAppendedEndorsementsAddressed, resolveAppendedEndorsements } from '@/lib/appendedEndorsement';
 import { splitAddressForLetterhead } from '@/lib/unitAddress';
 import { formatViaLines } from '@/lib/viaLines';
+import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
 import { documentDistributionStatement } from './distributionStatement';
 import { safeUrl } from '@/lib/url-safety';
@@ -306,11 +307,14 @@ function buildPreamble(data: Partial<DocumentData>, docType: string): string {
 \\AtBeginDocument{%
 \\providecommand{\\dondocstitleletterhead}{}%
 \\providecommand{\\dondocsaddressbreak}{\\newline}%
+\\providecommand{\\dondocssenderwidth}[1]{}%
+\\providecommand{\\dondocsreplycaption}[1]{{\\fontsize{5pt}{6pt}\\selectfont IN REPLY REFER TO}}%
 \\providecommand{\\dondocshangindent}[1]{}%
 \\providecommand{\\dondocsfirstindent}[1]{}%
 \\providecommand{\\dondocsindent}[1]{}%
 \\providecommand{\\dondocsmemoindent}[2]{}%
 \\providecommand{\\dondocsclosingtail}{}%
+\\providecommand{\\dondocsrecipientheading}[1]{}%
 \\providecommand{\\dondocssignatureend}{}%
 \\providecommand{\\dondocsackstart}{}%
 \\providecommand{\\dondocsacktail}[1]{}%
@@ -437,8 +441,27 @@ ${trailingSpace ? '\\vspace{12pt}' : ''}
 `;
 }
 
-/** Right-aligned SSIC/Serial/Date block using tabularX */
-function buildSSICBlock(data: Partial<DocumentData>, alignRight = true, directive?: ReturnType<typeof directiveLayout>): string {
+const LEFT_ALIGNED_SENDER_TYPES = new Set(['naval_letter', 'standard_letter', 'multiple_address_letter']);
+
+/** Ch 7 §2(3): position the sender block on the right and align its rows under the SSIC. */
+function buildLetterSenderSymbols(data: Partial<DocumentData>): string {
+  const symbols = [data.ssic, composeSenderSymbol(data.officeCode, data.serial), data.date]
+    .filter((value): value is string => !!value?.trim());
+  if (!symbols.length && !data.inReplyTo) return '';
+
+  const font = bodyFont(data);
+  const size = bodySizePt(data);
+  const width = Math.min(TEXT_WIDTH_IN * 72, Math.max(72,
+    Math.ceil(Math.max(0, ...symbols.map(symbol => textWidthMilliEm(symbol, font) * size / 1000)) + 2)));
+  const widthFraction = Math.round(width / (TEXT_WIDTH_IN * 72) * 10_000);
+  const reply = data.inReplyTo ? ['\\dondocsreplycaption{}'] : [];
+  const rows = [...reply, ...symbols.map(escapeTabular)].map((value, index) =>
+    `${index === 0 ? `\\dondocssenderwidth{${widthFraction}}` : ''} & ${value} \\\\`).join('\n');
+
+  return `\\noindent\n\\begin{tabular}{@{}p{${TEXT_WIDTH_IN * 72 - width}pt}@{}p{${width}pt}@{}}\n${rows}\n\\end{tabular}\n\n\\vspace{12pt}\n`;
+}
+
+function buildSSICBlock(data: Partial<DocumentData>, directive?: ReturnType<typeof directiveLayout>): string {
   const items: string[] = [];
   // Heads the sender's symbols, as in the PDF (SECNAV M-5216.5 ¶7-2.3, App C ¶3.a).
   if (!directive && data.inReplyTo) items.push('IN REPLY REFER TO');
@@ -454,29 +477,11 @@ function buildSSICBlock(data: Partial<DocumentData>, alignRight = true, directiv
 
   if (items.length === 0) return '';
 
-  if (alignRight) {
-    const rows = items.map(item => ` & ${item} \\\\`).join('\n');
-    // The second column MUST be `r`, not `l`: dondocs.lua classifies a 2-column
-    // table by its second column's alignment, and only AlignRight reaches the
-    // SSIC branch (75/25). As `l` this fell through to has_empty_first_column()
-    // and was formatted as a *signature block* — an even 50/50 split that put
-    // the SSIC, serial and date in the middle of the Word page instead of at
-    // the right margin.
-    return `\\noindent
+  const rows = items.map(item => ` & ${item} \\\\`).join('\n');
+  return `\\noindent
 \\begin{tabularx}{\\textwidth}{@{}Xr@{}}
 ${rows}
 \\end{tabularx}
-
-\\vspace{12pt}
-`;
-  }
-
-  // Left-aligned: simple tabular (matches PDF templates that use \hfill at paragraph boundary)
-  const rows = items.map(item => `${item} \\\\`).join('\n');
-  return `\\noindent
-\\begin{tabular}{@{}l@{}}
-${rows}
-\\end{tabular}
 
 \\vspace{12pt}
 `;
@@ -534,12 +539,13 @@ function trimLastRow(rows: string[]): string {
 
 /** Address block (From/To/Via/Subj) using tabular for proper alignment.
  * Colon spacing per SECNAV Ch 7: From=2sp, To=6sp, Via=5sp, Subj=3sp */
-function buildAddressBlock(data: Partial<DocumentData>, config: DocTypeConfig): string {
+function buildAddressBlock(data: Partial<DocumentData>, config: DocTypeConfig, multipleAddresses = false): string {
   const rows: string[] = [];
 
   if (config.fromTo) {
     if (data.from) rows.push(`From:\\hspace{2\\fontdimen2\\font} & ${escapeAddressWrapped(data.from)} \\\\`);
-    if (data.to) rows.push(`To:\\hspace{6\\fontdimen2\\font} & ${escapeAddressWrapped(data.to)} \\\\`);
+    const recipients = multipleAddresses ? actionAddresseeLines(data.to) : data.to ? [data.to] : [];
+    recipients.forEach((recipient, i) => rows.push(`${i === 0 ? 'To:\\hspace{6\\fontdimen2\\font} ' : ''}& ${escapeAddressWrapped(recipient)} \\\\`));
   }
 
   if (config.via && data.via?.trim()) {
@@ -886,10 +892,11 @@ ${rows}
 
 /** Business letter signature (centered with complimentary close)
  * Per SECNAV Ch 11, Para 11-10-12: close and signature block centered */
-function buildBusinessSignature(data: Partial<DocumentData>, smallWidth?: number): string {
-  if (smallWidth) {
-    const columns = `@{}p{${smallWidth / 2}in}@{}p{${smallWidth / 2}in}@{}`;
-    const lines = [buildFullName(data.sigFirst, data.sigMiddle, data.sigLast), data.sigRank || '', data.sigTitle || '', signatureAuthorityLine(data)].filter(Boolean);
+function buildBusinessSignature(data: Partial<DocumentData>, centerStartWidth?: number, chapterEleven = false): string {
+  if (centerStartWidth) {
+    const columns = `@{}p{${centerStartWidth / 2}in}@{}p{${centerStartWidth / 2}in}@{}`;
+    const rank = chapterEleven ? businessLetterRank(data.sigRank) : data.sigRank;
+    const lines = [buildFullName(data.sigFirst, data.sigMiddle, data.sigLast), rank, data.sigTitle, signatureAuthorityLine(data)].filter((line): line is string => Boolean(line));
     const rows = lines.map(value => String.raw` & ${escapeTabularWrapped(value)} \\`);
     if (data.signatureType === 'image') rows.unshift(String.raw` & ${signatureGraphic(data)} \\`);
     if (!rows.length) rows.push(String.raw` & \\`);
@@ -1057,46 +1064,26 @@ ${trimLastRow(rows)}
 `;
 }
 
-/** Copy-to list using address-style tabular (label | content).
- * The Lua filter detects "Copy to:" as an address label and applies
- * the correct label/content column proportions (11.5% / 88.5%). */
-/** A label on its own line, then each entry on its own line at the left
- *  margin. Used by both the "Copy to:" and "Distribution:" blocks, which
- *  SECNAV Ch 7 15c formats identically ("Use this format for the
- *  'Distribution:' lines as well"). */
-function marginBlock(label: string, entries: string[]): string {
-  const lines = entries.map((e) => `\\noindent ${escapeTabular(e)}\\par`).join('\n');
+// Keep the editable Word heading with the first addressee. Word repaginates
+// the subsequent paragraphs after editing; the PDF's page labels depend on
+// its final layout, which is not available to the DOCX generator.
+function marginBlock(kind: 'CopyTo' | 'Distribution', label: string, entries: string[]): string {
+  const lines = entries.map(entry => `\\noindent ${escapeTabular(entry)}\\par`).join('\n');
   return `\\vspace{12pt}
-\\noindent ${label}\\par
+\\noindent \\dondocsrecipientheading{${kind}}${label}\\par
 ${lines}
 
 `;
 }
 
-/** "Copy to:" on its own line with every addressee flush beneath it.
- *
- * SECNAV M-5216.5 Ch 7 15b puts "Copy to:" at the left margin, and 15c says
- * the addressees are "listed in a single column at the left margin and single
- * spaced below the 'Copy to:' line". The manual renders a Copy to block five
- * times across Ch 7 and every one looks like that:
- *
- *     Copy to:
- *     CNO (N1, N2, N3/5)
- *     COMNAVPERSCOM (PERS 313C, PERS 49)
- *
- * This was a two-column tabular, which put the label in column one and every
- * addressee in column two -- the first one beside the label instead of below
- * it, and all of them 47pt in from the margin. */
 function buildCopyTo(copyTos: CopyTo[]): string {
   if (copyTos.length === 0) return '';
-  return marginBlock('Copy to:', copyTos.map((c) => c.text));
+  return marginBlock('CopyTo', 'Copy to:', copyTos.map(row => row.text));
 }
 
-/** Distribution list using address-style tabular (label | content).
- * Mirrors buildCopyTo but with "Distribution:" label for action addressees. */
 function buildDistribution(distributions: Distribution[]): string {
   if (distributions.length === 0) return '';
-  return marginBlock('Distribution:', distributions.map((d) => d.text));
+  return marginBlock('Distribution', 'Distribution:', distributions.map(row => row.text));
 }
 
 
@@ -1378,6 +1365,7 @@ function buildJointAddressBlock(data: Partial<DocumentData>): string {
   if (middle?.from) rows.push(` & ${escapeTabularWrapped(middle.from)} \\\\`);
   if (data.jointJuniorFrom) rows.push(` & ${escapeTabularWrapped(data.jointJuniorFrom)} \\\\`);
   if (data.jointTo) rows.push(`To:\\hspace{6\\fontdimen2\\font} & ${escapeTabularWrapped(data.jointTo)} \\\\`);
+  formatViaLines(data.via).forEach((recipient, i) => rows.push(`${i === 0 ? 'Via:\\hspace{5\\fontdimen2\\font} ' : ''}& ${escapeAddressWrapped(recipient)} \\\\`));
   if (data.jointSubject) {
     // 12pt space before Subj (matches PDF's \tabularnewline[12pt] in templates)
     // Use explicit empty spacer row because pandoc ignores \\[12pt] row spacing
@@ -1443,10 +1431,11 @@ function buildStandardLayout(store: DocumentStore, config: DocTypeConfig): strin
   const window = windowEnvelopeLayout(store.docType, data);
   if (window) content += buildWindowEnvelopeOpening(store, config, window);
   else if (config.letterhead) content += buildLetterhead(data, config, store.docType);
-  // Multiple address letter: date block is left-aligned (PDF's \hfill at paragraph boundary is a no-op)
-  const ssicAlignRight = store.docType !== 'multiple_address_letter';
   const directive = directiveLayout(store.docType, data, escapeFlat);
-  if (!window && config.ssic) content += buildSSICBlock(data, ssicAlignRight, directive);
+  if (!window && config.ssic) {
+    content += LEFT_ALIGNED_SENDER_TYPES.has(store.docType)
+      ? buildLetterSenderSymbols(data) : buildSSICBlock(data, directive);
+  }
   if (directive) content += '\\noindent\\underline{' + directive.designation + '}\\par\n\n\\vspace{12pt}\n\n';
 
   // New-page endorsement: header comes AFTER letterhead/SSIC per SECNAV spec
@@ -1454,7 +1443,7 @@ function buildStandardLayout(store: DocumentStore, config: DocTypeConfig): strin
     content += buildEndorsementHeader(store.docType, data);
   }
 
-  if (!window) content += buildAddressBlock(data, config);
+  if (!window) content += buildAddressBlock(data, config, store.docType === 'multiple_address_letter');
   if (directive) {
     const authority = directiveAuthorityRows(data).map(([label, value]) => label + ' ' + escapeFlat(value));
     if (authority.length) content += '\\vspace{12pt}\n\\noindent ' + authority.join('\\newline\n') + '\\par\n\n';
@@ -1541,9 +1530,12 @@ function buildBusinessLayout(store: DocumentStore, config: DocTypeConfig): strin
   }
 
   if (!window) content += buildRecipientAddress(data);
+  if (!window && isBusinessLetter && data.businessAttention?.trim()) {
+    content += '\\noindent Attention: ' + escapeFlat(data.businessAttention.trim()) + '\n\n';
+  }
 
   // Salutation — SECNAV Ch 11, Para 11-6
-  if (!window) content += buildSalutation(data);
+  if (!window && !(isBusinessLetter && data.businessSubjectOnly)) content += buildSalutation(data);
 
   // Optional subject line — SECNAV Ch 11, Para 11-7
   // Executive correspondence (Ch 12) uses Title Case, other business letters use ALL CAPS
@@ -1559,7 +1551,7 @@ function buildBusinessLayout(store: DocumentStore, config: DocTypeConfig): strin
     : buildFormalLists(store, config);
   content += buildTransmittalNote(store);
   content += buildBody(store, config, store.paragraphs, stock.textWidth, Math.min(5, stock.textHeight - 1));
-  content += buildBusinessSignature(data, stock.small ? stock.textWidth : undefined) + closingEnd(store.docType);
+  content += buildBusinessSignature(data, isBusinessLetter || stock.small ? stock.textWidth : undefined, isBusinessLetter) + closingEnd(store.docType);
   if (isBusinessLetter) content += buildBusinessNotations(store);
   content += buildDistribution(store.distributions);
   content += buildCopyTo(store.copyTos);
@@ -1893,6 +1885,7 @@ function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig):
 export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, target: 'docx' | 'tex' = 'docx',
   wordProofreadBookmarks?: ReadonlyMap<string, number>,
 ): string {
+  store = routeActionAddressees(store);
   if (store.docType === 'technical_volume' || store.docType === 'tm_ietm_front_matter') {
     throw new Error('This publication uses configuration fragments and a native Word renderer.');
   }
