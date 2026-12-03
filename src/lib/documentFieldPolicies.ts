@@ -109,6 +109,7 @@ export const DOCUMENT_DATA_FIELD_POLICIES = {
   classLevel: 'control', customClassification: 'text', classifiedBy: 'text', classificationBasis: 'control',
   derivedFrom: 'text', declassifyOn: 'document-date', classReason: 'text', classifiedPocEmail: 'text',
   cuiControlledBy: 'text', cuiCategory: 'text', cuiDissemination: 'text', cuiTransmittalNote: 'value', cuiDistStatement: 'control', distReason: 'text', distDate: 'document-date', pocEmail: 'text',
+  replyContactName: 'text', replyContactPhone: 'text', replyContactEmail: 'text',
   seniorCommandName: 'text', seniorSSIC: 'text', seniorSerial: 'text', seniorDate: 'document-date', seniorSigName: 'text', seniorSigRank: 'text', seniorSigTitle: 'text',
   juniorCommandName: 'text', juniorSSIC: 'text', juniorSerial: 'text', juniorDate: 'document-date', juniorSigName: 'text', juniorSigRank: 'text', juniorSigTitle: 'text', moaSubject: 'text',
   jointSeniorName: 'text', jointSeniorZip: 'text', jointSeniorCode: 'text', jointSeniorFrom: 'text', jointSeniorSigName: 'text', jointSeniorSigTitle: 'text',

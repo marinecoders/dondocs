@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SigningCapacityField } from './SigningCapacityField';
 import { supportsActingSignature } from '@/lib/signingAuthority';
+import { replyContactTypes } from '@/lib/replyContact';
 import { AppendedEndorsementsEditor } from '@/components/editor/AppendedEndorsementsEditor';
 import { Button } from '@/components/ui/button';
 import { IconTip } from '@/components/ui/icon-tip';
@@ -491,7 +492,24 @@ export function SignatureSection({ config }: SignatureSectionProps) {
                     </div>
                   )}
                 </div>
-                <div className="space-y-2">
+                {replyContactTypes.has(docType) ? <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Reply contact</legend>
+                  <div className="space-y-1">
+                    <Label htmlFor="replyContactName">Name</Label>
+                    <Input id="replyContactName" value={formData.replyContactName ?? ''}
+                      onChange={event => setField('replyContactName', event.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="replyContactPhone">Return telephone number</Label>
+                    <Input id="replyContactPhone" type="tel" value={formData.replyContactPhone ?? ''}
+                      onChange={event => setField('replyContactPhone', event.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="replyContactEmail">Email</Label>
+                    <Input id="replyContactEmail" type="email" value={formData.replyContactEmail ?? ''}
+                      onChange={event => setField('replyContactEmail', event.target.value)} />
+                  </div>
+                </fieldset> : <div className="space-y-2">
                   <Label htmlFor="pocEmail">POC Email</Label>
                   <Input
                     id="pocEmail"
@@ -500,7 +518,7 @@ export function SignatureSection({ config }: SignatureSectionProps) {
                   value={formData.pocEmail || ''}
                   onChange={(e) => setField('pocEmail', e.target.value)}
                 />
-              </div>
+              </div>}
             </TabsContent>
                 <TabsContent value={useCustomOfficeCode ? 'standard' : 'custom'} />
               </Tabs>

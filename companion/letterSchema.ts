@@ -157,6 +157,7 @@ export const letterSchema = z.object({
     pageStyle: z.enum(['border', 'fullpage', 'fit']).optional(),
   }).strict()).optional(),
   copyTo: z.array(z.string()).optional(),
+  replyContact: z.object({ name: z.string().optional(), phone: z.string().optional(), email: z.string().optional() }).strict().optional(),
   distribution: z.array(z.string()).optional(),
 
   unit: unit.optional().describe('Omit to use the machine defaults; dondocs://defaults (MCP) or GET /health (HTTP) show them.'),

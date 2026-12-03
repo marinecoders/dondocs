@@ -34,6 +34,7 @@ import { publicationReferenceText } from './publicationReferenceText';
 import { publicationNavigation, navigationTex } from './publicationNavigation';
 import { escapeLatex, escapeLatexUrl, keepTypedSpaces, latexLineBreaks, processBodyText, processCorrespondenceBodyText, formatSubjectForLatex, formatAddressForLatex, formatPdfLine } from './escaper';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
+import { withReplyContact } from '@/lib/replyContact';
 import { composeSenderSymbol } from './senderSymbol';
 import { decisionMemoAddressee } from './decisionMemo';
 import { businessLetterClosing, businessLetterIdentification, businessLetterRank } from './businessLetter';
@@ -1473,6 +1474,7 @@ export function enclosureRenderData(store: Pick<DocumentStore, 'docType' | 'form
 
 export function generateAllLatexFiles(store: DocumentStore, resolvedLevel?: string, referenceDate = new Date(), bodyAdapter?: LatexBodyAdapter, options?: { previewHints?: boolean; hiddenStarterSections?: readonly StarterExampleSection[] }): GeneratedFiles {
   store = routeActionAddressees(store);
+  if (!bodyAdapter) store = withReplyContact(store);
   const hints = options?.previewHints && !bodyAdapter ? getPreviewHints(store, referenceDate, options.hiddenStarterSections) : undefined;
   if (!hints) assertAppendedEndorsementsAddressed(store.docType, store.formData);
   if (isDirective(store.docType)) store = { ...store, formData: {

@@ -325,6 +325,9 @@ export interface DocumentData {
   appendEndorsement?: boolean;
   appendEndorsementOnNewPage?: boolean;
   wordCopyToNewPage?: boolean;
+  replyContactName?: string;
+  replyContactPhone?: string;
+  replyContactEmail?: string;
   additionalEndorsements?: AdditionalEndorsement[];
   endorsementFrom?: string;
   endorsementTo?: string;
