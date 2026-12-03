@@ -1,7 +1,12 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { DOMParser } from '@xmldom/xmldom';
+import JSZip from 'jszip';
 import { describe, it, expect } from 'vitest';
 import { renderPdf } from '../../companion/render';
 import { toStore, type LetterInput } from '../../companion/letterInput';
+import { cuiDesignationLines } from '@/services/docx/pageFurniture';
+import { postProcessDocx } from '@/services/docx/pandoc-converter';
 import { generateFlatLatex } from '@/services/latex/flat-generator';
 import { pdfTextLayout } from '../_helpers/pdfTextLayout';
 
@@ -25,15 +30,29 @@ const statements = {
   F: 'DISTRIBUTION STATEMENT F: Further distribution only as directed or higher DoD authority.',
 };
 const bodyText = 'Fictional training correspondence.';
+const referencePath = new URL('../../public/lib/pandoc/reference.docx', import.meta.url);
 
 function input(docType: string, statement = 'F', level = 'cui'): LetterInput {
   return {
     docType, subject: 'DISTRIBUTION VERIFICATION', from: 'Commanding Officer', to: 'Commanding General',
-    classification: { level, cui: { controlledBy: 'Test Command', category: 'CTI', distStatement: statement } },
+    classification: { level, pocEmail: 'training@example.test', cui: { controlledBy: 'Test Command', category: 'CTI', distStatement: statement } },
     references: [{ title: 'Reference verification' }],
     enclosures: [{ title: 'Enclosure verification' }],
     paragraphs: [{ text: bodyText }],
   };
+}
+
+async function verifyWordFooter({ docType, formData }: ReturnType<typeof toStore>, expected: string) {
+  const classLevel = formData.classLevel ?? 'unclassified';
+  const reference = new Blob([new Uint8Array(await readFile(referencePath))]);
+  const blob = await postProcessDocx(reference, { docType, classLevel, pageNumbering: 'simple',
+    cuiDesignation: cuiDesignationLines(formData, classLevel) });
+  const document = await JSZip.loadAsync(await blob.arrayBuffer());
+  const read = async (part: string) => new DOMParser().parseFromString(await document.file(`word/${part}.xml`)!.async('string'), 'application/xml');
+  const text = async (part: string) => Array.from((await read(part)).getElementsByTagName('w:t'), node => node.textContent);
+  expect(await text('footer1')).toEqual(['Controlled by: Test Command', 'CUI Category: CTI', expected, 'POC: training@example.test', 'CUI']);
+  expect(await text('footer2')).toEqual(['CUI']);
+  expect(await text('document')).not.toContain(expected);
 }
 
 async function verifyStatement(request: LetterInput, expected: string) {
@@ -62,8 +81,11 @@ async function verifyStatement(request: LetterInput, expected: string) {
     // Ending the paragraph must put the next block below every line, with a blank line.
     expect(line.bottom - nextBlock.top).toBeGreaterThan(6);
   }
-  // Word consumes the flat generator. Its statement must match the PDF text.
-  expect(generateFlatLatex(toStore(request, {}))).toContain(expected);
+  // Standalone TeX keeps the designation in the source. Word emits it through
+  // the first-page furniture after conversion.
+  const store = toStore(request, {});
+  expect(generateFlatLatex(store, undefined, 'tex')).toContain(expected);
+  await verifyWordFooter(store, expected);
 }
 
 describe('CUI distribution statements in rendered correspondence', () => {
