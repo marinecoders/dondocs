@@ -7,14 +7,14 @@
  * It is deliberately forgiving and never throws: a letter that doesn't follow
  * the format yields whatever fields were recognizable (often just the body),
  * and the import flow shows the result for review before anything is written.
- * Pure and leaf so it can be exhaustively unit-tested against line fixtures,
- * independent of how those lines were extracted (PDF today, DOCX later).
+ * Pure and leaf so it can be unit-tested independently of PDF text extraction.
  */
 
 import type { PortionMarking } from '@/types/document';
 import { referenceLetterAt, referenceLetterIndex } from './referenceLetters';
 
 export interface ParsedLetter {
+  /** Action addressees in the trailing Distribution list. */
   distributions?: string[];
   department?: string;
   unitLine1?: string;
@@ -272,22 +272,19 @@ export function parseNavalLetter(rawText: string): ParsedLetter {
   // ── 2. Body paragraphs + signature (always, header or not) ──
   result.paragraphs = collectParagraphs(lines, bodyStart);
   result.signature = findSignature(lines, bodyStart) ?? undefined;
-  result.copyTos = parseCopyTo(lines);
+  result.copyTos = parseTrailingRecipients(lines, /^copy\s*to\s*:/i);
+  const distributions = parseTrailingRecipients(lines, /^distribution\s*:/i);
+  if (distributions.length) result.distributions = distributions;
 
   return result;
 }
 
-// A trailing block that isn't Copy to — ends the copy-to recipient list.
-const OTHER_TRAILING_BLOCK = /^(distribution|blind\s*copy|bcc)\s*:/i;
-
 /**
- * Collect the "Copy to" recipients — one per line — from the trailing block,
- * so an imported letter keeps its copy-to list instead of dropping it. The
- * block sits after the signature; entries run until a blank line, the next
- * trailing block (Distribution/BCC), a header label, or EOF.
+ * Collect one recipient per line from the named trailing block. Stop before
+ * another field so Distribution and Copy to remain distinct.
  */
-function parseCopyTo(lines: string[]): string[] {
-  const start = lines.findIndex((l) => /^copy\s*to\s*:/i.test(l.trim()));
+function parseTrailingRecipients(lines: string[], label: RegExp): string[] {
+  const start = lines.findIndex((line) => label.test(line.trim()));
   if (start === -1) return [];
   const recipients: string[] = [];
   const first = afterColon(lines[start]).trim();
@@ -295,7 +292,7 @@ function parseCopyTo(lines: string[]): string[] {
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) break; // a blank line closes the list
-    if (OTHER_TRAILING_BLOCK.test(line) || headerLabelOf(line) || parseSignature(line)) break;
+    if (BODY_TERMINATORS.test(line) || headerLabelOf(line) || parseSignature(line)) break;
     recipients.push(line);
   }
   return recipients;
@@ -325,7 +322,8 @@ function collectParagraphs(lines: string[], start: number): ParsedLetter['paragr
 
 /** The last signature-shaped line at/after `bodyStart` (the closing signer). */
 function findSignature(lines: string[], bodyStart: number): ParsedLetter['signature'] | null {
-  for (let i = lines.length - 1; i >= bodyStart; i--) {
+  const trailingStart = lines.findIndex((line, i) => i >= bodyStart && BODY_TERMINATORS.test(line.trim()));
+  for (let i = (trailingStart === -1 ? lines.length : trailingStart) - 1; i >= bodyStart; i--) {
     const sig = parseSignature(lines[i]);
     if (sig) return sig;
   }

@@ -331,6 +331,7 @@ function ReviewBody({
         <Row label="References" value={parsed.references.length} />
         <Row label="Enclosures" value={parsed.enclosures.length} />
         <Row label="Copy to" value={parsed.copyTos.length} />
+        <Row label="Distribution" value={parsed.distributions?.length} />
         <Row label="Paragraphs" value={parsed.paragraphs.length} />
         <Row label="Editable tables" value={result.word?.blocks.filter(block => block.paragraph.bodyTable).length} />
         <Row label="Word comments" value={result.word?.comments.length} />

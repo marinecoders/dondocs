@@ -84,6 +84,33 @@ describe('shared letter-text import pipeline', () => {
       .toEqual(parseLetterText(letter));
   });
 
+  it.each(['pdf', 'docx'])('loads all action addressees from a %s separately from Copy to', async (format) => {
+    const recipients = ['Command Alpha', 'Command Bravo', 'Command Charlie', 'Command Delta', 'Command Echo'];
+    const text = `${letter}\n\nDistribution: ${recipients.join('\n')}`;
+    vi.mocked(extractPdfText).mockResolvedValue(text);
+    const contents = format === 'docx'
+      ? (await wordImportFixture(text.split('\n').map(wordParagraph).join(''))).buffer as ArrayBuffer
+      : '%PDF';
+
+    const { parsed } = await parseLetterFile(new File([contents], `distribution.${format}`));
+    const session = parsedLetterSession(parsed, 'multiple_address_letter');
+    expect(session.distributions).toEqual(recipients.map(recipient => ({ text: recipient })));
+    expect(session.copyTos).toEqual([{ text: 'Example copy recipient' }]);
+    expect(session.formData.subject).toBe('SAMPLE LETTER IMPORT');
+    expect(session.paragraphs.some(paragraph => paragraph.text === 'First sample paragraph.')).toBe(true);
+  });
+
+  it('recognizes the subject table of a Word letter addressed only by Distribution', async () => {
+    const rows = [['From:', 'Training Office'], ['', ''], ['Subj:', 'TRAINING RECORD']];
+    const grid = rows.map(row => `<w:tr>${row.map(cell => `<w:tc>${wordParagraph(cell)}</w:tc>`).join('')}</w:tr>`).join('');
+    const bytes = await wordImportFixture(`<w:tbl>${grid}</w:tbl>` +
+      ['1. Training body.', 'A. B. EXAMPLE', 'Distribution:', 'Regional Training Office'].map(wordParagraph).join(''));
+    const { parsed } = await parseLetterFile(new File([bytes.buffer as ArrayBuffer], 'distribution.docx'));
+    expect(parsed).toMatchObject({ from: 'Training Office', subject: 'TRAINING RECORD', distributions: ['Regional Training Office'] });
+    expect(parsed.to).toBeUndefined();
+    expect(parsed.paragraphs.map(paragraph => paragraph.text)).toEqual(['Training body.']);
+  });
+
   it('keeps DOCX header/footer markings in classification detection', async () => {
     const body = letter.replace('UNCLASSIFIED\n', '');
     const bytes = await wordImportFixture(body.split('\n').map(wordParagraph).join(''), { 'word/header1.xml': `<w:hdr xmlns:w="${WORD_NS}">${wordParagraph('UNCLASSIFIED')}</w:hdr>` });
