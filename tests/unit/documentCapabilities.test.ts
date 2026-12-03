@@ -20,6 +20,21 @@ it.each(['compliant', 'custom'] as const)('supports correspondence PDF, DOCX, pr
     expect(resolveCapabilities({ ...letter, documentMode }, request)).toMatchObject(request.target === 'docx' ? { status: 'partial', reason: 'word-pdf-features' } : { status: 'supported' });
   }
 });
+it.each(['secnav_instruction', 'secnav_notice', 'change_transmittal'])('requires PDF for %s issuance and offers Word in Custom mode', docType => {
+  const subject = { ...letter, docType };
+  expect(resolveCapabilities(subject, pdf).status).toBe('supported');
+  expect(resolveCapabilities(subject, word)).toMatchObject({ status: 'unsupported', reason: 'fixed-layout-directive' });
+  expect(resolveCapabilities(subject, { operation: 'export', target: 'tex' })).toMatchObject({ status: 'unsupported', reason: 'fixed-layout-directive' });
+  expect(resolveCapabilities({ ...subject, documentMode: 'custom' }, word).status).toBe('partial');
+});
+it('offers an editable transmittal draft while reserving replacement pages for PDF', () => {
+  const customTransmittal = { ...letter, docType: 'change_transmittal', documentMode: 'custom' } as const;
+  const wordWithEnclosures = { operation: 'export', target: 'docx', wordEnclosurePages: true } as const;
+  expect(resolveCapabilities(customTransmittal, word)).toMatchObject({ status: 'partial', message: expect.stringContaining('original numbering') });
+  expect(resolveCapabilities(customTransmittal, wordWithEnclosures)).toMatchObject({ status: 'unsupported', reason: 'replacement-pages-pdf' });
+  expect(resolveCapabilities(letter, wordWithEnclosures)).toMatchObject({ status: 'partial', reason: 'word-pdf-features' });
+  expect(resolveCapabilities(letter, { operation: 'export', target: 'pdf', wordEnclosurePages: true })).toMatchObject({ status: 'invalid-data', reason: 'invalid-request' });
+});
 it.each(['sl3', 'sl4', 'i_type', 'tm_ietm_front_matter', 'technical_volume'])('offers PDF and native DOCX for %s', docType => {
   expect(resolveCapabilities({ ...letter, docType }, pdf).status).toBe('supported');
   expect(resolveCapabilities({ ...letter, docType }, word)).toMatchObject({ status: 'partial', reason: 'word-publication-features' });

@@ -134,8 +134,9 @@ export function prepareExport(input: {
     if (input.wordProofreadComments !== undefined && (typeof input.wordProofreadComments !== 'boolean' || input.target !== 'docx')) return error('Proofread comments are a Word export option.');
     if (input.texMode !== undefined && (input.target !== 'tex' || !['configuration', 'flat'].includes(input.texMode))) return error('Invalid TeX export mode.');
     if (!input.id.trim() || !input.filename.trim() || /[\\/]/.test(input.filename) || [...input.filename].some(char => char.charCodeAt(0) < 32)) return error('Choose a valid export identity and filename.');
-    const capability = capturedCapabilities(input.captured, { operation: 'export', target: input.target, texMode: input.texMode });
-    if (capability.status !== 'supported' && capability.status !== 'partial') return error(capability.message);
+    const capability = capturedCapabilities(input.captured, { operation: 'export', target: input.target, texMode: input.texMode, wordEnclosurePages: input.wordEnclosurePages });
+    const directiveOutputIssue = capability.status === 'unsupported' && ['fixed-layout-directive', 'replacement-pages-pdf'].includes(capability.reason) ? capability.message : undefined;
+    if (capability.status !== 'supported' && capability.status !== 'partial' && !directiveOutputIssue) return error(capability.message);
     const original = copyCapturedDocument(input.captured);
     if (input.wordProofreadComments && (original.kind !== 'correspondence' || !supportsWordProofread(original.document))) {
       return error('Proofread comments require an editable correspondence body.');
@@ -172,17 +173,12 @@ export function prepareExport(input: {
       assertAppendedEndorsementsAddressed(snapshot.docType, snapshot.formData);
       if (isDirective(snapshot.docType)) {
         const formatIssues = [...directiveIssues(snapshot.docType, snapshot.formData), ...directiveAddressIssues(snapshot.formData)];
-        if (isSecnavDirective(snapshot.docType) && snapshot.documentMode === 'compliant' && input.target !== 'pdf') {
-          formatIssues.push('Compliant SECNAV issuance requires fixed-layout PDF so DonDocs can verify the page limit. Use Custom mode for an editable draft.');
-        }
+        if (directiveOutputIssue) formatIssues.push(directiveOutputIssue);
         if (snapshot.docType === 'change_transmittal' && input.target === 'pdf') {
           if (snapshot.documentMode === 'compliant' && !snapshot.enclosures.length) formatIssues.push('Attach the approved replacement pages before exporting the change transmittal.');
           if (snapshot.enclosures.some(item => item.hasCoverPage || (!item.file?.data && !item.fileRef))) {
             formatIssues.push('Each replacement must have an attached PDF and no generated enclosure cover.');
           }
-        }
-        if (snapshot.docType === 'change_transmittal' && input.wordEnclosurePages) {
-          formatIssues.push('Use PDF output to carry replacement pages with their original numbering.');
         }
         if (formatIssues.length) return error(formatIssues.join(' '));
       }

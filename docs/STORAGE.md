@@ -451,6 +451,7 @@ Base64 assets and compressed browser stores are not encryption.
 | Included data | Restore policy |
 |---|---|
 | Saved document registry, including Trash and pinned form definitions/answers | Per-record merge; newer local `updatedAt` wins. Pending edits are flushed before comparing. |
+| Pinned configured-form template pages in the current template bundle | Restore the verified blank PDFs alongside their definitions so the forms can render offline. The template bundle first shipped in backup version 11. |
 | Profiles/signatures, snippets and user templates | Add missing entries; local entries win collisions. |
 | Referenced enclosure/signature assets | Embedded base64; add IDs missing locally. |
 | Per-document history | Merge validated snapshot rings, retaining the bounded history. |
@@ -458,10 +459,11 @@ Base64 assets and compressed browser stores are not encryption.
 | Unit routing overrides | Included incoming values win matching keys; local-only rules remain. |
 
 Excluded: **batch jobs and generated results**, UI/onboarding preferences,
-synced-backup file handles/permissions, and cached blank form PDFs. Download
-batch files separately. Configured-form backups preserve editable instances but
-need the exact blank PDF package for offline export; reconnect and **Save for
-offline use** after restoring on another device. A legacy docs-only
+synced-backup file handles/permissions, and unrelated cached blank form PDFs.
+Download batch files separately. A resource-free older backup can recover saved
+form answers offline. To render those forms, reconnect and choose **Save for
+offline use** to retrieve each exact pinned template revision, or restore a
+complete current backup containing its verified blank PDFs. A legacy docs-only
 `dondocs-library` file still restores.
 
 Restore reports section/persistence failures and can be partial; retain the file,

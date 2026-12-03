@@ -3,9 +3,10 @@ import type { DocumentSnapshot } from '@/stores/historyStore';
 import { DOC_TYPE_CONFIG, FORM_TYPE_LABELS, type DocumentMode } from '@/types/document';
 import { compileFormDefinition } from '@/services/forms/model';
 import { copyCapturedSession, type CapturedDocument } from './capturedDocument';
+import { isSecnavDirective } from './directiveFormats';
 
 export type CapabilityRequest =
-  | { readonly operation: 'export'; readonly target: 'pdf' | 'docx' | 'tex'; readonly texMode?: 'configuration' | 'flat' }
+  | { readonly operation: 'export'; readonly target: 'pdf' | 'docx' | 'tex'; readonly texMode?: 'configuration' | 'flat'; readonly wordEnclosurePages?: boolean }
   | { readonly operation: 'preview' | 'batch'; readonly target: 'pdf' }
   | { readonly operation: 'share'; readonly target: 'link' };
 
@@ -22,7 +23,7 @@ export type CapabilitySubject = { readonly documentMode: DocumentMode } & (
 export type CapabilityReason =
   | 'invalid-request' | 'invalid-subject' | 'invalid-mode' | 'unknown-document-type' | 'unknown-form-type'
   | 'definition-not-loaded' | 'definition-load-failed' | 'invalid-definition' | 'definition-mismatch'
-  | 'pdf-only' | 'word-pdf-features' | 'word-publication-features' | 'configured-form-batch' | 'tex-configuration-only' | 'share-separate-assets';
+  | 'pdf-only' | 'fixed-layout-directive' | 'replacement-pages-pdf' | 'word-pdf-features' | 'word-publication-features' | 'configured-form-batch' | 'tex-configuration-only' | 'share-separate-assets';
 
 export type CapabilityResult =
   | { readonly status: 'supported' }
@@ -35,7 +36,9 @@ function result(status: Exclude<CapabilityResult['status'], 'supported'>, reason
 function validRequest(request: CapabilityRequest): boolean {
   if (!request || typeof request !== 'object') return false;
   switch (request.operation) {
-    case 'export': return ['pdf', 'docx', 'tex'].includes(request.target) && (request.texMode === undefined || request.target === 'tex' && ['configuration', 'flat'].includes(request.texMode));
+    case 'export': return ['pdf', 'docx', 'tex'].includes(request.target)
+      && (request.texMode === undefined || request.target === 'tex' && ['configuration', 'flat'].includes(request.texMode))
+      && (request.wordEnclosurePages === undefined || request.target === 'docx' && typeof request.wordEnclosurePages === 'boolean');
     case 'preview': case 'batch': return request.target === 'pdf';
     case 'share': return request.target === 'link';
     default: return false;
@@ -52,6 +55,14 @@ export function resolveCapabilities(subject: CapabilitySubject, request: Capabil
   if (subject.kind === 'correspondence') {
     if (typeof subject.docType !== 'string' || !Object.hasOwn(DOC_TYPE_CONFIG, subject.docType)) {
       return result('invalid-data', 'unknown-document-type', 'Choose a supported document type.');
+    }
+    if (subject.documentMode === 'compliant' && isSecnavDirective(subject.docType) && request.operation === 'export' && request.target !== 'pdf') {
+      return result('unsupported', 'fixed-layout-directive', 'Compliant SECNAV issuance requires fixed-layout PDF so DonDocs can verify the page limit. Use Custom mode for an editable draft in Word or LaTeX.');
+    }
+    if (subject.docType === 'change_transmittal' && request.target === 'docx') {
+      const replacementPages = 'Use PDF output to carry replacement pages with their original numbering.';
+      if (request.wordEnclosurePages) return result('unsupported', 'replacement-pages-pdf', replacementPages);
+      return result('partial', 'word-pdf-features', `Word exports the editable transmittal draft. ${replacementPages}`);
     }
     if (DOC_TYPE_CONFIG[subject.docType].publication) {
       if (request.target === 'tex' && request.operation === 'export' && request.texMode === 'flat') {

@@ -30,6 +30,32 @@ test('edits directive formats through correspondence', async ({ page }) => {
   await page.getByRole('option', { name: 'Change Transmittal', exact: true }).click();
   await expect(page.getByText('Attach the approved, already numbered replacement pages', { exact: false })).toBeVisible();
   await expect(page.getByText('SECNAV requires 12-point Courier New', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: /^Download PDF(?:\s|$)/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Download Word (.docx)', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('note').filter({ hasText: 'Compliant SECNAV issuance requires fixed-layout PDF' })).toBeVisible();
+});
+
+test('offers an editable transmittal draft in Custom mode and keeps replacement pages PDF-only', async ({ page }) => {
+  await page.getByLabel('Import draft file', { exact: true }).setInputFiles({
+    name: 'custom-transmittal.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      documentCategory: 'correspondence', documentMode: 'custom', docType: 'change_transmittal',
+      formData: { subject: 'TRAINING TRANSMITTAL' },
+      paragraphs: [{ level: 0, text: 'Update training records.' }],
+      references: [], enclosures: [{ title: 'Approved replacement pages' }], copyTos: [], distributions: [],
+    })),
+  });
+  const review = page.getByRole('dialog', { name: 'Review draft', exact: true });
+  await review.getByRole('button', { name: 'Open as new document', exact: true }).click();
+  await expect(review).toBeHidden();
+
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: /^Download PDF(?:\s|$)/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Download Word (.docx)', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Word with enclosure page images', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('note').filter({ hasText: 'Use PDF output to carry replacement pages with their original numbering.' })).toBeVisible();
 });
 
 test('restores the naval letter font in PDF and Word after editing a Courier directive', async ({ page }, info) => {

@@ -14,6 +14,7 @@ export function useOutputCapabilities() {
     return {
       pdf: documentCapabilities(document, { operation: 'export', target: 'pdf' }),
       word: documentCapabilities(document, { operation: 'export', target: 'docx' }),
+      wordWithEnclosures: documentCapabilities(document, { operation: 'export', target: 'docx', wordEnclosurePages: true }),
       configuration: documentCapabilities(document, { operation: 'export', target: 'tex', texMode: 'configuration' }),
       flat: documentCapabilities(document, { operation: 'export', target: 'tex', texMode: 'flat' }),
       preview: documentCapabilities(document, { operation: 'preview', target: 'pdf' }),

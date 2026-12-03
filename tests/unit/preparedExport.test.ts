@@ -25,6 +25,21 @@ it.each(['pdf', 'docx', 'tex'] as const)('rejects an incomplete authored endorse
   expect(prepareExport({ ...request(data), target })).toMatchObject({ status: 'ready' });
 });
 
+it('prepares a Custom Word transmittal draft without accepting the replacement-page image option', () => {
+  const transmittal = snapshot({
+    docType: 'change_transmittal',
+    documentMode: 'custom',
+    formData: { directiveNumber: 'SECNAVINST 5215.1E', directiveChangeNumber: '2', officeCode: 'ADMIN',
+      date: '12 Sep 27', from: 'Training Command', subject: 'Training transmittal' },
+    enclosures: [{ title: 'Approved replacement pages' }],
+  });
+  const job = { ...request(transmittal), target: 'docx', filename: 'transmittal.docx' } as const;
+  expect(prepareExport(job)).toMatchObject({ status: 'ready' });
+  expect(prepareExport({ ...job, wordEnclosurePages: true })).toMatchObject({
+    status: 'error', issues: ['Use PDF output to carry replacement pages with their original numbering.'],
+  });
+});
+
 it('reviews window-envelope mailing conditions and blocks a changed address or marked content', () => {
   const formData = { windowEnvelope: 'standard' as const, unitLine1: 'TRAINING COMMAND', subject: 'TRAINING', to: 'DIRECTOR\nQUANTICO VA 22134' };
   const data = snapshot({ formData });
