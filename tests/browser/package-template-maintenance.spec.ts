@@ -1,5 +1,6 @@
 import { choosePackage, newPackage, openPackageDisclosure as expand, openPackageWorkspace, packageSection, selectedPackageRevision, showPackageLibrary } from './_helpers/packageWorkspace';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { compileFormDefinition } from '../../src/services/forms/model';
@@ -64,8 +65,10 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
       .getByRole('region', { name: 'Package information', exact: true });
     const information = await openSharedInformation();
     await information.getByRole('button', { name: 'Add shared value', exact: true }).click();
-    await information.getByLabel('Value label 2', { exact: true }).fill('Newer coordination note');
-    await information.getByLabel('Value 2', { exact: true }).fill('Preserve this newer work');
+    const note = { label: 'Newer coordination note', value: 'Preserve this newer work' };
+    await replaceInputText(information.getByLabel('Value label 2', { exact: true }), note.label);
+    const noteField = information.getByLabel('Value 2', { exact: true });
+    await replaceInputText(noteField, note.value);
     await information.getByRole('button', { name: /^(Review changes|Preview package changes)$/ }).click();
     const applyValues = information.getByRole('button', { name: 'Apply package changes', exact: true });
     await expect(applyValues).toBeVisible();
@@ -73,7 +76,9 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     if (await confirmValues.isVisible()) await confirmValues.check();
     await applyValues.click();
     await expect(dialog).toHaveAttribute('aria-busy', 'false');
-    await expect((await openSharedInformation()).getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
+    const savedInformation = await openSharedInformation();
+    await expect(savedInformation.getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
+    await expect(savedInformation.getByLabel('Value 2', { exact: true })).toHaveValue(note.value);
 
     const advanced = await expand(overview, 'Advanced');
     replacement = await importTemplate(advanced, replacement);
@@ -109,7 +114,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
       revisions: Array<{
         id: string;
         templateState: { upgrades: unknown[] };
-        information: { facts: Array<{ value: string }> };
+        information: { facts: Array<{ label: string; value: string }> };
         members: Array<{ session: { genericForm: { definition: { definitionRevision: string }; answers: { name: string } } } }>;
       }>;
     };
@@ -117,7 +122,11 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     expect(current.members[0].session.genericForm.definition.definitionRevision).toBe('2');
     expect(current.members[0].session.genericForm.answers.name).toBe('Alex Example');
     expect(current.templateState.upgrades).toHaveLength(1);
-    expect(current.information.facts.some(fact => fact.value === 'Preserve this newer work')).toBe(true);
+    for (const id of [beforeFormUpgrade, beforeTemplateUpgrade, current.id]) {
+      const revision = value.revisions.find(item => item.id === id);
+      expect(revision?.information.facts, `Saved coordination note in revision ${id}`)
+        .toContainEqual(expect.objectContaining(note));
+    }
     expect(value.revisions.length).toBeGreaterThan(2);
     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     await expect(dialog).toHaveAttribute('data-revision-id', current.id);
