@@ -25,15 +25,15 @@ test.afterAll(async () => { await server?.close(); });
 test.beforeEach(() => { root = resolve(first!); workerRevision = ''; server.faults.clear(); server.requests.length = 0; });
 
 async function ready(page: Page, id: string) {
-  await expect.poll(() => page.evaluate(async id => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (!registration?.active) return false;
-    return new Promise<boolean>(resolve => {
-      const channel = new MessageChannel(), timer = setTimeout(() => { channel.port1.close(); resolve(false); }, 2000);
-      channel.port1.onmessage = event => { clearTimeout(timer); channel.port1.close(); resolve(event.data?.ready === true); };
-      registration.active!.postMessage({ type: 'IS_RELEASE_READY', id }, [channel.port2]);
-    });
-  }, id), { timeout: 120000 }).toBe(true);
+  await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.active)),
+    { timeout: 120000 }).toBe(true);
+  // A readiness reply verifies the release assets. Keep its port open until
+  // that scan finishes before asking the worker to start another one.
+  await expect.poll(async () => {
+    const reply = await workerRequest(page, { type: 'IS_RELEASE_READY', id });
+    if (reply.error) throw new Error(reply.error);
+    return reply.ready;
+  }, { timeout: 120000 }).toBe(true);
 }
 async function start(page: Page) {
   await page.addInitScript(() => localStorage.setItem('dondocs-welcome-shown', '3.0'));
