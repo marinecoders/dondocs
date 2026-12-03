@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.431]
+
+### Added
+
+- Add the Okinawa overseas COLA application and preserve its official signature fields.
+
 ## [1.3.430]
 
 ### Added
