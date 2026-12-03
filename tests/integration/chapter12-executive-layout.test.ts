@@ -45,10 +45,11 @@ async function printWord(zip: JSZip) {
 }
 
 describe.skipIf(!toolsAvailable)('Chapter 12 executive layouts', () => {
-  it('keeps the complete Action Memo signer in a single non-splitting Word row in both exporters', async () => {
+  it('keeps the final Action Memo text with a non-splitting signer row in both Word exporters', async () => {
     const input = {
       docType: 'action_memorandum', subject: 'SIGNER BLOCK', to: 'Training Office', from: 'Review Office',
-      paragraphs: [{ text: 'Synthetic training memo.' }],
+      paragraphs: [{ text: 'First training bullet.' }, { text: 'Final training bullet.' }],
+      coordination: 'TAB B', preparedBy: 'Alex Example',
       signature: { first: 'Casey', last: 'Signer', rank: 'Colonel', title: 'Training Director' },
     };
     const [browser, companion] = await Promise.all([
@@ -62,6 +63,12 @@ describe.skipIf(!toolsAvailable)('Chapter 12 executive layouts', () => {
       expect(row).toMatch(/<w:trPr><w:cantSplit\/>/);
       expect(row).toMatch(/Casey SIGNER[\s\S]*Colonel[\s\S]*Training Director/);
       expect(row).toMatch(/Casey SIGNER[\s\S]*?<\/w:p>[\s\S]*?Colonel[\s\S]*?<\/w:p>[\s\S]*?Training Director/);
+      const paragraphs = [...xml.matchAll(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)].map(match => match[0]);
+      const paragraphWith = (label: string) => paragraphs.find(paragraph => paragraph.includes(label));
+      expect(paragraphWith('First training bullet.')).not.toContain('DonDocsClosingTail');
+      expect(paragraphWith('Final training bullet.')).toMatch(/<w:keepNext\/>[\s\S]*DonDocsClosingTail/);
+      expect(paragraphWith('COORDINATION:')).toContain('<w:keepNext/>');
+      expect(paragraphWith('Alex Example')).not.toContain('<w:keepNext/>');
     }
   });
 
