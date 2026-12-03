@@ -8,6 +8,30 @@ const departments: Record<string, string> = { 'UNITED STATES MARINE CORPS': 'usm
 const signature = /^([A-Z])\.\s*(?:([A-Z])\.\s*)?([A-Z][A-Za-z']+)$/;
 const date = /^(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})$/;
 
+export function readWordLetterhead(rows: readonly string[][], notice?: (text: string) => void): WordHeaderFields | undefined {
+  if (rows.length !== 1 || rows[0].length !== 3) return;
+  const [left, center, right] = rows[0];
+  if (left.trim() || right.trim()) return;
+  const sourceLines = center.split('\n').map(line => line.trim());
+  const lines = sourceLines.filter(Boolean);
+  if (lines.length < 2 || lines.length > 6 || !Object.hasOwn(departments, lines[0])) return;
+  let hasSecondUnit = lines.length >= 4;
+  if (notice) {
+    const isPostalLine = (line: string) => /\b[A-Z]{2}\s+\d{5}(?:-\d{4})?$/i.test(line);
+    const isStreetLine = (line: string) => /^(?:\d+\s+|(?:PSC|P\.?O\.?|UNIT|BOX|CMR|UMR)\s+(?:BOX\s+)?\d+)/i.test(line);
+    if (lines.length === 3) {
+      const explicitEmptyAddress = !sourceLines.at(-1);
+      const postalLine = isPostalLine(lines[2]);
+      const addressLike = postalLine || isStreetLine(lines[2]);
+      hasSecondUnit = !postalLine && (explicitEmptyAddress || !addressLike);
+      if (!explicitEmptyAddress && !addressLike) notice('The final letterhead line was imported as the second unit line. Check whether it belongs in the address field.');
+    } else if (lines.length === 4 && isStreetLine(lines[2]) && isPostalLine(lines[3])) {
+      hasSecondUnit = false;
+    }
+  }
+  return { department: departments[lines[0]], unitLine1: lines[1], unitLine2: hasSecondUnit ? lines[2] : '', unitAddress: lines.slice(hasSecondUnit ? 3 : 2).join(', ') };
+}
+
 /** Recognize complete letter scaffolding by its visible content and position.
  * No producer property or editable Word identifier grants authority here.
  * Every unrecognized/partly recognized table remains editable body content. */
@@ -56,11 +80,9 @@ export function projectWordLayout(source: readonly WordBlock[], trailing: Readon
         if (valid) { claim(block, identification);continue; }
       }
     }
-    if (addressingIndex >= 0 && block === meaningful[0] && values.length === 1 && values[0].length === 3 && !values[0][0] && !values[0][2]) {
-      const lines = values[0][1].split('\n').map(line => line.trim()).filter(Boolean);
-      if (Object.hasOwn(departments, lines[0] ?? '') && lines.length >= 2 && lines.length <= 6) {
-        claim(block, { department: departments[lines[0]], unitLine1: lines[1], unitLine2: lines.length >= 4 ? lines[2] : '', unitAddress: lines.slice(lines.length >= 4 ? 3 : 2).join(', ') });
-      }
+    if (addressingIndex >= 0 && block === meaningful[0]) {
+      const letterhead = readWordLetterhead(values);
+      if (letterhead) claim(block, letterhead);
     }
   }
   const last = meaningful.filter(block => !trailing.has(block)).at(-1);

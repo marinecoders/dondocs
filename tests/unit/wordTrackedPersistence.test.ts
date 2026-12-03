@@ -43,8 +43,8 @@ beforeEach(async () => {
 });
 afterEach(async () => { await flushDocumentWrites(); });
 
-async function imported() {
-  const body = `${wordParagraph('Subj: TRACKED SOURCE')}<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${wordRun('Purpose')}</w:p>`
+async function imported(enclosure = '') {
+  const body = `${wordParagraph('Subj: TRACKED SOURCE')}${enclosure}<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${wordRun('Purpose')}</w:p>`
     + `<w:p>${wordRun('1. Before ')}<w:del w:id="1" w:author="Word Chief">${wordRun('old', '<w:b/>').replaceAll('w:t', 'w:delText')}</w:del><w:ins w:id="2" w:author="Word Chief">${wordRun('new', '<w:b/>')}</w:ins>${wordRun(' after.')}</w:p>`
     + wordParagraph('2. Independent tail.');
   const bytes = await wordImportFixture(body), parsed = await parseLetterFile(new File([bytes.buffer as ArrayBuffer], 'tracked-source.docx'));
@@ -88,6 +88,23 @@ describe('Word tracked text through native review persistence', () => {
     expect(getSerializedSession().formData.wordSource).toEqual(before.formData.wordSource);
   });
 
+  it.each(['accepted', 'rejected'] as const)('keeps a formal enclosure and tracked replacement together through a %s decision and reopen', async decision => {
+    const { bytes, previous, id, round } = await imported(wordParagraph('Encl: (1) Training schedule'));
+    const enclosures = [{ title: 'Training schedule', hasFile: false }];
+    expect(round.baseline.session.enclosures).toEqual(enclosures);
+    const proposal = (await loadReviewSuggestionWorkspace(round.id)).state!.proposals[0];
+    expect((await decideReviewSuggestion(round.id, proposal.id, decision)).status).toBe('committed');
+    await flushDocumentWrites();
+    useDocumentsStore.getState().switchTo(previous);
+    expect(getSerializedSession().formData.subject).toBe('Previous work');
+    useDocumentsStore.getState().switchTo(id);
+    const reopened = getSerializedSession();
+    expect(reopened.enclosures).toEqual(enclosures);
+    expect(reopened.paragraphs[1].text).toBe(decision === 'accepted' ? 'Before **new** after.' : 'Before **old** after.');
+    expect(new Uint8Array((await loadAttachment(reopened.formData.wordSource!.fileRef!.id))!)).toEqual(bytes);
+    expect((await loadReviewSuggestionWorkspace(round.id)).state!.decisions[0].action).toBe(decision);
+  });
+
   it('uses the existing three-way resolution for independent same-paragraph edits and restores it with Undo', async () => {
     const { round } = await imported();
     const proposal = (await loadReviewSuggestionWorkspace(round.id)).state!.proposals[0], change = proposal.changes[0];
@@ -119,7 +136,7 @@ describe('Word tracked text through native review persistence', () => {
   });
 
   it('cancels a tracked import before installation without leaving a round, document or source', async () => {
-    const bytes = await wordImportFixture(`<w:p>${wordRun('Baseline ')}<w:ins w:id="1">${wordRun('inserted ')}</w:ins>${wordRun('text.')}</w:p>`);
+    const bytes = await wordImportFixture(`${wordParagraph('Encl: (1) Training schedule')}<w:p>${wordRun('1. Baseline ')}<w:ins w:id="1">${wordRun('inserted ')}</w:ins>${wordRun('text.')}</w:p>`);
     const parsed = await parseLetterFile(new File([bytes.buffer as ArrayBuffer], 'cancel-tracked.docx'));
     const documents = await idbGetAllDocuments(), assets = await idbGetAllAttachments(), rounds = await listReviewRounds(), current = useDocumentsStore.getState().currentId;
     const controller = new AbortController();
@@ -208,6 +225,20 @@ describe('Word tracked text through native review persistence', () => {
     expect(await idbInstallDocumentWithAssets(copy, [{ id: 'never-retained', name: 'owned', type: 'application/octet-stream', size: 1, data: new Uint8Array([1]).buffer }], () => true, undefined,
       { round: collision, suggestions: { documentId: newId, state } })).toBe('failed');
     expect(await idbGetAllDocuments()).toEqual(beforeDocuments); expect(await idbGetAllAttachments()).toEqual(beforeAssets);
+    expect(await idbReadReviewSuggestions(newId, round.id)).toBeNull();
+  });
+
+  it('rejects an imported review if the formal enclosure differs from the saved revision', async () => {
+    const { round, id } = await imported(wordParagraph('Encl: (1) Training schedule'));
+    const state = (await loadReviewSuggestionWorkspace(round.id)).state!;
+    const beforeDocuments = await idbGetAllDocuments(), beforeAssets = await idbGetAllAttachments();
+    const existing = beforeDocuments!.find(document => document.id === id)!;
+    const newId = crypto.randomUUID();
+    const changed = { ...existing, id: newId, meta: { ...existing.meta, id: newId }, session: { ...existing.session, enclosures: [{ title: 'Different enclosure', hasFile: false }] } };
+    const review = { ...round, sourceDocumentId: newId, ownerDocumentId: newId };
+    expect(await idbInstallDocumentWithAssets(changed, [], () => true, undefined, { round: review, suggestions: { documentId: newId, state } })).toBe('failed');
+    expect(await idbGetAllDocuments()).toEqual(beforeDocuments);
+    expect(await idbGetAllAttachments()).toEqual(beforeAssets);
     expect(await idbReadReviewSuggestions(newId, round.id)).toBeNull();
   });
 });

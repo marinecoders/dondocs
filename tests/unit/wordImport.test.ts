@@ -115,6 +115,25 @@ describe('bounded native Word reader', () => {
     expect(result.source.bytes).toEqual(new Uint8Array(bytes));
   });
 
+  it.each([
+    ['EXERCISE BOARD', '', 'EXERCISE BOARD', ''],
+    ['NORFOLK, VA 23511', '', '', 'NORFOLK, VA 23511'],
+    ['NORFOLK, VA 23511', '<w:r><w:br/></w:r>', '', 'NORFOLK, VA 23511'],
+    ['42 Fictional Way', '<w:r><w:br/></w:r>' + wordRun('NORFOLK, VA 23511'), '', '42 Fictional Way, NORFOLK, VA 23511'],
+  ])('reads a first-page header with %s through the selected relationship', async (line, suffix, unitLine2, unitAddress) => {
+    const center = ['DEPARTMENT OF THE NAVY', 'TRAINING OFFICE', line].map(text => wordRun(text)).join('<w:r><w:br/></w:r>') + suffix;
+    const table = (contents: string) => `<w:tbl><w:tr><w:tc><w:p/></w:tc><w:tc><w:p>${contents}</w:p><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>`;
+    const zip = await JSZip.loadAsync(await wordImportFixture(wordParagraph('1. Body.'), {
+      'word/header1.xml': `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${table(center)}</w:hdr>`,
+      'word/unused-header.xml': `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${table(wordRun('UNITED STATES MARINE CORPS') + '<w:r><w:br/></w:r>' + wordRun('UNRELATED OFFICE'))}</w:hdr>`,
+    }));
+    zip.file('word/document.xml', (await zip.file('word/document.xml')!.async('string')).replace('<w:headerReference w:type="default" r:id="header1"/>', '<w:headerReference w:type="first" r:id="header1"/><w:headerReference w:type="default" r:id="other"/><w:titlePg/>'));
+    zip.file('word/_rels/document.xml.rels', (await zip.file('word/_rels/document.xml.rels')!.async('string')).replace('</Relationships>', '<Relationship Id="other" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="unused-header.xml"/></Relationships>'));
+    const imported = await readWordDocument(await zip.generateAsync({ type: 'uint8array' }), 'first-page-header.docx');
+    expect(imported.headerFields).toMatchObject({ department: 'navy', unitLine1: 'TRAINING OFFICE', unitLine2, unitAddress });
+    expect(imported.blocks.map(block => block.paragraph.text)).toEqual(['Body.']);
+  });
+
   it.each([['DEPARTMENT OF THE NAVY', 'navy'], ['DEPARTMENT OF DEFENSE', 'dod']] as const)('maps the actual %s Word header to its supported native department token', async (label, token) => {
     const zip = await JSZip.loadAsync(readFileSync(resolve('tests/fixtures/word/dondocs-naval-deep.docx')));
     zip.file('word/document.xml', (await zip.file('word/document.xml')!.async('string')).replace('UNITED STATES MARINE CORPS', label));
