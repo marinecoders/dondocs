@@ -12,7 +12,7 @@ import { toTitleCase } from '@/lib/titleCase';
 import { renderBodyTable } from './bodyTable';
 import { assertRichBlockShape } from '@/lib/bodyTable';
 import { closingTailStart, hasBottomSignature } from '@/lib/correspondenceClosing';
-import { resolveParagraphLayout, paragraphHasLabel } from './paragraphLayout';
+import { resolveParagraphLayout, paragraphHasLabel, paragraphHeading } from './paragraphLayout';
 import { documentOutputConfig, jointMemoHeading } from '@/lib/documentOutputConfig';
 /**
  * Flat LaTeX Generator for Pandoc DOCX Conversion
@@ -207,18 +207,6 @@ function processText(text: string): string {
 function capitalizeWord(word: string | undefined): string {
   if (!word) return '';
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-}
-
-/** Drop a period the author typed at the end of a heading; the generator
- * supplies its own when body text follows.
- *
- * This used to delete every ( ) , . ; : ! ? ' " / \ in the heading, citing a
- * SECNAV rule that does not exist — Ch 7 ¶13d is the only heading rule and it
- * covers the underline and the capitalization, nothing else. The PDF path
- * never stripped any of it, so "Roles, Duties, and Limits" lost its commas in
- * Word only, and "Commander/Commanding Officer" came out welded together. */
-function stripHeaderPunctuation(text: string): string {
-  return text.replace(/\.$/, '').replace(/\s+/g, ' ').trim();
 }
 
 /** Underline entire header text using ulem's \uline for proper positioning. */
@@ -758,12 +746,10 @@ function buildBody(store: DocumentStore, config: DocTypeConfig, paragraphs = sto
     // Portion marking
     if (portionPrefix) paraText += portionPrefix;
 
-    // Optional underlined header. The period belongs to the sentence the
-    // heading introduces, so a heading that introduces nothing does not get
-    // one — see the note in generator.ts, which this path mirrors.
     if (headerText) {
-      const headingDot = para.text.trim() ? '. ' : '';
-      paraText += `${underlineWords(escapeFlat(toTitleCase(stripHeaderPunctuation(headerText))))}${headingDot}`;
+      const followedByBody = !!para.text.trim();
+      const heading = paragraphHeading(headerText, followedByBody);
+      paraText += `${underlineWords(escapeFlat(heading.text))}${heading.punctuation}${followedByBody ? ' ' : ''}`;
     }
 
     // Body text with rich text processing

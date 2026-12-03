@@ -200,24 +200,29 @@ export function wrapSubjectLine(str: string | undefined | null, maxLength: numbe
   return lines;
 }
 
+function flowWord(word: string, underlined = false): string {
+  const style = (text: string) => underlined ? `\\uline{${text}}` : text;
+  const whole = style(escapeLatex(word));
+  // A placeholder is a single colored box. Keep its syntax and contents intact.
+  if (word.length < 16 || /\{\{[A-Za-z0-9_]+\}\}/.test(word)) return whole;
+  const glyphs = word.match(/\P{M}\p{M}*|\p{M}+/gu) ?? [];
+  const broken = glyphs.map(glyph => escapeLatex(glyph)).filter(Boolean).map(style).join('\\allowbreak{}');
+  return `\\dondocsFlowWord{${whole}}{${broken}}`;
+}
+
+/** Literal PDF text. Styles never place a phrase or explicit line break in an hbox. */
+export function formatPdfLine(line: string, underlined = false): string {
+  const words = line.trim().match(/\S+/gu) ?? [];
+  return words.map(word => flowWord(word, underlined)).join(underlined ? '\\dondocsUnderlineSpace{}' : ' ');
+}
+
 /**
- * Format subject line for LaTeX with proper wrapping and escaping
- * Wraps at 57 characters and joins with LaTeX line breaks
- * Each line is escaped for LaTeX special characters
- * Uses \newline for breaks within tabular p{} columns (not \\ which creates new rows)
+ * Keep the existing soft layout convention, with further breaks by actual
+ * glyph width inside the paragraph column. Underline each word so neither
+ * explicit breaks nor later line wrapping are trapped in a fixed box.
  */
-export function formatSubjectForLatex(subject: string | undefined | null): string {
-  const lines = wrapSubjectLine(subject, 57);
-  if (lines.length === 0) return '';
-
-  // Escape each line for LaTeX special characters
-  const escapedLines = lines.map(line => escapeLatex(line));
-
-  if (escapedLines.length === 1) return escapedLines[0];
-
-  // Join with \newline for line breaks within tabular p{} column
-  // \newline works within paragraph columns, while \\ would create new table rows
-  return escapedLines.join('\\newline ');
+export function formatSubjectForLatex(subject: string | undefined | null, underlined = false): string {
+  return wrapSubjectLine(subject).map(line => formatPdfLine(line, underlined)).join('\\newline ');
 }
 
 /**
@@ -225,16 +230,7 @@ export function formatSubjectForLatex(subject: string | undefined | null): strin
  * Uses same wrapping logic as subject but for address fields
  */
 export function formatAddressForLatex(address: string | undefined | null, maxLength: number = 57): string {
-  const lines = wrapAddressLines(address, maxLength);
-  if (lines.length === 0) return '';
-
-  // Escape each line for LaTeX special characters
-  const escapedLines = lines.map(line => escapeLatex(line));
-
-  if (escapedLines.length === 1) return escapedLines[0];
-
-  // Join with \newline for line breaks within tabular p{} column
-  return escapedLines.join('\\newline ');
+  return wrapAddressLines(address, maxLength).map(line => formatPdfLine(line)).join('\\newline ');
 }
 
 /** Preserve recipient boundaries before wrapping within each typed row. */
@@ -418,6 +414,14 @@ export function keepTypedSpaces(latex: string, twoSpaces = '\\ \\ '): string {
  * Escape LaTeX and convert rich text markers
  */
 export function processBodyText(text: string): string {
+  return renderBodyText(text, false);
+}
+
+export function processCorrespondenceBodyText(text: string): string {
+  return renderBodyText(text, true);
+}
+
+function renderBodyText(text: string, breakIdentifiers: boolean): string {
   // Normalize Windows (\r\n) and old-Mac (\r) line endings to \n FIRST.
   // The newline→`\\` conversion below replaces only `\n`; a surviving `\r`
   // reaches the .tex output, where TeX treats it as a line ending too. A
@@ -428,7 +432,19 @@ export function processBodyText(text: string): string {
   // With pure-LF input this cannot happen (every \n is consumed by the
   // conversion), so normalizing here fully closes the failure.
   // Compile-level proof: tests/integration/latex-compile-crlf-paragraph.test.ts
-  const normalized = text.replace(/\r\n?/g, '\n');
+  let normalized = text.replace(/\r\n?/g, '\n');
+  const identifiers = new Map<string, string>();
+  let identifierPrefix = 'ZZZPDFIDENTIFIER';
+  if (breakIdentifiers) {
+    while (normalized.includes(identifierPrefix)) identifierPrefix += 'X';
+    // Do not claim placeholders or the paired underscores used for emphasis.
+    normalized = normalized.replace(/\{\{[A-Za-z0-9_]+\}\}|[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}.:/+@-]|(?<!_)_(?!_)){15,}/gu, word => {
+      if (word.startsWith('{{')) return word;
+      const key = `${identifierPrefix}${identifiers.size}ZZZ`;
+      identifiers.set(key, word);
+      return key;
+    });
+  }
 
   // First, extract and protect placeholders before escaping
   // Use keys without special chars (no underscores - they conflict with underline pattern)
@@ -523,5 +539,12 @@ export function processBodyText(text: string): string {
     result = result.replace(key, `\\fcolorbox{orange}{yellow!30}{\\textsf{\\small ${escapedName}}}`);
   }
 
+  if (identifiers.size) {
+    const tagged = `${identifierPrefix}\\d+ZZZ`;
+    // Restore the complete identifier after escaping and rich text parsing.
+    // An underlined identifier needs break points outside the underline box.
+    result = result.replace(new RegExp(`\\\\uline\\{(${tagged})\\}|(${tagged})`, 'g'),
+      (_match, underlined, plain) => flowWord(identifiers.get(underlined ?? plain)!, !!underlined));
+  }
   return keepTypedSpaces(result);
 }

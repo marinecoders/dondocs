@@ -6,7 +6,7 @@ import { closingTailStart } from '@/lib/correspondenceClosing';
 
 describe('correspondence closing pagination', () => {
   const render = correspondenceRenderer();
-  it.each(['naval_letter', 'business_letter', 'standard_memorandum', 'mf'] as const)('%s keeps prose with the signature across page boundaries', async type => {
+  it.each(['naval_letter', 'standard_letter', 'business_letter', 'standard_memorandum', 'mf'] as const)('%s keeps prose with the signature across page boundaries', async type => {
     for (const count of [6, 7, 8, 9, 10, 11, 12, 16, 17]) {
       const store = buildBaseline(type);
       Object.assign(store.formData, { fontFamily: 'times', fontSize: '12pt', sigTitle: 'Director, Example Command' });
