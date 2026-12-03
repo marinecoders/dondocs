@@ -1,6 +1,6 @@
 import { usePreviewSources } from '@/hooks/usePreviewSources';
 import { isOutputFieldActive } from '@/lib/documentFields';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Loader2, AlertCircle, Eye, Paperclip } from 'lucide-react';
 import { useUIStore } from '@/stores/uiStore';
 import { useDocumentStore } from '@/stores/documentStore';
@@ -28,6 +28,10 @@ interface PreviewPanelProps {
 }
 
 export function PreviewPanel({ pdfUrl, hasHints = false, starterExamples, isCompiling, isWarmingUp = false, previewEnhanced = false, error, documentId, onDownloadPdf }: PreviewPanelProps) {
+  const [displayed, setDisplayed] = useState<{ documentId?: string; url: string; success: boolean }>();
+  const handlePageDisplay = useCallback((url: string, success: boolean) => {
+    setDisplayed({ documentId, url, success });
+  }, [documentId]);
   const navigation = usePreviewSources(isCompiling || !!error, false, starterExamples?.hiddenSections);
   // Individual selectors avoid re-rendering for unrelated UI-store updates.
   const isMobile = useUIStore((s) => s.isMobile);
@@ -48,7 +52,11 @@ export function PreviewPanel({ pdfUrl, hasHints = false, starterExamples, isComp
   // Filter out engine reset message - it's not a user-facing error
   const engineResetNeeded = error === 'ENGINE_RESET_NEEDED';
   const displayError = engineResetNeeded ? null : error;
-  const previewState = isCompiling || isWarmingUp || engineResetNeeded ? 'loading' : displayError ? 'error' : pdfUrl ? 'ready' : 'idle';
+  const pageDisplayed = displayed && displayed.documentId === documentId && displayed.url === pdfUrl
+    ? displayed.success : undefined;
+  const previewState = isCompiling || isWarmingUp || engineResetNeeded ? 'loading'
+    : displayError || pageDisplayed === false ? 'error'
+    : !pdfUrl ? 'idle' : pageDisplayed ? 'ready' : 'loading';
 
   // The document header opens the full-screen preview on mobile.
   if (isMobile) return null;
@@ -65,7 +73,11 @@ export function PreviewPanel({ pdfUrl, hasHints = false, starterExamples, isComp
   return (
     <div className="workspace-preview relative flex h-full flex-col" data-preview-state={previewState}>
       <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {previewState === 'loading' ? (isWarmingUp || engineResetNeeded ? 'Loading the typesetter…' : 'Updating preview…') : displayError ? (pdfUrl ? 'Preview is out of date. Check the generation error.' : 'Preview could not be generated.') : pdfUrl ? 'Preview ready. Review the exported file before sending.' : 'Waiting for document content.'}
+        {previewState === 'loading' ? (isWarmingUp || engineResetNeeded ? 'Loading the typesetter…' : 'Updating preview…')
+          : previewState === 'error' ? (displayError
+            ? (pdfUrl ? 'Preview is out of date. Check the generation error.' : 'Preview could not be generated.')
+            : 'Preview could not be displayed.')
+          : previewState === 'ready' ? 'Preview ready. Review the exported file before sending.' : 'Waiting for document content.'}
       </div>
       {!pdfUrl && <div className="flex h-12 shrink-0 items-center gap-2 px-4 text-xs text-muted-foreground">{previewLabel}</div>}
       {isCompiling && <div className="pointer-events-none absolute inset-x-0 top-[46px] z-10 h-0.5 overflow-hidden" aria-hidden="true">
@@ -88,6 +100,7 @@ export function PreviewPanel({ pdfUrl, hasHints = false, starterExamples, isComp
                   allowOpenInTab={!hasHints}
                   starterExamples={starterExamples}
                   toolbarLabel={previewLabel}
+                  onPageDisplay={handlePageDisplay}
                   onDownloadPdf={onDownloadPdf}
                   follow={navigation.sources.length > 0 ? { mode: navigation.followMode, onChange: navigation.changeFollowMode } : undefined}
                   sourceNavigationMessage={navigation.unavailableMessage}

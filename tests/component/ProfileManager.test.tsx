@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ProfileManager } from '@/components/modals/ProfileManager';
 import { ProfileModal } from '@/components/modals/ProfileModal';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -41,10 +42,35 @@ it('creates and cancels without clearing the default or modifying the draft', ()
   expect(getSerializedSession()).toMatchObject({ ...before, timestamp: expect.any(Number) });
 });
 
+it('focuses the profile input for each label while the underlying letter controls are mounted', async () => {
+  const fields = [
+    ['unitLine1', 'Command Line 1'], ['unitLine2', 'Command Line 2'],
+    ['ssic', 'Default SSIC'], ['from', 'Default From'],
+    ['sigFirst', 'First Name'], ['sigMiddle', 'Middle'], ['sigLast', 'Last Name'],
+  ];
+  render(<TooltipProvider>
+    <div>{fields.map(([key]) => <input key={key} id={key} />)}</div>
+    <ProfileManager /><ProfileModal />
+  </TooltipProvider>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'New profile' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Create New Profile' }));
+  await waitFor(() => expect(dialog.getByRole('textbox', { name: 'Profile Name' })).toHaveFocus());
+  for (const [key, name] of fields) {
+    const label = dialog.getByText(name, { selector: 'label', exact: true }) as HTMLLabelElement;
+    const input = dialog.getByRole('textbox', { name });
+    expect(input.id).not.toBe(key);
+    expect(label.control).toBe(input);
+    await user.click(label);
+    expect(input).toHaveFocus();
+  }
+});
+
 it('edits a different profile without switching the default', async () => {
   mount();
   fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
   expect(screen.getByDisplayValue('Bravo')).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Command Line 1' })).toHaveFocus());
   fireEvent.change(screen.getByDisplayValue('BRAVO'), { target: { value: 'UPDATED BRAVO' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Profiles' })).toBeVisible());

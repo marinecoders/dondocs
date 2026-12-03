@@ -37,9 +37,15 @@ test('opens DD Form 368 standalone from the form picker', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Forms', exact: true }).click();
-  await page.getByRole('button', { name: 'Form type' }).click();
-  await page.getByLabel('Search forms').fill('368');
-  await page.getByRole('option', { name: /Request for Conditional Release/ }).click();
+  await page.getByRole('button', { name: 'NAVMC 10274 - Administrative Action', exact: true }).press('Enter');
+  const search = page.getByRole('combobox', { name: 'Search forms' });
+  await search.fill('368');
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  const selected = page.getByRole('button', { name: 'DD Form 368 – Request for Conditional Release', exact: true })
+    .and(page.locator('[aria-haspopup="dialog"]'));
+  await expect(selected).toBeVisible();
+  await expect(selected).toHaveAccessibleDescription('Change form type');
   const name = page.getByLabel('Member name (last, first, middle initial)', { exact: true });
   await replaceInputText(name, 'EXAMPLE, STANDALONE');
   await expect.poll(async () => (await readSavedCurrentDocument(page))?.genericForm?.answers.member_name,

@@ -1,5 +1,5 @@
 import { formTemplateFiles } from '@/services/forms/model';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { runFileImport } from '@/lib/fileImports';
 import { useFormResource } from '@/services/formRegistry';
 import { useDocumentStore } from '@/stores/documentStore';
@@ -141,22 +141,29 @@ export function FormSectionFields({ instance, section, issues, onChange, onSign,
   onSign?(field?: string): void;
 }) {
   const definition = instance.definition;
+  const groupLabelPrefix = useId();
   return (<div className={section.editor === 'checklist' ? 'flex flex-col gap-density-2' : 'flex flex-col gap-density-4'}>
-        {section.fields.map(key => <div key={key} data-preview-field={key} className="space-y-1">
-          <label htmlFor={`${prefix}answer-${key}`} className="text-sm">
-            {definition.fields[key].label}{definition.fields[key].requiredAt === 'export' ? ' *' : ''}
-          </label>
-          <FormAnswerControl
-            id={`${prefix}answer-${key}`}
-            field={definition.fields[key]}
-            onSign={onSign && (() => {
-              const ids = definition.fields[key].sourceIds;
-              onSign(ids?.length === 1 ? ids[0] : undefined);
-            })}
-            value={instance.answers[key]}
-            error={issues.filter(issue => issue.path === key).map(issue => issue.message).join('; ')}
-            onChange={value => onChange(key, value)}
-          />
-        </div>)}
+        {section.fields.map(key => {
+          const field = definition.fields[key];
+          const id = `${prefix}answer-${key}`;
+          const groupLabel = field.kind === 'multipleChoice' ? `${groupLabelPrefix}-${key}` : undefined;
+          const label = <>{field.label}{field.requiredAt === 'export' && <span aria-hidden="true"> *</span>}</>;
+          return <div key={key} data-preview-field={key} className="space-y-1">
+            {groupLabel ? <span id={groupLabel} className="block text-sm">{label}</span>
+              : <label htmlFor={id} className="text-sm">{label}</label>}
+            <FormAnswerControl
+              id={id}
+              labelledBy={groupLabel}
+              field={field}
+              onSign={onSign && (() => {
+                const ids = field.sourceIds;
+                onSign(ids?.length === 1 ? ids[0] : undefined);
+              })}
+              value={instance.answers[key]}
+              error={issues.filter(issue => issue.path === key).map(issue => issue.message).join('; ')}
+              onChange={value => onChange(key, value)}
+            />
+          </div>;
+        })}
       </div>);
 }

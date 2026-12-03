@@ -4,7 +4,7 @@ test('opens a standalone form in Full document and remembers a deliberate One se
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Forms', exact: true }).click();
-  await page.getByRole('button', { name: 'Form type' }).click();
+  await page.getByRole('button', { name: 'NAVMC 10274 - Administrative Action', exact: true }).click();
   await page.getByLabel('Search forms').fill('118');
   await page.getByRole('option', { name: /Administrative Remarks|Page 11/i }).first().click();
   await expect(page.locator('#sec-marine')).toBeVisible();

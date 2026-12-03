@@ -1,5 +1,5 @@
 import { SigningCapacityField } from '@/components/editor/SigningCapacityField';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { X, Building2, BookOpen, Upload, FileImage } from 'lucide-react';
 import { FILE_LIMITS } from '@/lib/constants';
 import {
@@ -99,6 +99,8 @@ export function ProfileModal() {
   const editName = useUIStore((s) => s.profileEditName);
   const { formData } = useDocumentStore();
 
+  const profileId = useId();
+  const fieldId = (name: string) => `profile-${profileId}-${name}`;
   const [profileName, setProfileName] = useState('');
   const [applyToDocument, setApplyToDocument] = useState(false);
   const [formState, setFormState] = useState<Profile>(EMPTY_PROFILE);
@@ -357,7 +359,7 @@ export function ProfileModal() {
           showCloseButton={false}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            document.getElementById(isEditing ? 'unitLine1' : 'profileName')?.focus();
+            document.getElementById(fieldId(isEditing ? 'unitLine1' : 'profileName'))?.focus();
           }}
         >
           {/* Sticky Header */}
@@ -383,9 +385,9 @@ export function ProfileModal() {
           <div className="flex-1 overflow-y-auto min-h-0">
             <div className="space-y-4 px-6 py-4">
               <div data-tour="profile-name" className="space-y-2">
-                <Label htmlFor="profileName">Profile Name</Label>
+                <Label htmlFor={fieldId('profileName')}>Profile Name</Label>
                 <Input
-                  id="profileName"
+                  id={fieldId('profileName')}
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
                   placeholder="e.g., My Command"
@@ -424,27 +426,27 @@ export function ProfileModal() {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="unitLine1">Command Line 1</Label>
+                    <Label htmlFor={fieldId('unitLine1')}>Command Line 1</Label>
                     <Input
-                      id="unitLine1"
+                      id={fieldId('unitLine1')}
                       value={formState.unitLine1}
                       onChange={(e) => updateField('unitLine1', e.target.value)}
                       placeholder="1ST BATTALION, 6TH MARINES"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="unitLine2">Command Line 2</Label>
+                    <Label htmlFor={fieldId('unitLine2')}>Command Line 2</Label>
                     <Input
-                      id="unitLine2"
+                      id={fieldId('unitLine2')}
                       value={formState.unitLine2}
                       onChange={(e) => updateField('unitLine2', e.target.value)}
                       placeholder="6TH MARINE REGIMENT"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="unitAddress">Address</Label>
+                    <Label htmlFor={fieldId('unitAddress')}>Address</Label>
                     <Input
-                      id="unitAddress"
+                      id={fieldId('unitAddress')}
                       value={formState.unitAddress}
                       onChange={(e) => updateField('unitAddress', e.target.value)}
                       placeholder="PSC BOX 20123, CAMP LEJEUNE, NC 28542"
@@ -457,10 +459,10 @@ export function ProfileModal() {
                 <h4 className="text-sm font-medium mb-3">Default Document Info</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
-                    <Label htmlFor="ssic">Default SSIC</Label>
+                    <Label htmlFor={fieldId('ssic')}>Default SSIC</Label>
                     <div className="flex gap-2">
                       <Input
-                        id="ssic"
+                        id={fieldId('ssic')}
                         value={formState.ssic}
                         onChange={(e) => updateField('ssic', e.target.value)}
                         placeholder="5216"
@@ -479,9 +481,9 @@ export function ProfileModal() {
                     </div>
                   </div>
                   <div className="space-y-2 col-span-2">
-                    <Label htmlFor="from">Default From</Label>
+                    <Label htmlFor={fieldId('from')}>Default From</Label>
                     <Input
-                      id="from"
+                      id={fieldId('from')}
                       value={formState.from}
                       onChange={(e) => updateField('from', e.target.value)}
                       placeholder="Commanding Officer, 1st Battalion, 6th Marines"
@@ -494,27 +496,27 @@ export function ProfileModal() {
                 <h4 className="text-sm font-medium mb-3">Signature Block</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-2">
-                    <Label htmlFor="sigFirst">First Name</Label>
+                    <Label htmlFor={fieldId('sigFirst')}>First Name</Label>
                     <Input
-                      id="sigFirst"
+                      id={fieldId('sigFirst')}
                       value={formState.sigFirst}
                       onChange={(e) => updateField('sigFirst', e.target.value)}
                       placeholder="John"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="sigMiddle">Middle</Label>
+                    <Label htmlFor={fieldId('sigMiddle')}>Middle</Label>
                     <Input
-                      id="sigMiddle"
+                      id={fieldId('sigMiddle')}
                       value={formState.sigMiddle}
                       onChange={(e) => updateField('sigMiddle', e.target.value)}
                       placeholder="Q."
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="sigLast">Last Name</Label>
+                    <Label htmlFor={fieldId('sigLast')}>Last Name</Label>
                     <Input
-                      id="sigLast"
+                      id={fieldId('sigLast')}
                       value={formState.sigLast}
                       onChange={(e) => updateField('sigLast', e.target.value)}
                       placeholder="SMITH"
@@ -552,10 +554,10 @@ export function ProfileModal() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-2">
-                      <Label htmlFor="sigRank">Rank / Title</Label>
+                      <Label htmlFor={fieldId('sigRank')}>Rank / Title</Label>
                       {useCustomRank ? (
                         <Input
-                          id="sigRank"
+                          id={fieldId('sigRank')}
                           value={formState.sigRank || ''}
                           onChange={(e) => updateField('sigRank', e.target.value)}
                           placeholder="e.g., Mr., Ms., Dr., Contractor"
@@ -565,7 +567,7 @@ export function ProfileModal() {
                           value={formState.sigRank || ''}
                         onValueChange={(v) => updateField('sigRank', v)}
                       >
-                        <SelectTrigger id="sigRank">
+                        <SelectTrigger id={fieldId('sigRank')}>
                           <SelectValue placeholder="Select rank…" />
                         </SelectTrigger>
                         <SelectContent className="max-h-[300px]">
@@ -602,9 +604,9 @@ export function ProfileModal() {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="sigTitle">Position</Label>
+                      <Label htmlFor={fieldId('sigTitle')}>Position</Label>
                       <Input
-                        id="sigTitle"
+                        id={fieldId('sigTitle')}
                         value={formState.sigTitle}
                         onChange={(e) => updateField('sigTitle', e.target.value)}
                         placeholder="Commanding Officer"
@@ -615,7 +617,7 @@ export function ProfileModal() {
 
                 {/* Signing capacity */}
                 <div className="space-y-3 mt-4">
-                  <SigningCapacityField id="profile-signingCapacity" value={formState}
+                  <SigningCapacityField id={fieldId('signingCapacity')} value={formState}
                     onChange={(patch) => setFormState((current) => ({ ...current, ...patch }))}
                     showActingTitle />
                 </div>
@@ -682,18 +684,18 @@ export function ProfileModal() {
                 <h4 className="text-sm font-medium mb-3">CUI Information</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
-                    <Label htmlFor="cuiControlledBy">Controlled By</Label>
+                    <Label htmlFor={fieldId('cuiControlledBy')}>Controlled By</Label>
                     <Input
-                      id="cuiControlledBy"
+                      id={fieldId('cuiControlledBy')}
                       value={formState.cuiControlledBy || ''}
                       onChange={(e) => updateField('cuiControlledBy', e.target.value)}
                       placeholder="DoD"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="pocEmail">POC Email</Label>
+                    <Label htmlFor={fieldId('pocEmail')}>POC Email</Label>
                     <Input
-                      id="pocEmail"
+                      id={fieldId('pocEmail')}
                       type="email"
                       value={formState.pocEmail || ''}
                       onChange={(e) => updateField('pocEmail', e.target.value)}

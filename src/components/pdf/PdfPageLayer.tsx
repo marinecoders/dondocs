@@ -105,8 +105,12 @@ interface PdfPageLayerProps {
   onPageInView?: (page: number) => void;
   /** Hidden layer only: document parsed (numPages known). */
   onLoaded?: (gen: number) => void;
-  /** Hidden layer only: restore-window pages painted. */
   onPaint?: (success: boolean) => void;
+  /** Report the first displayed page of this URL after the layer is active. */
+  onPageDisplay?: (url: string, success: boolean) => void;
+  /** The outgoing page still overlays this active layer during the swap. */
+  displayTransition?: boolean;
+  /** Hidden layer only: restore-window pages painted. */
   onReady?: (gen: number) => void;
   onFailed?: (gen: number) => void;
 }
@@ -118,7 +122,7 @@ interface PdfPageLayerProps {
  * the viewer inside iOS's canvas memory budget.
  */
 export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(function PdfPageLayer(
-  { fieldRegions, sourceToReveal, sources = EMPTY_SOURCES, sourceSubject = '', onSourceMatches, onSourcesInView, onNavigateHint, url, gen, pageWidth, dprCap, visible, initialScrollTop = 0, initialPage = 1, initialAnchor, fadingOut = false, thumbPortalTarget, currentPage, onDocMeta, onPageInView, onLoaded, onReady, onFailed, onPaint },
+  { fieldRegions, sourceToReveal, sources = EMPTY_SOURCES, sourceSubject = '', onSourceMatches, onSourcesInView, onNavigateHint, url, gen, pageWidth, dprCap, visible, initialScrollTop = 0, initialPage = 1, initialAnchor, fadingOut = false, thumbPortalTarget, currentPage, onDocMeta, onPageInView, onLoaded, onReady, onFailed, onPaint, onPageDisplay, displayTransition },
   ref
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -160,6 +164,12 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
   // Restore-window pages that still need to paint before this (hidden) layer
   // reports ready. Mutated as onRenderSuccess fires; null = not tracking.
   const pendingRenderRef = useRef<Set<number> | null>(null);
+  const [pagePaints, setPagePaints] = useState<Record<number, { width: number; success: boolean }>>({});
+  const reportedPaint = useRef<boolean | undefined>(undefined);
+  const recordPaint = (index: number, width: number, success: boolean) => {
+    if (!onPageDisplay || reportedPaint.current === true) return;
+    setPagePaints(previous => ({ ...previous, [index]: { width, success } }));
+  };
 
   const layout = useMemo(
     () => computeDocumentLayout(sizes, pageWidth, PAGE_GAP, LAYER_PAD),
@@ -398,6 +408,24 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!onPageDisplay || !visible || displayTransition || !el || reportedPaint.current === true) return;
+    const index = currentPageAt(el.scrollTop, el.clientHeight, layout) - 1;
+    const paint = pagePaints[index];
+    if (!paint || index < first || index > last || layout[index]?.width !== paint.width || reportedPaint.current === paint.success) return;
+    // The canvas can be repainted as it moves from the hidden layer into the
+    // restored viewport. Check its visibility on the frame that will show it.
+    const frame = requestAnimationFrame(() => {
+      if (currentPageAt(el.scrollTop, el.clientHeight, layout) - 1 !== index) return;
+      const canvas = el.querySelector<HTMLCanvasElement>(`[data-pdf-page="${index}"] canvas`);
+      if (paint.success && (!canvas?.width || !canvas.height || getComputedStyle(canvas).visibility === 'hidden')) return;
+      reportedPaint.current = paint.success;
+      onPageDisplay(url, paint.success);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [displayTransition, first, last, layout, onPageDisplay, pagePaints, scrollTop, url, viewportHeight, visible]);
+
   return (
     <div
       ref={containerRef}
@@ -483,6 +511,7 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
             return (
               <div
                 key={i}
+                data-pdf-page={i}
                 className="absolute inset-x-0 flex justify-center"
                 style={{ top: p.top }}
               >
@@ -523,9 +552,14 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
                         />
                       }
                       error={null}
-                      onRenderError={onPaint && (() => onPaint(false))}
+                      onLoadError={onPageDisplay ? () => recordPaint(i, p.width, false) : undefined}
+                      onRenderError={onPaint || onPageDisplay ? () => {
+                        onPaint?.(false);
+                        recordPaint(i, p.width, false);
+                      } : undefined}
                       onRenderSuccess={() => {
                         onPaint?.(true);
+                        recordPaint(i, p.width, true);
                         const pending = pendingRenderRef.current;
                         if (!pending) return;
                         pending.delete(i);

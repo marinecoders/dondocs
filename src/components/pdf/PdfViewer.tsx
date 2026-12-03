@@ -38,6 +38,7 @@ export interface PdfViewerProps {
   documentBoundary?: { previous?(): void; next?(): void };
   pageRequest?: { page: number };
   onPagePaint?: (success: boolean) => void;
+  onPageDisplay?: (url: string, success: boolean) => void;
   onDownloadPdf?: () => void;
   /** Optional workspace title/status, sharing the viewer's existing toolbar. */
   toolbarLabel?: React.ReactNode;
@@ -61,7 +62,7 @@ export interface PdfViewerProps {
  *   3. the old gen N layer sticks around ~180ms with a fade-out class (skipped
  *      under prefers-reduced-motion), then unmounts.
  */
-export default function PdfViewer({ fieldRegions, follow, starterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
+export default function PdfViewer({ fieldRegions, follow, starterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, onPageDisplay, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
   const setRoot = useCallback((node: HTMLDivElement | null) => {
@@ -89,7 +90,8 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
   const initialPage = entry === 'last' ? Number.MAX_SAFE_INTEGER : entry === 'first' ? 1 : initialPosition?.previewPage ?? 1;
   const [pageInView, setPageInView] = useState(entry === 'last' ? 1 : initialPage);
   const [sourceMatches, setSourceMatches] = useState<PdfSourceMatches>();
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [failedGeneration, setFailedGeneration] = useState<number>();
+  const loadFailed = failedGeneration !== undefined && failedGeneration === state.active?.gen && !state.incoming;
   // The active layer's scroll position at the moment an incoming document was
   // staged — the hidden layer pre-renders around it. Captured in an effect
   // (refs are off-limits during render).
@@ -153,12 +155,22 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
   const handleDocMeta = useCallback(
     (_gen: number, meta: { numPages: number; baseWidth: number; baseAspect: number }) => {
       setDocMeta(meta);
-      setLoadFailed(false);
     },
     []
   );
 
-  const handleActiveFailed = useCallback(() => { setLoadFailed(true); onPagePaint?.(false); }, [onPagePaint]);
+  const handleActiveFailed = (gen: number) => {
+    if (state.active?.gen !== gen) return;
+    setFailedGeneration(gen);
+    if (state.active.url === pdfUrl) {
+      onPagePaint?.(false);
+      onPageDisplay?.(pdfUrl, false);
+    }
+  };
+  const handleIncomingFailed = (gen: number) => {
+    onIncomingFailed(gen);
+    if (state.incoming?.gen === gen && state.incoming.url === pdfUrl) onPageDisplay?.(pdfUrl, false);
+  };
   const rememberPage = useCallback((page: number) => {
     // Ignore the first empty layer's provisional page-one notification.
     if (!docMeta) return;
@@ -397,6 +409,8 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
               onDocMeta={handleDocMeta}
               onPageInView={rememberPage}
               onPaint={onPagePaint}
+              onPageDisplay={currentPdf ? onPageDisplay : undefined}
+              displayTransition={!!showFading}
               onFailed={handleActiveFailed}
             />
           ),
@@ -414,7 +428,8 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
               onDocMeta={handleDocMeta}
               onLoaded={onIncomingLoaded}
               onReady={handleIncomingReady}
-              onFailed={onIncomingFailed}
+              onFailed={handleIncomingFailed}
+              onPageDisplay={state.incoming.url === pdfUrl ? onPageDisplay : undefined}
             />
           ),
           showFading && (

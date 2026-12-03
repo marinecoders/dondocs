@@ -18,7 +18,9 @@ beforeEach(() => {
 it('searches and selects with arrow keys and Enter while exposing the active option', async () => {
   const onSelect = vi.fn();
   render(<FormPicker value="alpha" onSelect={onSelect} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Form type' }));
+  const trigger = screen.getByRole('button', { name: 'FORM 1 - Alpha' });
+  expect(trigger).toHaveAccessibleDescription('Change form type');
+  fireEvent.click(trigger);
   const search = screen.getByRole('combobox', { name: 'Search forms' });
   fireEvent.keyDown(search, { key: 'ArrowDown' });
   fireEvent.keyDown(search, { key: 'ArrowDown' });
@@ -27,7 +29,7 @@ it('searches and selects with arrow keys and Enter while exposing the active opt
   fireEvent.keyDown(search, { key: 'Enter' });
   expect(onSelect).toHaveBeenCalledWith('beta');
   expect(screen.queryByRole('listbox')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Form type' }));
+  fireEvent.click(screen.getByRole('button', { name: 'FORM 1 - Alpha' }));
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'first' } });
   expect(screen.getAllByRole('option')).toHaveLength(1);
   fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
@@ -38,7 +40,7 @@ it('searches and selects with arrow keys and Enter while exposing the active opt
 it('puts favorites and recent forms first', () => {
   useFormStore.setState({ favoriteForms: ['beta'], recentForms: ['alpha'] });
   render(<FormPicker value="alpha" onSelect={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Form type' }));
+  fireEvent.click(screen.getByRole('button', { name: 'FORM 1 - Alpha' }));
   expect(within(screen.getByRole('group', { name: 'Favorites' })).getByRole('option')).toHaveTextContent('Beta');
   expect(within(screen.getByRole('group', { name: 'Recent' })).getByRole('option')).toHaveTextContent('Alpha');
 });
@@ -46,5 +48,5 @@ it('puts favorites and recent forms first', () => {
 it('names an open saved form even when it has been retired from the catalog', () => {
   useDocumentStore.setState({ genericForm: fixtureInstance() });
   render(<FormPicker value="fixture" onSelect={vi.fn()} />);
-  expect(screen.getByRole('button', { name: 'Form type' })).toHaveTextContent('Fixture form');
+  expect(screen.getByRole('button', { name: 'Fixture form' })).toHaveTextContent('Fixture form');
 });
