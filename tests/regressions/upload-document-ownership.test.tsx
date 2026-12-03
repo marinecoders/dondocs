@@ -159,15 +159,19 @@ it('does not attach a basic letter or its numbering to another document', async 
   expect(isFileImportInProgress()).toBe(false);
 });
 
-it('finishes a basic-letter upload with its page continuation', async () => {
-  useDocumentStore.getState().setDocType('new_page_endorsement');
-  render(<TooltipProvider><EndorsementBasicLetterSection /></TooltipProvider>);
-  const pending = pendingPdf();
-  fireEvent.change(screen.getByLabelText('Upload basic letter PDF'), { target: { files: [pending.file] } });
-  await act(async () => { pending.resolve(originalPdf); await pending.promise; });
-  expect(useDocumentStore.getState().formData.basicLetterFileRef?.id).toBe('test-blob');
-  expect(useDocumentStore.getState().formData.startingPageNumber).toBe(5);
-});
+it.each([{ printed: undefined, next: 5 }, { printed: 9, next: 9 }, { printed: null, next: undefined }])(
+  'finishes a basic-letter upload with the correct page continuation for $printed', async ({ printed, next }) => {
+    useDocumentStore.getState().setDocType('new_page_endorsement');
+    const before = useDocumentStore.getState().formData.startingPageNumber;
+    vi.mocked(readBasicLetterPdf).mockResolvedValueOnce({ startingPageNumber: printed });
+    render(<TooltipProvider><EndorsementBasicLetterSection /></TooltipProvider>);
+    const pending = pendingPdf();
+    fireEvent.change(screen.getByLabelText('Upload basic letter PDF'), { target: { files: [pending.file] } });
+    await act(async () => { pending.resolve(originalPdf); await pending.promise; });
+    expect(useDocumentStore.getState().formData.basicLetterFileRef?.id).toBe('test-blob');
+    expect(useDocumentStore.getState().formData.startingPageNumber).toBe(next ?? before);
+    if (printed === null) expect(screen.getByRole('status')).toHaveTextContent('Enter the page number after the last numbered page');
+  });
 it('fills missing basic-letter metadata and keeps edits made while parsing the PDF', async () => {
   useDocumentStore.getState().setDocType('new_page_endorsement');
   const parsed = deferred<Awaited<ReturnType<typeof readBasicLetterPdf>>>();
@@ -177,17 +181,17 @@ it('fills missing basic-letter metadata and keeps edits made while parsing the P
   fireEvent.change(screen.getByLabelText('Upload basic letter PDF'), { target: { files: [pending.file] } });
   await act(async () => { pending.resolve(originalPdf); await pending.promise; });
   expect(readBasicLetterPdf).toHaveBeenCalledWith(originalPdf);
-  act(() => useDocumentStore.getState().setFormData({ ssic: '1000', subject: 'MANUAL SUBJECT', startingEnclosureNumber: 2 }));
+  act(() => useDocumentStore.getState().setFormData({ ssic: '1000', subject: 'MANUAL SUBJECT', startingEnclosureNumber: 2, startingPageNumber: 12 }));
   await act(async () => {
     parsed.resolve({
       ssic: '5216', subject: 'SOURCE SUBJECT', basicLetterId: 'Office ltr 5216 of 15 Jan 26',
-      startingReferenceLetter: 'aa', startingEnclosureNumber: 7,
+      startingReferenceLetter: 'aa', startingEnclosureNumber: 7, startingPageNumber: 9,
     });
     await parsed.promise;
   });
   expect(useDocumentStore.getState().formData).toMatchObject({
     ssic: '1000', subject: 'MANUAL SUBJECT', basicLetterId: 'Office ltr 5216 of 15 Jan 26',
-    startingPageNumber: 5, startingReferenceLetter: 'aa', startingEnclosureNumber: 2,
+    startingPageNumber: 12, startingReferenceLetter: 'aa', startingEnclosureNumber: 2,
   });
 });
 

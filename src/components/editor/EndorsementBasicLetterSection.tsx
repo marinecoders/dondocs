@@ -185,7 +185,7 @@ export function EndorsementBasicLetterSection({ countPages }: { countPages?: Cou
         if (!check.ok) { setUploadError(check.error); return; }
         if (check.pageImages && !await showAppConfirm({ title: 'Include PDF pages as images?', message: pdfImageCopyNotice(check.imageCopyReason), confirmLabel: 'Include page images' })) return;
         if (!ownsFile()) return;
-        const metadata = check.pageImages ? {} : await readBasicLetterPdf(data).catch(() => ({}));
+        const metadata = check.pageImages ? undefined : await readBasicLetterPdf(data).catch(() => undefined);
         if (!ownsFile()) return;
         await withAttachmentStaging(async () => {
           if (!ownsFile()) return;
@@ -193,15 +193,18 @@ export function EndorsementBasicLetterSection({ countPages }: { countPages?: Cou
           if (!ownsFile()) return;
           setUploadError(null);
           const fd = useDocumentStore.getState().formData;
-          const { startingReferenceLetter, ...fields } = missingBasicLetterPdfFields(metadata, fd);
-          const usePageCount = !fd.startingPageNumber || fd.startingPageNumber <= 1;
+          const { startingReferenceLetter, ...fields } = missingBasicLetterPdfFields(metadata ?? {}, fd);
+          const needsPageNumber = !fd.startingPageNumber || fd.startingPageNumber <= 1;
+          const canFillPageNumber = needsPageNumber && metadata?.startingPageNumber !== null;
           setFormData({
             ...fields,
             basicLetterFile: { name: file.name, size: file.size, data },
             basicLetterFileRef: fileRef,
-            ...(usePageCount ? { startingPageNumber: check.pageCount + 1 } : {}),
-            ...(usePageCount && (!fd.pageNumbering || fd.pageNumbering === 'none') ? { pageNumbering: 'simple' } : {}),
+            ...(canFillPageNumber ? { startingPageNumber: metadata?.startingPageNumber ?? check.pageCount + 1 } : {}),
+            ...(needsPageNumber && (!fd.pageNumbering || fd.pageNumbering === 'none') ? { pageNumbering: 'simple' } : {}),
           });
+          setPageCountStatus(needsPageNumber && !canFillPageNumber
+            ? 'Enter the page number after the last numbered page of the attached endorsement.' : '');
           // The store can decline a conflicting reference renumbering. Keep
           // the file and other inherited fields independent of that decision.
           if (startingReferenceLetter) setField('startingReferenceLetter', startingReferenceLetter);
@@ -218,6 +221,7 @@ export function EndorsementBasicLetterSection({ countPages }: { countPages?: Cou
     setField('basicLetterFile', undefined);
     setField('basicLetterFileRef', undefined);
     setUploadError(null);
+    setPageCountStatus('');
   }, [setField]);
 
   const basicLetterFile = formData.basicLetterFile;

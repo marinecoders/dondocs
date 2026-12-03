@@ -7,15 +7,17 @@ beforeAll(() => {
   pdfjs.GlobalWorkerOptions.workerSrc = import.meta.resolve('pdfjs-dist/build/pdf.worker.mjs');
 });
 
-async function makePdf(pages: string[][]): Promise<ArrayBuffer> {
+async function makePdf(pages: string[][], folios: number[] = []): Promise<ArrayBuffer> {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.TimesRoman);
-  for (const lines of pages) {
+  for (const [pageIndex, lines] of pages.entries()) {
     const page = pdf.addPage([612, 792]);
     page.drawRectangle({ x: 50, y: 50, width: 20, height: 20 });
     lines.forEach((text, index) => {
       if (text) page.drawText(text, { x: 72, y: 715 - index * 14, size: 12, font });
     });
+    const folio = folios[pageIndex];
+    if (folio !== undefined) page.drawText(String(folio), { x: 303, y: 36, size: 12, font });
   }
   return Uint8Array.from(await pdf.save()).buffer;
 }
@@ -39,14 +41,16 @@ it('reads SSIC, subject, the actual command serial and continued labels from a r
   expect(new Uint8Array(data)).toEqual(new Uint8Array(originalBytes));
 });
 
-it('inherits the already-identified basic letter from a preceding endorsement', async () => {
-  const content = [...opening];
-  content.splice(4, 0, 'SECOND ENDORSEMENT on Office ltr 5216 Ser 001 of 4 Jan 26', '');
-  const data = await makePdf([[...content, 'Ref: (z) Only prior reference', 'Encl: (12) Attachment', '', '1. Body']]);
-  expect(await readBasicLetterPdf(data)).toMatchObject({
-    basicLetterId: 'Office ltr 5216 Ser 001 of 4 Jan 26', startingReferenceLetter: 'aa', startingEnclosureNumber: 13,
+it.each([{ folios: [7, 8], next: 9 }, { folios: [7, 4], next: null }, { folios: [7], next: null }])(
+  'inherits the basic letter and checks the printed sequence $folios', async ({ folios, next }) => {
+    const content = [...opening];
+    content.splice(4, 0, 'SECOND ENDORSEMENT on Office ltr 5216 Ser 001 of 4 Jan 26', '');
+    const data = await makePdf([[...content, 'Ref: (z) Only prior reference', 'Encl: (12) Attachment', '', '1. Body'], ['Continuation.']], folios);
+    expect(await readBasicLetterPdf(data)).toMatchObject({
+      basicLetterId: 'Office ltr 5216 Ser 001 of 4 Jan 26', startingReferenceLetter: 'aa', startingEnclosureNumber: 13,
+      startingPageNumber: next,
+    });
   });
-});
 
 it('leaves ambiguous counters and non-text openings for author entry', async () => {
   const data = await makePdf([

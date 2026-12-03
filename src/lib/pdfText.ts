@@ -33,7 +33,7 @@ const LINE_TOLERANCE_RATIO = 0.5;
 /** Group positioned fragments on one page into left-to-right lines, top-down.
  *  Exported for unit testing without a live pdf.js document. */
 export function itemsToLines(
-  items: PositionedItem[], keepParagraphGaps = false, includeLine?: (text: string, baseline: number) => boolean,
+  items: PositionedItem[], keepParagraphGaps = false, includeLine?: (text: string, baseline: number, left: number) => boolean,
 ): string[] {
   if (items.length === 0) return [];
   // Top-to-bottom (PDF Y grows upward), then left-to-right within a line.
@@ -51,7 +51,7 @@ export function itemsToLines(
       .join('')
       .replace(/\s+/g, ' ')
       .trimEnd();
-    if (!includeLine || includeLine(line, bucketY)) lines.push(line);
+    if (!includeLine || includeLine(line, bucketY, bucket[0].x)) lines.push(line);
   };
 
   for (let i = 1; i < sorted.length; i++) {
@@ -89,16 +89,23 @@ export function extractPdfLetterText(data: Uint8Array | ArrayBuffer, signal?: Ab
   return readPdfText(data, { separateLetterFooters: true, signal });
 }
 
+/** Read the final printed folio when the centered footer numbers agree. */
+export function extractPdfPrintedSource(data: Uint8Array | ArrayBuffer) {
+  return readPdfText(data, { printedSource: true });
+}
+
 async function readPdfText(
   data: Uint8Array | ArrayBuffer,
   options: { printedSource?: boolean; separateLetterFooters?: boolean; signal?: AbortSignal },
-): Promise<{ body: string; markings: string }> {
+): Promise<{ body: string; markings: string; lastPrintedPage?: number }> {
   options.signal?.throwIfAborted();
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const doc = await pdfjs.getDocument({ data: bytes, ...HARDENED_PDF_OPTIONS }).promise;
   try {
     const pageLines: string[][] = [];
     const footers = new Set<string>();
+    const pageOffsets = new Set<number>();
+    let lastPrintedPage: number | undefined;
     for (let n = 1; n <= doc.numPages; n++) {
       options.signal?.throwIfAborted();
       const page = await doc.getPage(n);
@@ -113,11 +120,21 @@ async function readPdfText(
         }));
       const footerBoundary = page.view[1] + 54;
       const separateFooters = options.separateLetterFooters && page.rotate === 0;
-      const lines = itemsToLines(items, options.printedSource, separateFooters ? (text, baseline) => {
+      const readPageNumber = options.printedSource && page.rotate === 0;
+      const pageCenter = (page.view[0] + page.view[2]) / 2;
+      const lines = itemsToLines(items, options.printedSource, separateFooters || readPageNumber ? (text, baseline, left) => {
         // Standard letter body text belongs above the bottom inch. Treat
         // only recognizable pagination or markings in the footer as furniture.
         if (baseline > footerBoundary) return true;
         const line = text.trim();
+        if (readPageNumber && baseline >= page.view[1] && Math.abs(left - pageCenter) <= 24 && /^\d+$/.test(line)) {
+          const num = Number(line);
+          if (Number.isSafeInteger(num) && num > 0) {
+            pageOffsets.add(num - n);
+            if (n === doc.numPages) lastPrintedPage = num;
+          }
+        }
+        if (!separateFooters) return true;
         if (classificationBannerLevel(line)) {
           footers.add(line);
           return false;
@@ -129,7 +146,11 @@ async function readPdfText(
       pageLines.push(lines);
     }
     options.signal?.throwIfAborted();
-    return { body: pageLines.map(lines => lines.join('\n')).join('\n\n').trim(), markings: [...footers].join('\n') };
+    return {
+      body: pageLines.map(lines => lines.join('\n')).join('\n\n').trim(),
+      markings: [...footers].join('\n'),
+      ...(lastPrintedPage !== undefined && lastPrintedPage >= doc.numPages && pageOffsets.size === 1 ? { lastPrintedPage } : {}),
+    };
   } finally {
     // Free the worker-side document; a leaked handle keeps the PDF in memory.
     await doc.destroy();
