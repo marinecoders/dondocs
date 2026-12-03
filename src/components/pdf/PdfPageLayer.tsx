@@ -108,6 +108,8 @@ interface PdfPageLayerProps {
   onPaint?: (success: boolean) => void;
   /** Report the first displayed page of this URL after the layer is active. */
   onPageDisplay?: (url: string, success: boolean) => void;
+  /** The outgoing page still overlays this active layer during the swap. */
+  displayTransition?: boolean;
   /** Hidden layer only: restore-window pages painted. */
   onReady?: (gen: number) => void;
   onFailed?: (gen: number) => void;
@@ -120,7 +122,7 @@ interface PdfPageLayerProps {
  * the viewer inside iOS's canvas memory budget.
  */
 export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(function PdfPageLayer(
-  { fieldRegions, sourceToReveal, sources = EMPTY_SOURCES, sourceSubject = '', onSourceMatches, onSourcesInView, onNavigateHint, url, gen, pageWidth, dprCap, visible, initialScrollTop = 0, initialPage = 1, initialAnchor, fadingOut = false, thumbPortalTarget, currentPage, onDocMeta, onPageInView, onLoaded, onReady, onFailed, onPaint, onPageDisplay },
+  { fieldRegions, sourceToReveal, sources = EMPTY_SOURCES, sourceSubject = '', onSourceMatches, onSourcesInView, onNavigateHint, url, gen, pageWidth, dprCap, visible, initialScrollTop = 0, initialPage = 1, initialAnchor, fadingOut = false, thumbPortalTarget, currentPage, onDocMeta, onPageInView, onLoaded, onReady, onFailed, onPaint, onPageDisplay, displayTransition },
   ref
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -408,7 +410,7 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!onPageDisplay || !visible || !el || reportedPaint.current === true) return;
+    if (!onPageDisplay || !visible || displayTransition || !el || reportedPaint.current === true) return;
     const index = currentPageAt(el.scrollTop, el.clientHeight, layout) - 1;
     const paint = pagePaints[index];
     if (!paint || index < first || index > last || layout[index]?.width !== paint.width || reportedPaint.current === paint.success) return;
@@ -422,7 +424,7 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
       onPageDisplay(url, paint.success);
     });
     return () => cancelAnimationFrame(frame);
-  }, [first, last, layout, onPageDisplay, pagePaints, scrollTop, url, viewportHeight, visible]);
+  }, [displayTransition, first, last, layout, onPageDisplay, pagePaints, scrollTop, url, viewportHeight, visible]);
 
   return (
     <div

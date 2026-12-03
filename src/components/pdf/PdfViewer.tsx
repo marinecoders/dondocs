@@ -90,7 +90,8 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
   const initialPage = entry === 'last' ? Number.MAX_SAFE_INTEGER : entry === 'first' ? 1 : initialPosition?.previewPage ?? 1;
   const [pageInView, setPageInView] = useState(entry === 'last' ? 1 : initialPage);
   const [sourceMatches, setSourceMatches] = useState<PdfSourceMatches>();
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [failedGeneration, setFailedGeneration] = useState<number>();
+  const loadFailed = failedGeneration !== undefined && failedGeneration === state.active?.gen && !state.incoming;
   // The active layer's scroll position at the moment an incoming document was
   // staged — the hidden layer pre-renders around it. Captured in an effect
   // (refs are off-limits during render).
@@ -154,15 +155,17 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
   const handleDocMeta = useCallback(
     (_gen: number, meta: { numPages: number; baseWidth: number; baseAspect: number }) => {
       setDocMeta(meta);
-      setLoadFailed(false);
     },
     []
   );
 
   const handleActiveFailed = (gen: number) => {
-    setLoadFailed(true);
-    onPagePaint?.(false);
-    if (state.active?.gen === gen && state.active.url === pdfUrl) onPageDisplay?.(pdfUrl, false);
+    if (state.active?.gen !== gen) return;
+    setFailedGeneration(gen);
+    if (state.active.url === pdfUrl) {
+      onPagePaint?.(false);
+      onPageDisplay?.(pdfUrl, false);
+    }
   };
   const handleIncomingFailed = (gen: number) => {
     onIncomingFailed(gen);
@@ -284,7 +287,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
     // attach onto the freshly-mounted element.
   }, [zoomStep, loadFailed]);
 
-  if (loadFailed && !state.incoming) {
+  if (loadFailed) {
     return (
       <div className={cn('flex h-full flex-col items-center justify-center gap-3 p-6', className)}>
         <AlertCircle className="h-8 w-8 text-muted-foreground" />
@@ -407,6 +410,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
               onPageInView={rememberPage}
               onPaint={onPagePaint}
               onPageDisplay={currentPdf ? onPageDisplay : undefined}
+              displayTransition={!!showFading}
               onFailed={handleActiveFailed}
             />
           ),

@@ -3,6 +3,10 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const pendingPaints = vi.hoisted(() => new Map<string, () => void>());
+const attemptedLoads = vi.hoisted(() => new Set<string>());
+const pendingFailures = vi.hoisted(() => new Map<string, () => void>());
+
+vi.mock('@/hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 
 // Same react-pdf stub as PdfViewer.test — the panel lazy-loads the viewer.
 vi.mock('react-pdf', async () => {
@@ -19,11 +23,18 @@ vi.mock('react-pdf', async () => {
       let alive = true;
       void Promise.resolve().then(() => {
         if (!alive) return;
-        if (file.endsWith('failed')) onLoadError?.();
+        if (file.endsWith('retry-source')) {
+          if (attemptedLoads.has(file) && onLoadError) pendingFailures.set(file, onLoadError);
+          else {
+            attemptedLoads.add(file);
+            onLoadError?.();
+          }
+        } else if (file.endsWith('failed')) onLoadError?.();
         else onLoadSuccess?.(makeDoc(1));
       });
       return () => {
         alive = false;
+        pendingFailures.delete(file);
       };
       // Keyed on file alone on purpose — see PdfViewer.test.tsx.
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -73,6 +84,8 @@ beforeEach(() => {
   // Desktop panel path, preview open.
   useUIStore.setState({ isMobile: false, previewVisible: true });
   pendingPaints.clear();
+  attemptedLoads.clear();
+  pendingFailures.clear();
 });
 
 // The viewer is lazy-loaded (React.lazy), so the `doc:` node only mounts after
@@ -116,6 +129,7 @@ it('announces the new preview only after its paint is promoted to the active lay
   act(() => pendingPaints.get(second)!());
   expect(await screen.findByText(ready)).toBeInTheDocument();
   expect(active()).toHaveAttribute('data-preview-blob', second);
+  expect(screen.queryByTestId(`doc:${first}`)).not.toBeInTheDocument();
 });
 
 it('waits for a page paint after a timeout promotion and after changing documents', async () => {
@@ -148,6 +162,20 @@ it('reports a failed replacement without claiming that the retained preview is c
   rerender(panelFor('blob:recovered', 'draft'));
   expect(await screen.findByText(ready)).toBeInTheDocument();
   expect(container.querySelector('[data-pdf-layer="active"]')).toHaveAttribute('data-preview-blob', 'blob:recovered');
+});
+
+it('does not let a failed older generation hide the replacement after its retry', async () => {
+  const failed = 'blob:retry-source';
+  const recovered = 'blob:manual-paint-recovered';
+  const { container, rerender } = render(panelFor(failed, 'draft'));
+  await screen.findByText('Preview could not be displayed.', undefined, LAZY_TIMEOUT);
+  rerender(panelFor(recovered, 'draft'));
+  await waitFor(() => expect(pendingPaints.has(recovered) && pendingFailures.has(failed)).toBe(true), LAZY_TIMEOUT);
+  act(() => pendingFailures.get(failed)!());
+  expect(screen.getByText('Updating preview…')).toBeInTheDocument();
+  act(() => pendingPaints.get(recovered)!());
+  expect(await screen.findByText(ready)).toBeInTheDocument();
+  expect(container.querySelector('[data-pdf-layer="active"]')).toHaveAttribute('data-preview-blob', recovered);
 });
 
 describe('PreviewPanel — compile-error reporting', () => {
