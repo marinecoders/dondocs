@@ -91,6 +91,19 @@ describe('shared letter-text import pipeline', () => {
     expect(result.parsed.copyTos).toEqual(['Example copy recipient']);
   });
 
+  it('keeps the opening letter format and sender fields when an attached PDF has an agreement title', async () => {
+    const attachment = 'MEMORANDUM OF AGREEMENT\nBETWEEN\nEXERCISE OFFICES';
+    const pages = [letter, attachment].map(page => ({ width: 612, left: 0,
+      lines: page.split('\n').filter(Boolean).map((text, index) => ({ text, left: 72, right: 200, baseline: 720 - index * 14, height: 12, parts: [] })),
+    }));
+    vi.mocked(extractPdfLetterText).mockResolvedValue({ body: `${letter}\n\n${attachment}`, markings: '', pages });
+    const result = await parseLetterFile(new File(['%PDF'], 'letter-with-agreement.pdf'));
+    expect(result.detection.docType).toBe('naval_letter');
+    expect(result.pdfAgreement).toBeUndefined();
+    expect(result.parsed).toMatchObject({ ssic: '5216', serial: '1000/001', date: '12 Nov 26',
+      signature: { first: 'A', middle: 'B', last: 'EXAMPLE' } });
+  });
+
   it.each(['pdf', 'docx'])('loads all action addressees from a %s separately from Copy to', async (format) => {
     const recipients = ['Command Alpha', 'Command Bravo', 'Command Charlie', 'Command Delta', 'Command Echo'];
     const text = `${letter}\n\nDistribution: ${recipients.join('\n')}`;

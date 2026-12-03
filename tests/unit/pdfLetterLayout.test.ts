@@ -36,6 +36,15 @@ it('joins a full-width wrapped row and an indented single-spaced continuation wh
   expect(result.copyTos).toEqual(['Office with a hanging indent in the document 42 days after receipt', 'Adjacent office with no indent', 'Another distinct office']);
 });
 
+it('keeps a pending Copy to continuation when Distribution precedes it on the next page', () => {
+  const { copyTos, distributions } = readPdfRecipientLists([
+    page(line('Copy to:', 680), line('FIRST COPY OFFICE', 666), line('Copy to: (see next page)', 600)),
+    page(line('Distribution:', 680), line('ACTION OFFICE', 666), line('Copy to:', 638), line('SECOND COPY OFFICE', 624)),
+  ]);
+  expect(copyTos).toEqual(['FIRST COPY OFFICE', 'SECOND COPY OFFICE']);
+  expect(distributions).toEqual(['ACTION OFFICE']);
+});
+
 it.each([['moa', 'AGREEMENT'], ['mou', 'UNDERSTANDING']])('maps both %s parties, sender symbols and signers into a reissuable draft', (kind, heading) => {
   const { fields, body, unresolved } = readPdfAgreement([page(
     paired('1700', '1510', 660), paired('Ser 71/003', 'Ser REVIEW/21/006', 646), paired('1 Dec 26', '2 Dec 26', 632),
@@ -62,4 +71,18 @@ it('surfaces layout it cannot attribute to agreement fields', () => {
   )]);
   expect(result.unresolved).toContain('SINGLE COMMAND');
   expect(result.unresolved).toContain('Unreadable signers');
+});
+
+it('recognizes a signature-only continuation before an appended PDF with its own numbered text', () => {
+  const result = readPdfAgreement([
+    page(paired('1700', '1510', 660), line('MEMORANDUM OF AGREEMENT', 608), line('BETWEEN', 594),
+      line('SENIOR OFFICE', 580), line('AND', 566), line('JUNIOR OFFICE', 552), line('Subj: TWO PARTIES', 530),
+      line('1. Body before the signature page.', 472)),
+    page(line('Subj: TWO PARTIES', 710), paired('E. J. BRAMBLE', 'E. M. STONECROP', 620),
+      paired('Commander', 'Captain', 606), paired('Records Chief', 'Coordination Director', 592)),
+    page(line('1. Numbered attachment content.', 650)),
+  ]);
+  expect(result.unresolved).toEqual([]);
+  expect(parseNavalLetter(result.body!).paragraphs.map(paragraph => paragraph.text)).toEqual(['Body before the signature page.']);
+  expect(result.fields).toMatchObject({ juniorSigName: 'E. J. BRAMBLE', seniorSigName: 'E. M. STONECROP', juniorSigRank: 'Commander', seniorSigTitle: 'Coordination Director' });
 });
