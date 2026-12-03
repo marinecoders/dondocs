@@ -83,10 +83,16 @@ for (const theme of ['light', 'dark', 'classic']) test(`captured impact preserve
   await page.screenshot({ path: info.outputPath(`package-impact-${theme}-desktop.png`) });
   await page.setViewportSize({ width: 320, height: 850 });
   await impact.scrollIntoViewIfNeeded();
-  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-  const itemText = await impact.locator('li:visible').first().locator(':scope > p').nth(1).boundingBox();
-  expect(itemText).not.toBeNull();
-  expect(itemText!.width).toBeGreaterThanOrEqual(160);
+  await expect.poll(() => dialog.evaluate(element => ({
+    viewport: window.innerWidth,
+    dialog: element.clientWidth,
+  }))).toEqual({ viewport: 320, dialog: 320 });
+  await expect.poll(() => dialog.evaluate(element => element.scrollWidth - element.clientWidth))
+    .toBeLessThanOrEqual(1);
+  const itemText = impact.locator('li:visible').first().locator(':scope > p').nth(1);
+  await expect(itemText).toBeVisible();
+  await expect.poll(() => itemText.evaluate(element => element.getBoundingClientRect().width))
+    .toBeGreaterThanOrEqual(160);
   await page.screenshot({ path: info.outputPath(`package-impact-${theme}-mobile.png`) });
   await impact.getByRole('button', { name: 'Inspect shared value · Local routing note · location 1', exact: true }).click();
   await expect(dialog).toHaveAttribute('data-revision-id', firstUpdate);
