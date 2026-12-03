@@ -791,6 +791,7 @@ const LATEX_TEMPLATES = {
 
 \\newsavebox{\\dondocsContBox}
 \\newlength{\\dondocsContExtra}
+\\newlength{\\dondocsContInset}
 \\setlength{\\dondocsContExtra}{0pt}
 
 % Templates declare their own label ("Subj:" for letters, "SUBJECT:" for the
@@ -802,10 +803,17 @@ const LATEX_TEMPLATES = {
 \\newcommand{\\printContinuationSubject}{%
     \\ifdefempty{\\ContinuationSubject}{}{%
         \\applyDocumentFontSize
-        \\begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
-            \\ContinuationLabel\\hspace{3\\fontdimen2\\font} & \\ContinuationSubject%
-        \\end{tabular}%
+        \\ifdim\\dondocsContInset>0pt
+            \\parbox[b]{\\textwidth}{\\vspace*{\\dondocsContInset}\\noindent\\dondocsContinuationRow}%
+        \\else
+            \\dondocsContinuationRow
+        \\fi
     }%
+}
+\\newcommand{\\dondocsContinuationRow}{%
+    \\begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
+        \\ContinuationLabel\\hspace{3\\fontdimen2\\font} & \\ContinuationSubject%
+    \\end{tabular}%
 }
 
 % Measured once the subject and font size are known, before the first page is
@@ -1722,6 +1730,8 @@ const LATEX_TEMPLATES = {
 \\newcommand{\\dondocsPrepareRecipient}[1]{%
     \\global\\setbox\\dondocsRecipientEntry=\\vbox{%
         \\hsize=\\linewidth\\baselineskip=\\dondocsRecipientBaseline\\lineskip=1pt%
+        % Runovers are inset so a wrapped name remains distinct from the next recipient.
+        \\hangindent=12pt\\hangafter=1%
         \\noindent\\strut#1\\strut\\endgraf}%
     \\dondocsSplitRecipient
 }
@@ -1739,7 +1749,7 @@ const LATEX_TEMPLATES = {
     \\fi
 }
 \\newcommand{\\dondocsPrintRecipientParts}{%
-    \\unvbox\\dondocsRecipientPart\\tabularnewline
+    \\leavevmode\\vtop{\\unvbox\\dondocsRecipientPart}\\tabularnewline
     \\ifvoid\\dondocsRecipientEntry\\else
         \\noalign{\\dondocsSplitRecipient}%
         \\expandafter\\dondocsPrintRecipientParts
@@ -1759,7 +1769,7 @@ const LATEX_TEMPLATES = {
     \\dondocsRecipientRowLimit=.5\\textheight
     \\dondocsPrepareRecipient{#4}%
     \\setbox\\dondocsRecipientStart=\\hbox{%
-        \\begin{tabular}{@{}p{\\linewidth}@{}}#1\\tabularnewline\\unvcopy\\dondocsRecipientPart\\end{tabular}}%
+        \\begin{tabular}{@{}p{\\linewidth}@{}}#1\\tabularnewline\\leavevmode\\vtop{\\unvcopy\\dondocsRecipientPart}\\end{tabular}}%
     \\dondocsRecipientRoom=\\dimexpr\\pagegoal-\\pagetotal-\\pagedepth\\relax
     \\def\\dondocsFirstRecipientHeading{#1}%
     \\ifdim\\dondocsRecipientRoom<\\dimexpr\\LTpre+\\ht\\dondocsRecipientStart+\\dp\\dondocsRecipientStart\\relax
@@ -2269,6 +2279,9 @@ const LATEX_TEMPLATES = {
     \\end{tabular}%
 }
 \\newcommand{\\printDateAndTitle}{%
+    % The generated seal extends to 1.5in at the left edge. Lower the
+    % first identification line by one baseline on stock with that seal.
+    \\ifthenelse{\\equal{\\LetterheadMode}{full}}{\\vspace*{12pt}}{}%
     \\printBusinessIdentification\\par\\vspace{12pt}%
 }
 

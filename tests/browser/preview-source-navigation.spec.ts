@@ -120,7 +120,8 @@ test('links a complete long paragraph from its continuation page', async ({ page
     localStorage.setItem('dondocs_ui', JSON.stringify({ state: { theme: 'light', editorLayout: 'scroll' }, version: 1 }));
   });
   await page.goto('/');
-  await page.getByRole('textbox', { name: 'Subject', exact: true }).fill('CROSS PAGE SOURCE');
+  const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
+  await subject.fill('CROSS PAGE SOURCE');
   const paragraph = page.getByRole('textbox', { name: 'Paragraph 1', exact: true });
   const text = Array.from({ length: 80 }, (_, index) => `Sourceword${index} provides clear unique training directions for the next exercise.`).join(' ');
   await paragraph.fill(text);
@@ -135,7 +136,16 @@ test('links a complete long paragraph from its continuation page', async ({ page
   await expect(page.getByRole('textbox', { name: 'Page number', exact: true })).toHaveValue('2');
   await source.click();
   await expect(page.getByText('On page 2', { exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Subject', exact: true })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Subject', exact: true }).click();
+  await expect(subject).toBeFocused();
+  if (isMobile) await preview.click();
+  const pageNumber = page.getByRole('textbox', { name: 'Page number', exact: true });
+  if (await pageNumber.inputValue() !== '2') {
+    await pageNumber.fill('2');
+    await pageNumber.press('Enter');
+  }
+  await source.click();
+  await expect(page.getByText('On page 2', { exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Paragraph 1', exact: true }).click();
   await expect(paragraph).toBeFocused();
   await expect(paragraph).toHaveText(text);

@@ -38,6 +38,25 @@ async function wordParts(store: ReturnType<typeof businessLetter>) {
 }
 
 describe.skipIf(!available)('business letter Chapter 11 output', () => {
+  it.each(['compliant', 'custom'] as const)('keeps the opening identification clear of the full letterhead seal in %s mode', async mode => {
+    const store = businessLetter();
+    store.documentMode = mode;
+    store.formData.ssic = '5216';
+    for (const letterheadMode of ['full', 'preprinted'] as const) {
+      store.formData.letterheadMode = letterheadMode;
+      const result = await compileFixture(store);
+      expect(result.ok, result.logTail).toBe(true);
+      const { boxes } = await pdfTextLayout(result.pdfBytes!);
+      const [ssic, serial, date] = ['5216', ...identifiers.slice(1)].map(text => boxes.find(box => box.text === text)!);
+      expect(ssic.left).toBeCloseTo(72, 0);
+      expect(ssic.bottom).toBeGreaterThan(serial.top);
+      expect(serial.bottom).toBeGreaterThan(date.top);
+      // The one-inch seal starts a half inch down from the top of US Letter.
+      if (letterheadMode === 'full') expect(792 - ssic.top).toBeGreaterThan(108);
+      else expect(792 - ssic.top).toBeLessThan(108);
+    }
+  });
+
   it.each([false, true])('preserves five inside-address lines and optional salutation, subject-only=%s', async businessSubjectOnly => {
     const inside = ['RECORDS COORDINATOR', 'TRAINING SERVICES', '142 EXAMPLE STREET', 'SUITE 900', 'NORFOLK VA 23511'];
     const input = { docType: 'business_letter', subject: 'Records request', to: inside.join('\n'),

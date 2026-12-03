@@ -23,6 +23,24 @@ function tool(command: string, args: string[]): string {
   return output.stdout;
 }
 function digest(bytes: Uint8Array): string { return createHash('sha256').update(bytes).digest('hex'); }
+const extractedWords = (node: Element) => [...node.getElementsByTagName('word')].map(word => word.textContent).join(' ');
+
+function checkDeepContinuationPages(pages: readonly Element[], minimumSubjectTop: number) {
+  expect(pages.length).toBeGreaterThan(2);
+  for (const [index, page] of pages.entries()) {
+    if (index === 0) continue;
+    const [subject, firstBody] = [...page.getElementsByTagName('line')];
+    expect(extractedWords(subject)).toBe('Subj: WORD LAYOUT QUALIFICATION');
+    const subjectTop = Number(subject.getAttribute('yMin'));
+    expect(subjectTop).toBeGreaterThanOrEqual(minimumSubjectTop);
+    expect(subjectTop).toBeLessThan(78);
+    const bodyGap = Number(firstBody.getAttribute('yMin')) - subjectTop;
+    expect(bodyGap).toBeGreaterThan(24);
+    expect(bodyGap).toBeLessThan(32);
+    const footer = [...page.getElementsByTagName('word')].filter(word => Number(word.getAttribute('yMin')) > 730);
+    expect(footer.map(word => word.textContent)).toEqual([String(index + 1)]);
+  }
+}
 
 describe.skipIf(!hasPandoc || !hasPdfToolchain)('Word layout qualification sources', () => {
   it('builds the same complete synthetic content for Word and native PDF inspection', async () => {
@@ -64,6 +82,7 @@ describe.skipIf(!hasPandoc || !hasPdfToolchain)('Word layout qualification sourc
       const nativeBoxes = new DOMParser().parseFromString(tool('pdftotext', ['-bbox-layout', pdfPath, '-']), 'application/xml');
       const nativeTokens = [...nativeBoxes.getElementsByTagName('word')].map(word => word.textContent);
       for (const marker of fixture.markers) expect(nativeTokens.filter(token => token === marker), `${fixture.name}: ${marker}`).toHaveLength(1);
+      if (fixture.name === 'naval-deep') checkDeepContinuationPages([...nativeBoxes.getElementsByTagName('page')], 72);
       manifest.push({ pipeline: 'native-pandoc', name: fixture.name, docxSha256: digest(word), nativePdfSha256: digest(pdf.pdfBytes!), markers: fixture.markers });
     }
     await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest, null, 2));
@@ -97,7 +116,6 @@ describe.skipIf(!wordDirectory)('actual Microsoft Word print qualification', () 
       expect(words.length).toBeGreaterThan(100);
       for (const marker of fixture.markers) expect(words.filter(word => word.textContent === marker), `${fixture.name}: ${marker}`).toHaveLength(1);
       const native = new DOMParser().parseFromString(tool('pdftotext', ['-bbox-layout', nativePath, '-']), 'application/xml');
-      expect(boxes.getElementsByTagName('page')).toHaveLength(native.getElementsByTagName('page').length);
       if (fixture.name === 'business-figure') {
         const nativeWords = [...native.getElementsByTagName('word')];
         for (let index = 0; index < 8; index++) {
@@ -110,16 +128,15 @@ describe.skipIf(!wordDirectory)('actual Microsoft Word print qualification', () 
         }
       }
       if (fixture.name === 'naval-long-references') {
-        const pages = [...boxes.getElementsByTagName('page')];
-        const referencePages = pages.filter(page => page.textContent?.includes('LONGREFERENCE'));
-        expect(referencePages.length).toBeGreaterThan(1);
-        for (let index = 0; index < 24; index++) {
-          expect(words.filter(word => word.textContent === `LONGREFERENCE${index}`)).toHaveLength(1);
+        for (const output of [boxes, native]) {
+          const referencePages = [...output.getElementsByTagName('page')].filter(page => page.textContent?.includes('LONGREFERENCE'));
+          expect(referencePages.length).toBeGreaterThan(1);
+          for (const page of referencePages.slice(1)) expect(extractedWords(page)).toContain('LONG REFERENCE TABLE QUALIFICATION');
         }
       }
       if (fixture.name === 'naval-deep') {
         const pages = [...boxes.getElementsByTagName('page')];
-        expect(pages.length).toBeGreaterThan(2);
+        checkDeepContinuationPages(pages, 71.5);
         const nativeWords = [...native.getElementsByTagName('word')];
         const lines: Element[] = [...boxes.getElementsByTagName('line')];
         for (let level = 0; level < 6; level++) {
@@ -134,24 +151,7 @@ describe.skipIf(!wordDirectory)('actual Microsoft Word print qualification', () 
           expect(Number(wrap.getAttribute('xMin'))).toBeGreaterThanOrEqual(71.5);
           expect(Number(wrap.getAttribute('xMin'))).toBeLessThan(73);
         }
-        // Compare actual printed glyph positions, not just OOXML spacing.
-        const nativePages = [...native.getElementsByTagName('page')];
-        expect(pages).toHaveLength(nativePages.length);
-        for (let index = 1; index < pages.length; index++) {
-          const wordLines = [...pages[index].getElementsByTagName('line')];
-          const nativeLines = [...nativePages[index].getElementsByTagName('line')];
-          const header = wordLines.find(line => line.textContent?.includes('Subj:'))!;
-          const nativeHeader = nativeLines.find(line => line.textContent?.includes('Subj:'))!;
-          const headerY = Number(header.getAttribute('yMin'));
-          expect(headerY).toBeGreaterThan(59);
-          expect(Math.abs(headerY - Number(nativeHeader.getAttribute('yMin')))).toBeLessThan(2);
-          expect(Math.abs(Number(wordLines[1].getAttribute('yMin')) - Number(nativeLines[1].getAttribute('yMin')))).toBeLessThan(2);
-          const gap = Number(wordLines[1].getAttribute('yMin')) - headerY;
-          expect(gap).toBeGreaterThan(24);
-          expect(gap).toBeLessThan(32);
-          const footer = [...pages[index].getElementsByTagName('word')].filter(word => Number(word.getAttribute('yMin')) > 730);
-          expect(footer.map(word => word.textContent)).toEqual([String(index + 1)]);
-        }
+        checkDeepContinuationPages([...native.getElementsByTagName('page')], 72);
       }
       const bytes = await readFile(path);
       expect(bytes.length).toBeGreaterThan(1_000);

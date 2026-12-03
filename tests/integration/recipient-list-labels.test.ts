@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { pdfjs } from 'react-pdf';
 import { readFile } from 'node:fs/promises';
 import { renderTaggedCorrespondence } from '@/services/pdf/accessibility/render';
 import { validateGeneratedTaggedPdf } from '@/services/pdf/accessibility/validate';
 import { TAGGED_MAIN_FILE } from '@/services/latex/renderDocument';
+import { parseLetterFile } from '@/lib/importLetter';
 import { compileFixture, compileGeneratedFixture } from '../_helpers/compileLatex';
 import { buildBaseline } from '../_helpers/compileMatrix';
 import { pdfTextLayout } from '../_helpers/pdfTextLayout';
@@ -27,6 +29,24 @@ function listFixture() {
 }
 
 describe.skipIf(!hasPdfToolchain)('SECNAV ch. 7 §15 recipient page transitions', () => {
+  it.each([1, 3])('sets the short Copy to heading and %s recipient rows on consecutive baselines', async count => {
+    const source = listFixture();
+    source.documentMode = 'compliant';
+    source.paragraphs = source.paragraphs.slice(0, 1);
+    const recipients = ['AUDIT ARCHIVE', 'EXERCISE RECORDS', 'TRAINING LIAISON'].slice(0, count);
+    source.copyTos = recipients.map(text => ({ text }));
+    const result = await compileFixture(source);
+    expect(result.ok, result.logTail).toBe(true);
+    const { boxes } = await pdfTextLayout(result.pdfBytes!);
+    const from = boxes.find(box => box.text.startsWith('From:'))!;
+    const to = boxes.find(box => box.text.startsWith('To:'))!;
+    const rows = ['Copy to:', ...recipients].map(text => boxes.find(box => box.text === text)!);
+    for (const [index, row] of rows.slice(1).entries()) {
+      expect(row.page).toBe(rows[0].page);
+      expect((rows[index].bottom + rows[index].top) / 2 - (row.bottom + row.top) / 2).toBeCloseTo(from.top - to.top, 1);
+    }
+  });
+
   it.each([
     { label: 'Copy to:', startOnNextPage: false },
     { label: 'Copy to:', startOnNextPage: true },
@@ -65,12 +85,13 @@ describe.skipIf(!hasPdfToolchain)('SECNAV ch. 7 §15 recipient page transitions'
     expect(collisions).toEqual([]);
   }, 120_000);
 
-  it('keeps every line of an entry taller than a page', async () => {
+  it('keeps every line of an entry taller than a page and reimports it as one recipient', async () => {
     const source = listFixture();
     source.paragraphs = source.paragraphs.slice(0, 1);
     const markers = Array.from({ length: 99 }, (_, i) => `LONG${String(i).padStart(3, '0')}`);
-    source.copyTos = [{ text: markers.map(key =>
-      `${key} Additional associated offices of the same activity receive this letter for their official records.`).join(' ') }];
+    const longRecipient = markers.map(key => `${key} Local train and port office for this letter and the public file.`).join(' ');
+    const expected = [longRecipient, 'NEXT OFFICE', '42'];
+    source.copyTos = expected.map(text => ({ text }));
 
     const result = await compileFixture(source);
     expect(result.ok, result.logTail).toBe(true);
@@ -79,6 +100,11 @@ describe.skipIf(!hasPdfToolchain)('SECNAV ch. 7 §15 recipient page transitions'
     expect(boxes.find(box => box.text.includes(markers.at(-1)!))!.page).toBeGreaterThan(1);
     expect(boxes.some(box => box.page > 1 && box.text.startsWith('Copy to: (Cont'))).toBe(true);
     expect(collisions).toEqual([]);
+    const worker = pdfjs.GlobalWorkerOptions.workerSrc;
+    pdfjs.GlobalWorkerOptions.workerSrc = import.meta.resolve('pdfjs-dist/build/pdf.worker.mjs');
+    onTestFinished(() => { pdfjs.GlobalWorkerOptions.workerSrc = worker; });
+    const actual = await parseLetterFile(new File([Uint8Array.from(result.pdfBytes!)], 'continued.pdf', { type: 'application/pdf' }));
+    expect(actual.parsed.copyTos).toEqual(expected);
   }, 120_000);
 
   it('retains list semantics when the heading becomes a forward cue in tagged PDF', async () => {

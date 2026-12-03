@@ -36,6 +36,19 @@ async function verify(bytes: Uint8Array, signer?: 'junior' | 'senior') {
 }
 
 describe.skipIf(!hasPandoc)('selected Word signature images', () => {
+  it('places the text of a single Companion naval-letter signer at the paper center', async () => {
+    const bytes = await renderDocx({ docType: 'naval_letter', subject: 'SENDER SYMBOL LINE EXERCISE',
+      signature: { first: 'A', middle: 'B', last: 'SAMPLE', byDirection: true },
+      paragraphs: [{ text: 'Synthetic letter for a rendered signer check.' }] });
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = await zip.file('word/document.xml')!.async('string');
+    const document = new DOMParser().parseFromString(xml, 'application/xml');
+    const table = [...document.getElementsByTagName('w:tbl')].find(node => node.textContent?.includes('A. B. SAMPLE'))!;
+    expect(table.textContent).toContain('By direction');
+    const columns = [...table.getElementsByTagName('w:gridCol')].map(column => Number(column.getAttribute('w:w')));
+    expect(columns).toEqual([4680, 4680]);
+  });
+
   it.each(cases)('places exactly one image in the $signer cell of $docType', async ({ docType, signer }) => {
     const { signature } = await docxImageFixture();
     const store = buildBaseline(docType);

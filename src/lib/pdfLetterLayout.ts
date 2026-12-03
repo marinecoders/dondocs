@@ -13,29 +13,40 @@ export function readPdfRecipientLists(pages: readonly PdfLetterPage[]): Record<R
   const recipients: Record<RoutingField, string[]> = { copyTos: [], distributions: [] };
   const started = new Set<RoutingField>();
   const forward = new Map<RoutingField, number>();
+  const lastRow = new Map<RoutingField, { page: number; left: number }>();
   for (const [pageIndex, page] of pages.entries()) {
     let active: RoutingField | undefined;
+    let continued = false;
     let rows: PdfLetterLine[] = [];
     const flush = () => {
       if (!active || !rows.length) return;
       const separatedRows = rows.some((line, index) => index > 0 && rows[index - 1].baseline - line.baseline > line.height * 1.8);
-      let rowLeft = rows[0].left;
+      const prior = continued ? lastRow.get(active) : undefined;
+      const nextSheet = prior?.page === pageIndex - 1;
+      let rowLeft = nextSheet ? prior.left : rows[0].left - page.left;
       for (const [index, line] of rows.entries()) {
         const previous = rows[index - 1];
         // Long first lines and close baselines support a soft wrap when this
         // segment also shows a wider gap between actual recipient rows.
-        const compact = previous && previous.baseline - line.baseline <= line.height * 1.45;
+        const gap = previous ? previous.baseline - line.baseline : Infinity;
+        const compact = gap <= line.height * 1.45;
         const extendsToMargin = previous && previous.right >= page.left + page.width * 0.75;
-        const indented = line.left - rowLeft > line.height / 2;
+        const indented = line.left - page.left - rowLeft > line.height / 2;
         const startsWithNumber = /^\d+(?:\s|$)/.test(line.text.trim());
         const target = recipients[active];
-        if (compact && (indented || separatedRows && extendsToMargin && !startsWithNumber)) {
+        // A split row keeps its hanging indent across a continued heading.
+        const wrapsAcrossPages = index === 0 && nextSheet && indented;
+        // Two table segments from one oversized row can also meet mid-page.
+        const continuesIndent = previous && Math.abs(line.left - previous.left) <= line.height / 2 && gap <= line.height * 1.8;
+        const wrapsOnPage = indented && (compact || continuesIndent) || compact && separatedRows && extendsToMargin && !startsWithNumber;
+        if (wrapsAcrossPages || wrapsOnPage) {
           target[target.length - 1] += ` ${line.text.trim()}`;
         } else {
           target.push(line.text.trim());
-          rowLeft = line.left;
+          rowLeft = line.left - page.left;
         }
       }
+      lastRow.set(active, { page: pageIndex, left: rowLeft });
       rows = [];
     };
     for (const line of page.lines) {
@@ -49,6 +60,7 @@ export function readPdfRecipientLists(pages: readonly PdfLetterPage[]): Record<R
         if (heading.continuation === 'forward') forward.set(field, pageIndex);
         else forward.delete(field);
         active = heading.continuation === 'forward' || started.has(field) && !resumed && heading.continuation !== 'continued' ? undefined : field;
+        continued = heading.continuation === 'continued' && !heading.recipient;
         if (active) {
           started.add(active);
           if (heading.recipient) recipients[active].push(heading.recipient);

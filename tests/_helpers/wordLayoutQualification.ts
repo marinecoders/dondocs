@@ -23,6 +23,7 @@ export async function wordLayoutFixtures(): Promise<WordLayoutFixture[]> {
   naval.paragraphs.push(...Array.from({ length: 14 }, (_, index) => ({ level: 0, text: `BODY${index} ${wrap.repeat(2)}` })));
 
   const references = buildBaseline('naval_letter');
+  references.documentMode = 'compliant';
   references.formData.subject = 'LONG REFERENCE TABLE QUALIFICATION';
   references.references = Array.from({ length: 24 }, (_, index) => ({ letter: String.fromCharCode(97 + index),
     title: `LONGREFERENCE${index} Synthetic publication title that deliberately spans multiple lines within one reference cell. ${wrap}` }));

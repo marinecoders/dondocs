@@ -17,7 +17,7 @@ import { abbreviatedFullSignatoryName } from '@/lib/signatoryName';
 import { resolveParagraphLayout, paragraphHasLabel, paragraphHeading } from './paragraphLayout';
 import { documentOutputConfig, jointMemoHeading } from '@/lib/documentOutputConfig';
 import { jointSignatories, signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
-import { resolveContinuationSubject, resolvePageNumbering } from '@/lib/pageNumbering';
+import { resolveContinuationSubject, resolvePageNumbering, usesBasicLetterContinuation } from '@/lib/pageNumbering';
 import { generateSl4Body } from './sl4Generator';
 import { generateVolumeBody } from './volumeGenerator';
 import { BREAKABLE_TEXT_COMMANDS } from './bodyTableText';
@@ -330,6 +330,7 @@ ${data.via?.trim() ? (() => {
 \\setSubject{${subjectLine}}
 ${['standard_memorandum', 'executive_memorandum'].includes(store.docType) ? `\\setReferenceLabel{${store.references.length > 1 ? 'References' : 'Reference'}:\\hspace{1em}}` : ''}
 ${continuationHeading ? `\\setContinuationSubject{${continuationHeading}}` : '% Continuation heading disabled'}
+${continuationHeading && usesBasicLetterContinuation(store.docType) ? '\\setlength{\\dondocsContInset}{12pt}' : ''}
 
 \\setAttentionLine{${store.docType === 'business_letter' ? formatPdfLine(data.businessAttention ?? '') : ''}}
 \\setBusinessSalutation{${store.docType === 'business_letter' && data.businessSubjectOnly ? '' : previewHint(hints, 'salutation', escapeLatex(data.salutation?.trim()))}}

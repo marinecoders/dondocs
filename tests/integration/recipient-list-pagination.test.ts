@@ -61,6 +61,10 @@ describe('recipient list completeness and pagination', () => {
       expect(found[0].bottom, marker).toBeGreaterThanOrEqual(71);
       expect(found[0].top, marker).toBeLessThanOrEqual(721);
     }
+    const firstLine = markers.find(box => box.text.includes(start(0)))!;
+    const runover = markers.find(box => box.text.includes(end(0)))!;
+    expect(firstLine.left).toBeCloseTo(72, 0);
+    expect(runover.left - firstLine.left).toBeCloseTo(12, 0);
     if (count === 110) expect(markers.find(box => box.text.includes(end(count - 1)))!.page).toBeGreaterThan(1);
     const converted = await compileDocxFixture(store);expect(converted.ok, converted.log).toBe(true);
     const word = await postProcessDocx(new Blob([new Uint8Array(converted.docxBytes!)]), { docType: 'naval_letter', fontFamily: 'times', fontSize: '12pt' });
