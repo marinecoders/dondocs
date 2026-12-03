@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.433]
+
+### Fixed
+
+- Scope Find and Replace to the open form and preserve surrounding characters in case-insensitive replacements.
+
 ## [1.3.432]
 
 ### Fixed

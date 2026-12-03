@@ -14,20 +14,84 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { useUIStore } from '@/stores/uiStore';
 import { useDocumentStore } from '@/stores/documentStore';
+import { captureDocumentScope, recordDocumentHistory, useDocumentsStore } from '@/stores/documentsStore';
 import { useFormStore, type NavmcForm10274Data, type Navmc11811Data } from '@/stores/formStore';
+import { editForm } from '@/services/forms/documents';
+import type { AnswerField, Answers, FormInstance } from '@/services/forms/model';
 import type { DocumentData } from '@/types/document';
+
+type FormDraft = Pick<FormInstance, 'answers' | 'rows'>;
+type SearchTarget = { value: string } & (
+  { update: (value: string) => void } |
+  { updateForm: (draft: FormDraft, value: string) => void }
+);
+type MatchRange = { start: number; end: number };
+
+function editableAnswers(fields: Record<string, AnswerField>, answers: Answers, destination: (draft: FormDraft) => Answers): SearchTarget[] {
+  return Object.entries(fields).flatMap(([key, field]) => {
+    const value = answers[key];
+    if (typeof value !== 'string' || !['text', 'identifier', 'decimal', 'date'].includes(field.kind)) return [];
+    return [{ value, updateForm: (draft, next) => { destination(draft)[key] = next; } }];
+  });
+}
+
+function findRanges(text: string, query: string, caseSensitive: boolean): MatchRange[] {
+  const haystack = caseSensitive ? text : text.toLowerCase();
+  const needle = caseSensitive ? query : query.toLowerCase();
+  const ranges: MatchRange[] = [];
+  const expands = haystack.length !== text.length;
+  const characters = text[Symbol.iterator]();
+  let start = 0;
+  let end = 0;
+  let foldedEnd = 0;
+  // Whole-string lowercasing preserves contextual casing. The individual
+  // code points give the lengths needed to map folded offsets back to UTF-16.
+  const advanceTo = (offset: number) => {
+    while (foldedEnd <= offset) {
+      const { value } = characters.next();
+      if (value === undefined) break;
+      start = end;
+      end += value.length;
+      foldedEnd += value.toLowerCase().length;
+    }
+  };
+  let from = 0;
+  while ((from = haystack.indexOf(needle, from)) !== -1) {
+    const matchEnd = from + needle.length;
+    if (expands) {
+      advanceTo(from);
+      const matchStart = start;
+      advanceTo(matchEnd - 1);
+      ranges.push({ start: matchStart, end });
+      from = foldedEnd;
+    } else {
+      ranges.push({ start: from, end: matchEnd });
+      from = matchEnd;
+    }
+  }
+  return ranges;
+}
 
 export function FindReplaceModal() {
   // Individual selectors — modal only re-renders on its own flag changing.
   const findReplaceOpen = useUIStore((s) => s.findReplaceOpen);
   const setFindReplaceOpen = useUIStore((s) => s.setFindReplaceOpen);
-  const { documentCategory, formType, formData, setField, paragraphs, updateParagraph } = useDocumentStore();
+  const { documentCategory, formType, genericForm, formData, setField, paragraphs, updateParagraph } = useDocumentStore();
   const { navmc10274, navmc11811, setNavmc10274Field, setNavmc11811Field } = useFormStore();
+  const documentId = useDocumentsStore(s => s.currentId);
+  const activationEpoch = useDocumentsStore(s => s.activationEpoch);
 
-  // Only expose text belonging to the active editor. Never mutate the dormant
-  // correspondence state while a NAVMC form is on screen.
-  const targets = useMemo(() => {
+  const targets = useMemo<SearchTarget[]>(() => {
     if (documentCategory === 'forms') {
+      if (genericForm?.definition.formId === formType) {
+        return [
+          ...editableAnswers(genericForm.definition.fields, genericForm.answers, draft => draft.answers),
+          ...Object.entries(genericForm.definition.rowGroups).flatMap(([key, group]) =>
+            (genericForm.rows[key] ?? []).flatMap((row, index) =>
+              editableAnswers(group.columns, row.answers, draft => draft.rows[key][index].answers))),
+        ];
+      }
+      if (formType !== 'navmc_118_11' && formType !== 'navmc_10274') return [];
       const fields = formType === 'navmc_118_11' ? navmc11811 : navmc10274;
       const update = (key: string, value: string) => {
         if (formType === 'navmc_118_11') setNavmc11811Field(key as keyof Navmc11811Data, value);
@@ -54,33 +118,18 @@ export function FindReplaceModal() {
       }))),
       ...fields.map((key) => ({ value: (formData[key] as string) || '', update: (next: string) => setField(key, next) })),
     ];
-  }, [documentCategory, formType, navmc10274, navmc11811, setNavmc10274Field, setNavmc11811Field, paragraphs, formData, setField, updateParagraph]);
+  }, [documentCategory, formType, genericForm, navmc10274, navmc11811, setNavmc10274Field, setNavmc11811Field, paragraphs, formData, setField, updateParagraph]);
 
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
-
-  // All positions of `needle` in `haystack` (respecting case sensitivity).
-  const positionsOf = useCallback(
-    (haystack: string, needle: string): number[] => {
-      const h = caseSensitive ? haystack : haystack.toLowerCase();
-      const n = caseSensitive ? needle : needle.toLowerCase();
-      const out: number[] = [];
-      let pos = 0;
-      while ((pos = h.indexOf(n, pos)) !== -1) {
-        out.push(pos);
-        pos += n.length;
-      }
-      return out;
-    },
-    [caseSensitive]
-  );
+  const [replacedCount, setReplacedCount] = useState<number | null>(null);
 
   const matches = useMemo(() => {
     if (!findText.trim()) return [];
-    return targets.flatMap((target) => positionsOf(target.value, findText).map((position) => ({ target, position })));
-  }, [findText, targets, positionsOf]);
+    return targets.flatMap(target => findRanges(target.value, findText, caseSensitive).map(range => ({ target, range })));
+  }, [findText, targets, caseSensitive]);
 
   const totalMatches = matches.length;
   const activeMatchIndex = Math.min(currentMatchIndex, Math.max(0, totalMatches - 1));
@@ -94,7 +143,8 @@ export function FindReplaceModal() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentMatchIndex(0);
-  }, [findText, caseSensitive, documentCategory, formType]);
+    setReplacedCount(null);
+  }, [findText, caseSensitive, documentCategory, formType, documentId, activationEpoch, findReplaceOpen]);
 
   const handleFindNext = useCallback(() => {
     if (totalMatches === 0) return;
@@ -106,27 +156,44 @@ export function FindReplaceModal() {
     setCurrentMatchIndex((activeMatchIndex - 1 + totalMatches) % totalMatches);
   }, [totalMatches, activeMatchIndex]);
 
-  const handleReplace = useCallback(() => {
-    const match = matches[activeMatchIndex];
-    if (!match) return;
-    const { target, position } = match;
-    target.update(target.value.slice(0, position) + replaceText + target.value.slice(position + findText.length));
-    setCurrentMatchIndex(activeMatchIndex);
-  }, [matches, activeMatchIndex, findText, replaceText]);
+  const replaceMatches = (selected: typeof matches) => {
+    const workspace = useDocumentsStore.getState();
+    const document = useDocumentStore.getState();
+    if (workspace.currentId !== documentId || workspace.activationEpoch !== activationEpoch
+      || document.documentCategory !== documentCategory || document.formType !== formType
+      || document.genericForm !== genericForm) return;
 
-  const handleReplaceAll = useCallback(() => {
-    if (!findText.trim()) return;
-    for (const target of targets) {
-      // Replace from the end so offsets stay valid and replacement text is
-      // literal (including "$&"), rather than interpreted as regex syntax.
-      let next = target.value;
-      for (const position of positionsOf(target.value, findText).reverse()) {
-        next = next.slice(0, position) + replaceText + next.slice(position + findText.length);
-      }
-      if (next !== target.value) target.update(next);
+    const changes = new Map<SearchTarget, MatchRange[]>();
+    let count = 0;
+    for (const { target, range } of selected) {
+      if (target.value.slice(range.start, range.end) === replaceText) continue;
+      const ranges = changes.get(target) ?? [];
+      if (!changes.has(target)) changes.set(target, ranges);
+      ranges.push(range);
+      count++;
     }
-    setCurrentMatchIndex(0);
-  }, [targets, findText, replaceText, positionsOf]);
+
+    if (changes.size) {
+      const formUpdates: ((draft: FormDraft) => void)[] = [];
+      const scope = captureDocumentScope();
+      recordDocumentHistory(scope);
+      for (const [target, ranges] of changes) {
+        // Build from the original UTF-16 spans so all replacement text is literal.
+        let next = '';
+        let offset = 0;
+        for (const range of ranges) {
+          next += target.value.slice(offset, range.start) + replaceText;
+          offset = range.end;
+        }
+        next += target.value.slice(offset);
+        if ('updateForm' in target) formUpdates.push(draft => target.updateForm(draft, next));
+        else target.update(next);
+      }
+      if (formUpdates.length) editForm(draft => formUpdates.forEach(update => update(draft)));
+      else recordDocumentHistory(scope);
+    }
+    setReplacedCount(count);
+  };
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -160,7 +227,7 @@ export function FindReplaceModal() {
             Find and replace
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Search the document body for text and optionally replace matches.
+            Search editable text in the active document and optionally replace matches.
           </DialogDescription>
         </DialogHeader>
 
@@ -199,10 +266,10 @@ export function FindReplaceModal() {
               <Input
                 id="replace"
                 value={replaceText}
-                onChange={(e) => setReplaceText(e.target.value)}
+                onChange={(e) => { setReplaceText(e.target.value); setReplacedCount(null); }}
                 placeholder="Replacement text…"
               />
-              <Button variant="outline" onClick={handleReplace} disabled={totalMatches === 0}>
+              <Button variant="outline" onClick={() => replaceMatches(matches.slice(activeMatchIndex, activeMatchIndex + 1))} disabled={totalMatches === 0}>
                 <Replace className="h-4 w-4 mr-1" />
                 Replace
               </Button>
@@ -221,9 +288,12 @@ export function FindReplaceModal() {
                 Case sensitive
               </Label>
             </div>
-            <Button variant="outline" onClick={handleReplaceAll} disabled={totalMatches === 0}>
+            <Button variant="outline" onClick={() => { replaceMatches(matches); setCurrentMatchIndex(0); }} disabled={totalMatches === 0}>
               Replace All
             </Button>
+          </div>
+          <div role="status" className={replacedCount === null ? 'sr-only' : 'text-xs'}>
+            {replacedCount === 0 ? 'No text changed.' : replacedCount !== null && `Replaced ${replacedCount} ${replacedCount === 1 ? 'match' : 'matches'}.`}
           </div>
 
           {/* Help text */}

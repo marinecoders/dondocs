@@ -1,12 +1,19 @@
+import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FindReplaceModal } from '@/components/modals/FindReplaceModal';
 import { useUIStore } from '@/stores/uiStore';
-import { useDocumentStore } from '@/stores/documentStore';
+import { getSerializedSession, useDocumentStore } from '@/stores/documentStore';
+import { captureDocumentScope, changeDocumentHistory, newCorrespondenceDocument, openFormInstance, useDocumentsStore } from '@/stores/documentsStore';
 import { useFormStore } from '@/stores/formStore';
+import { compileFormDefinition } from '@/services/forms/model';
+import dd368Definition from '../../public/templates/dd/0368/2024-11-26/form.json';
+import { fixtureInstance } from '../_helpers/formFixture';
 
 beforeEach(() => {
+  useDocumentsStore.setState({ docs: {}, trash: {}, currentId: null, baseline: null, hydrated: true });
+  newCorrespondenceDocument();
   useUIStore.setState({ findReplaceOpen: true });
   useDocumentStore.getState().resetForm();
   useDocumentStore.setState({ documentCategory: 'correspondence', formType: 'navmc_10274', paragraphs: [{ text: 'Alpha alpha', header: 'Alpha', level: 0 }] });
@@ -61,5 +68,73 @@ describe('find and replace scope', () => {
     expect(screen.getByText('3 of 3')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Replace' }));
     expect(screen.getByText('2 of 2')).toBeVisible();
+  });
+
+  it('searches and saves the active DD Form 368 answers without touching a saved NAVMC draft or its backing fields', async () => {
+    const workspace = useDocumentsStore.getState();
+    workspace.newDocument('navmc_10274');
+    const navmcId = useDocumentsStore.getState().currentId!;
+    useFormStore.getState().setNavmc10274Field('natureOfAction', 'NAVMC-ONLY control');
+    workspace.syncCurrent();
+    const answers = { unit: 'JASPERPROBE Unit', recruiter_name: 'JASPERPROBE Recruiter', approved: true };
+    openFormInstance({ definition: compileFormDefinition(dd368Definition), answers, rows: {}, answerRevision: 0 });
+    const dd368Id = useDocumentsStore.getState().currentId!;
+    expect(dd368Id).not.toBe(navmcId);
+    render(<FindReplaceModal />);
+    const search = screen.getByLabelText('Find', { exact: true });
+    await userEvent.type(search, 'navmc-only');
+    expect(screen.getByText('No matches')).toBeVisible();
+    await userEvent.clear(search);
+    await userEvent.type(search, 'jasperprobe');
+    expect(screen.getByText('1 of 2')).toBeVisible();
+    await userEvent.type(screen.getByLabelText('Replace with'), '$& Maple');
+    await userEvent.click(screen.getByRole('button', { name: 'Replace All' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Replaced 2 matches.');
+    const replaced = { unit: '$& Maple Unit', recruiter_name: '$& Maple Recruiter', approved: true };
+    expect(getSerializedSession().genericForm?.answers).toEqual(replaced);
+    expect(useFormStore.getState().navmc10274.natureOfAction).toBe('NAVMC-ONLY control');
+    act(() => { expect(changeDocumentHistory('undo', captureDocumentScope())).toBe('applied'); });
+    expect(getSerializedSession().genericForm?.answers).toEqual(answers);
+    act(() => { expect(changeDocumentHistory('redo', captureDocumentScope())).toBe('applied'); });
+
+    act(() => workspace.switchTo(navmcId));
+    expect(useFormStore.getState().navmc10274.natureOfAction).toBe('NAVMC-ONLY control');
+    act(() => workspace.switchTo(dd368Id));
+    expect(getSerializedSession().genericForm?.answers).toEqual(replaced);
+  });
+
+  it('edits configured row text without substituting a matching choice identifier', async () => {
+    const instance = fixtureInstance();
+    instance.definition.rowGroups.roster.columns.date = { kind: 'text', label: 'Notes' };
+    instance.answers = { name: 'YES', decision: 'yes' };
+    instance.rows = { roster: [{ id: 'row-a', answers: { date: 'YES', grade: 'e1' } }] };
+    openFormInstance(instance);
+    render(<FindReplaceModal />);
+    await userEvent.type(screen.getByLabelText('Find', { exact: true }), 'yes');
+    expect(screen.getByText('1 of 2')).toBeVisible();
+    await userEvent.type(screen.getByLabelText('Replace with'), 'Updated');
+    await userEvent.click(screen.getByRole('button', { name: 'Replace All' }));
+    expect(getSerializedSession().genericForm).toMatchObject({
+      answers: { name: 'Updated', decision: 'yes' },
+      rows: { roster: [{ id: 'row-a', answers: { date: 'Updated', grade: 'e1' } }] },
+    });
+  });
+
+  it.each([
+    { source: 'İpek filed CORK?! and cork?, 🗂️ in the test.', query: 'cork?', sensitive: false, all: false, expected: 'İpek filed $& preserved! and cork?, 🗂️ in the test.' },
+    { source: 'İpek filed CORK?! and 🗂️ CORK?, in the test.', query: 'cork?', sensitive: false, all: true, expected: 'İpek filed $& preserved! and 🗂️ $& preserved, in the test.' },
+    { source: 'İpek filed CORK?! in the test.', query: 'CORK?', sensitive: true, all: true, expected: 'İpek filed $& preserved! in the test.' },
+    { source: 'Ipek filed CORK?! in the test.', query: 'cork?', sensitive: false, all: true, expected: 'Ipek filed $& preserved! in the test.' },
+    { source: 'İ! I?', query: 'i\u0307', sensitive: false, all: true, expected: '$& preserved! I?' },
+  ])('preserves original UTF-16 boundaries for $source ($query, sensitive=$sensitive, all=$all)', async ({ source, query, sensitive, all, expected }) => {
+    useDocumentStore.getState().updateParagraph(0, { text: source });
+    render(<FindReplaceModal />);
+    if (sensitive) await userEvent.click(screen.getByLabelText('Case sensitive'));
+    await userEvent.type(screen.getByLabelText('Find', { exact: true }), query);
+    await userEvent.type(screen.getByLabelText('Replace with'), '$& preserved');
+    await userEvent.click(screen.getByRole('button', { name: all ? 'Replace All' : 'Replace' }));
+    expect(useDocumentStore.getState().paragraphs[0].text).toBe(expected);
+    act(() => { expect(changeDocumentHistory('undo', captureDocumentScope())).toBe('applied'); });
+    expect(useDocumentStore.getState().paragraphs[0].text).toBe(source);
   });
 });
