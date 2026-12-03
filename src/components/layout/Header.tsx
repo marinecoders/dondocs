@@ -407,7 +407,7 @@ export function Header({
                       <FileText className="h-4 w-4 mr-2" />Word with Proofread comments
                     </DropdownMenuItem>
                   )}
-                  {hasEnclosures && onDownloadDocxEnclosures && <>
+                  {hasEnclosures && onDownloadDocxEnclosures && capabilityAvailable(output.wordWithEnclosures) && <>
                     <DropdownMenuItem onClick={onDownloadDocxEnclosures} disabled={isDocxGenerating}>
                       <FileText className="h-4 w-4 mr-2" />Word with enclosure page images
                     </DropdownMenuItem>

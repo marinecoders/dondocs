@@ -516,17 +516,6 @@ matching literal `enclosure (1)` citations are checked when a native document ha
 no embedded enclosure list. Mixed embedded/package citation numbering requires
 manual editing unless explicit citation links establish the intended targets. See the linked reordering workflow below.
 
-### Review a saved package revision
-
-Select a saved package revision, open **Review**, and choose **New review copy**.
-The review stays tied to the captured members, original files, templates and
-retained output of that revision. Prepare and download the review copy, then send
-it to reviewers to import in their own DonDocs workspace. Use **Import package
-feedback return** in the source package to review returned comments or proposed
-changes against the captured revision before applying them. Open a saved review
-from **Review copies** to continue after reloading. The package owner can end and
-reopen a review.
-
 Assembly retains the exact combined PDF, checksum and member page boundaries.
 Preview and retained download read those same bytes. An assembled PDF is an
 unsigned derivative; a signed original remains a separate unchanged file.
@@ -550,6 +539,17 @@ Declared evidence requirements are checked separately for review, PDF assembly a
 editable transfer. Missing PDF evidence can stay in an editable draft. Choose an
 actual captured document for an evidence slot; a user confirmation records a
 declaration and does not grant approval. See [package evidence requirements](PACKAGE_REQUIREMENTS.md).
+
+### Review a saved package revision
+
+Select a saved package revision, open **Review**, and choose **New review copy**.
+The review stays tied to the captured members, original files, templates and
+retained output of that revision. Review the included content and choose
+**Download review copy**. Reviewers use **Import package reviewer copy** in
+Packages to open it in their workspace. Use **Import package feedback return**
+in the source package to review returned comments or proposed changes against the
+captured revision before applying them. Open a saved review from **Review copies**
+to continue after reloading. The package owner can end and reopen a review.
 
 ### Send an encrypted action package
 
