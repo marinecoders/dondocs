@@ -18,11 +18,12 @@ async function packages(page: Page, name?: string) {
   await expandPackageTools(dialog);
   return dialog;
 }
-async function downloadWord(page: Page, dialog: Locator, path: string) {
+async function downloadWord(page: Page, dialog: Locator, path: string, reviewedOriginal?: string) {
   const word = await packageTool(dialog, 'Word package delivery');
   await word.getByRole('button', { name: 'Review Word package', exact: true }).click();
   // Captured PDFs need asynchronous text-layer privacy checks before review.
   await expect(word.getByRole('checkbox', { name: /^I reviewed/ })).toBeVisible({ timeout: 30_000 });
+  if (reviewedOriginal) await expect(word.getByText(reviewedOriginal, { exact: false }).first()).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).include('[aria-label="Word package delivery"]').analyze();
   expect(accessibility.violations).toEqual([]);
   await word.getByRole('checkbox', { name: /^I reviewed/ }).check();
@@ -229,24 +230,32 @@ test('Word review blocks disallowed emitted native text before approval and pres
   await expect(page.getByRole('textbox', { name: 'Paragraph 1', exact: true })).toHaveText('SECRET');
 });
 
-for (const asset of ['figure', 'enclosure'] as const) test(`clean Word ZIP excludes retained inactive ${asset} sidecars`, async ({ page }, info) => {
+for (const scenario of ['inactive-figure', 'executive-enclosure', 'executive-without-enclosure'] as const) test(`clean Word ZIP reflects the active originals for ${scenario}`, async ({ page }, info) => {
   await page.addInitScript(() => { localStorage.setItem('browser-test-visitor', 'returning'); });await page.goto('/');
-  const images = await docxImageFixture(), pdf = await PDFDocument.create();pdf.addPage().drawText('Inactive retained original');
-  const bytes = Buffer.from(await pdf.save()), baseline = buildBaseline(asset === 'figure' ? 'naval_letter' : 'executive_correspondence');
-  const draft = { ...baseline, documentCategory: 'correspondence', documentMode: asset === 'figure' ? 'custom' : 'compliant',
-    formData: { ...baseline.formData, subject: 'FICTIONAL INACTIVE WORD SIDECAR' },
-    paragraphs: [{ text: 'Ordinary captured body text.', level: 0, ...(asset === 'figure' ? { figure: { name: 'SSN 123-45-6789.png', type: 'image/png', data: images.figure.toString('base64') } } : {}) }],
-    enclosures: asset === 'enclosure' ? [{ title: 'Inactive annex', hasFile: true, file: { name: 'SSN 123-45-6789.pdf', size: bytes.length, data: bytes.toString('base64') } }] : [], references: [] };
-  await page.getByLabel('Import draft file').setInputFiles({ name: 'inactive-sidecar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft)) });
+  const hasFigure = scenario === 'inactive-figure', hasEnclosure = scenario === 'executive-enclosure';
+  const images = await docxImageFixture(), pdf = await PDFDocument.create();pdf.addPage().drawText('Captured example annex');
+  const bytes = Buffer.from(await pdf.save()), baseline = buildBaseline(hasFigure ? 'naval_letter' : 'executive_correspondence');
+  const enclosureName = 'Practice annex.pdf';
+  const draft = { ...baseline, documentCategory: 'correspondence', documentMode: hasFigure ? 'custom' : 'compliant',
+    formData: { ...baseline.formData, subject: 'FICTIONAL WORD ORIGINALS' },
+    paragraphs: [{ text: 'Ordinary captured body text.', level: 0, ...(hasFigure ? { figure: { name: 'SSN 123-45-6789.png', type: 'image/png', data: images.figure.toString('base64') } } : {}) }],
+    enclosures: hasEnclosure ? [{ title: 'Practice annex', hasFile: true, file: { name: enclosureName, size: bytes.length, data: bytes.toString('base64') } }] : [], references: [] };
+  await page.getByLabel('Import draft file').setInputFiles({ name: 'word-originals.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft)) });
   await page.getByRole('button', { name: 'Open as new document', exact: true }).click();
-  const dialog = await packages(page);await dialog.getByRole('textbox', { name: 'Package name', exact: true }).fill('Inactive Word asset review');
+  const dialog = await packages(page);await dialog.getByRole('textbox', { name: 'Package name', exact: true }).fill('Word original review');
   await dialog.getByRole('button', { name: 'Create package', exact: true }).click();
   await capturePackageDocument(dialog);
-  await expect((await packageHeading(dialog, '1. FICTIONAL INACTIVE WORD SIDECAR'))).toBeVisible();
-  const zip = await downloadWord(page, dialog, info.outputPath(`inactive-${asset}-word.zip`));
+  await expect((await packageHeading(dialog, '1. FICTIONAL WORD ORIGINALS'))).toBeVisible();
+  const zip = await downloadWord(page, dialog, info.outputPath(`${scenario}-word.zip`), hasEnclosure ? enclosureName : undefined);
   const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
-  expect(manifest.files.map((file: { kind: string }) => file.kind)).toEqual(['editable-docx']);
-  expect(Object.keys(zip.files).some(path => path.includes('/original/'))).toBe(false);
+  expect(manifest.files.map((file: { kind: string }) => file.kind).sort()).toEqual(hasEnclosure ? ['editable-docx', 'original'] : ['editable-docx']);
+  const originals = Object.keys(zip.files).filter(path => path.includes('/original/') && !zip.files[path].dir);
+  expect(originals).toHaveLength(Number(hasEnclosure));
+  if (hasEnclosure) {
+    const entry = manifest.files.find((file: { kind: string }) => file.kind === 'original');
+    expect(entry).toMatchObject({ name: enclosureName, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+    expect(await zip.file(entry.path)!.async('nodebuffer')).toEqual(bytes);
+  }
   const docx = await JSZip.loadAsync(await zip.file(manifest.mainDocument)!.async('uint8array'));
   expect(await docx.file('word/document.xml')!.async('string')).toContain('Ordinary captured body text.');
 });

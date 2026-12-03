@@ -30,6 +30,10 @@ test('edits directive formats through correspondence', async ({ page }) => {
   await page.getByRole('option', { name: 'Change Transmittal', exact: true }).click();
   await expect(page.getByText('Attach the approved, already numbered replacement pages', { exact: false })).toBeVisible();
   await expect(page.getByText('SECNAV requires 12-point Courier New', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: /^Download PDF(?:\s|$)/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Download Word (.docx)', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('note').filter({ hasText: 'Compliant SECNAV issuance requires fixed-layout PDF' })).toBeVisible();
 });
 
 test('restores the naval letter font in PDF and Word after editing a Courier directive', async ({ page }, info) => {

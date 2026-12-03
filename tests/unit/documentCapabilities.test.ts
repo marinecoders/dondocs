@@ -20,6 +20,13 @@ it.each(['compliant', 'custom'] as const)('supports correspondence PDF, DOCX, pr
     expect(resolveCapabilities({ ...letter, documentMode }, request)).toMatchObject(request.target === 'docx' ? { status: 'partial', reason: 'word-pdf-features' } : { status: 'supported' });
   }
 });
+it.each(['secnav_instruction', 'secnav_notice', 'change_transmittal'])('requires PDF for %s issuance and offers Word in Custom mode', docType => {
+  const subject = { ...letter, docType };
+  expect(resolveCapabilities(subject, pdf).status).toBe('supported');
+  expect(resolveCapabilities(subject, word)).toMatchObject({ status: 'unsupported', reason: 'fixed-layout-directive' });
+  expect(resolveCapabilities(subject, { operation: 'export', target: 'tex' })).toMatchObject({ status: 'unsupported', reason: 'fixed-layout-directive' });
+  expect(resolveCapabilities({ ...subject, documentMode: 'custom' }, word).status).toBe('partial');
+});
 it.each(['sl3', 'sl4', 'i_type', 'tm_ietm_front_matter', 'technical_volume'])('offers PDF and native DOCX for %s', docType => {
   expect(resolveCapabilities({ ...letter, docType }, pdf).status).toBe('supported');
   expect(resolveCapabilities({ ...letter, docType }, word)).toMatchObject({ status: 'partial', reason: 'word-publication-features' });

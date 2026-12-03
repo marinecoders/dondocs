@@ -24,7 +24,7 @@ const lines = [
   '| not-ready | A required form definition has not loaded successfully. |',
   '| invalid-data | The request, document type, mode or form definition is invalid or mismatched. |', '',
   'The table uses recognized document types and a valid loaded definition for the configured-form example. It therefore shows supported, partial or unsupported, rather than transient load or validation states.', '',
-  'Compliant and Custom are application modes. Both have the same operation availability; their letter and memorandum content controls differ in the final table. Neither mode certifies regulatory compliance.', '',
+  'Compliant and Custom are application modes. Where output availability differs, the table shows the status in each mode. The final table lists letter and memorandum content controls. Neither mode certifies regulatory compliance.', '',
   '## Available operations', '',
   '| Document | ' + columns.map(([label]) => label).join(' | ') + ' |',
   '|---|' + columns.map(() => '---|').join(''),
@@ -32,13 +32,11 @@ const lines = [
 function addRow(label: string, subject: CapabilitySubject) {
   const statuses = columns.map(([, request]) => resolveCapabilities(subject, request).status);
   const customStatuses = columns.map(([, request]) => resolveCapabilities({ ...subject, documentMode: 'custom' }, request).status);
-  if (statuses.some((status, index) => status !== customStatuses[index])) {
-    throw new Error(`Document modes differ in availability; document both modes: ${label}`);
-  }
-  if (statuses.some(status => status === 'invalid-data' || status === 'not-ready')) {
+  if ([...statuses, ...customStatuses].some(status => status === 'invalid-data' || status === 'not-ready')) {
     throw new Error(`Invalid capability documentation example: ${label}`);
   }
-  lines.push('| ' + label + ' | ' + statuses.join(' | ') + ' |');
+  const cells = statuses.map((status, index) => status === customStatuses[index] ? status : `${status} in Compliant / ${customStatuses[index]} in Custom`);
+  lines.push('| ' + label + ' | ' + cells.join(' | ') + ' |');
 }
 for (const docType of Object.keys(DOC_TYPE_CONFIG)) {
   addRow(DOC_TYPE_LABELS[docType] ?? docType, { kind: 'correspondence', docType, documentMode: 'compliant' });
@@ -61,6 +59,7 @@ addRow('Configured form (valid definition loaded)', {
 lines.push('', '## Partial operations and readiness', '',
   '- Word embeds one PNG signature image in supported correspondence and PNG/JPEG figures in business letters. Dual-signer documents require explicit junior or senior image assignment; the other block stays unsigned. Information-memorandum images appear with the FROM sender. Those two image placements are Word-only. Reference titles with safe URLs remain linked in Word; the hyperlink checkbox controls PDF links separately. PDF enclosure pages stay separate by default; browser Word export can optionally include them as page images. Certificate signatures and interactive PDF fields remain in the originals. Word and PDF use separate layout engines; pagination can differ.',
   '- SL-3, SL-4, I-Type instructions, TM/IETM front matter and Technical Volumes export editable Word files. Use PNG or JPEG for figures in Word. Stock-list front-matter entries and Technical Volume contents link to their headings. Those entries omit page numbers. Check publication layout in the receiving Word environment before release.',
+  '- SECNAV Instructions, SECNAV Notices and Change Transmittals use fixed-layout PDF in Compliant mode so DonDocs can verify the page limit. Custom mode also offers editable Word and LaTeX drafts. Use PDF to deliver change-transmittal replacement pages with their original numbering.',
   '- Normal TeX downloads contain configuration fragments, including distribution and copy-to content. They need templates and assets to form a standalone project. Flat TeX is the Pandoc input dialect.',
   '- Share links transfer a draft snapshot, including retained fields that may not appear in the current rendered format. Current native handoffs include required attachments and signature images; configured-form handoffs include exact blank template pages. Copies beyond the reliable link limit use encrypted files. Older links may require separately available assets. Review the [sharing workflow](USER_GUIDE.md#password-protected-sharing) before transfer.',
   '- Configured forms must load a valid, matching definition with a SHA-256 checksum for every template page before preview, PDF export, or sharing. Missing or failed definition loads report not-ready; invalid definitions report invalid-data. Configured-form batches support text, identifier, date, decimal, boolean, single-choice and multiple-selection fields. Multiple selections use reviewed JSON arrays of option IDs or unique labels. Repeating groups use reviewed JSON arrays of typed row objects, limited by printed capacity and documented row/input budgets; signing fields stay blank. Each job retains its exact definition and verified template pages before rendering.',

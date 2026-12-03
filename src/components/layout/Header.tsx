@@ -416,6 +416,9 @@ export function Header({
                   {output.word.status === 'partial' && <div role="note" className="max-w-64 px-2 py-1 text-xs text-muted-foreground">{output.word.message}</div>}
                 </>
               )}
+              {output.word.status === 'unsupported' && output.word.reason === 'fixed-layout-directive' && (
+                <div role="note" className="max-w-64 px-2 py-1 text-xs text-muted-foreground">{output.word.message}</div>
+              )}
               {capabilityAvailable(output.configuration) && <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onDownloadTex} className="text-muted-foreground">

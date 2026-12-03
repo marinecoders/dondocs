@@ -7,6 +7,13 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.437]
+
+### Fixed
+
+- Show directive export actions supported by the selected mode and describe Standard Memorandum routing in both output formats.
+- Update the guidance for offline form restore and package review rounds.
+
 ## [1.3.436]
 
 ### Fixed

@@ -3,6 +3,7 @@ import type { DocumentSnapshot } from '@/stores/historyStore';
 import { DOC_TYPE_CONFIG, FORM_TYPE_LABELS, type DocumentMode } from '@/types/document';
 import { compileFormDefinition } from '@/services/forms/model';
 import { copyCapturedSession, type CapturedDocument } from './capturedDocument';
+import { isSecnavDirective } from './directiveFormats';
 
 export type CapabilityRequest =
   | { readonly operation: 'export'; readonly target: 'pdf' | 'docx' | 'tex'; readonly texMode?: 'configuration' | 'flat' }
@@ -22,7 +23,7 @@ export type CapabilitySubject = { readonly documentMode: DocumentMode } & (
 export type CapabilityReason =
   | 'invalid-request' | 'invalid-subject' | 'invalid-mode' | 'unknown-document-type' | 'unknown-form-type'
   | 'definition-not-loaded' | 'definition-load-failed' | 'invalid-definition' | 'definition-mismatch'
-  | 'pdf-only' | 'word-pdf-features' | 'word-publication-features' | 'configured-form-batch' | 'tex-configuration-only' | 'share-separate-assets';
+  | 'pdf-only' | 'fixed-layout-directive' | 'word-pdf-features' | 'word-publication-features' | 'configured-form-batch' | 'tex-configuration-only' | 'share-separate-assets';
 
 export type CapabilityResult =
   | { readonly status: 'supported' }
@@ -52,6 +53,9 @@ export function resolveCapabilities(subject: CapabilitySubject, request: Capabil
   if (subject.kind === 'correspondence') {
     if (typeof subject.docType !== 'string' || !Object.hasOwn(DOC_TYPE_CONFIG, subject.docType)) {
       return result('invalid-data', 'unknown-document-type', 'Choose a supported document type.');
+    }
+    if (subject.documentMode === 'compliant' && isSecnavDirective(subject.docType) && request.operation === 'export' && request.target !== 'pdf') {
+      return result('unsupported', 'fixed-layout-directive', 'Compliant SECNAV issuance requires fixed-layout PDF so DonDocs can verify the page limit. Use Custom mode for an editable draft in Word or LaTeX.');
     }
     if (DOC_TYPE_CONFIG[subject.docType].publication) {
       if (request.target === 'tex' && request.operation === 'export' && request.texMode === 'flat') {

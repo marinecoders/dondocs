@@ -66,6 +66,12 @@ describe('the published schema', () => {
     expect(Object.keys(item.items.properties).sort()).toEqual(['letter', 'title', 'url']);
   });
 
+  it('publishes Standard Memorandum ATTN and THROUGH for PDF and DOCX', () => {
+    const properties = z.toJSONSchema(letterSchema).properties!;
+    expect(properties.attnLine).toMatchObject({ description: expect.stringContaining('ATTN line in PDF and DOCX') });
+    expect(properties.throughLine).toMatchObject({ description: expect.stringContaining('THROUGH line printed in capitals in PDF and DOCX') });
+  });
+
   it('accepts only a letter for a reference letter', () => {
     // The letter is placed in the .tex verbatim by the generator.
     for (const letter of ['a', 'z', 'aa']) {
