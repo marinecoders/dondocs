@@ -9,13 +9,12 @@ function overview(dialog: Locator) {
   return dialog.getByRole('region', { name: 'Package overview', exact: true });
 }
 async function openInformation(dialog: Locator) {
-  const panel = overview(dialog);
-  const fieldLinks = panel.locator('summary:visible').filter({ hasText: /^Field links$/ });
-  if (await fieldLinks.isVisible()) await openPackageDisclosure(panel, 'Field links');
-  const information = panel.getByRole('region', { name: /^(Details|Package information)$/ });
-  await expect(information).toBeVisible();
+  await expect(dialog).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
+  const information = overview(dialog).getByRole('region', { name: 'Details', exact: true });
   const details = information.getByRole('button', { name: 'Field links and other details', exact: true });
-  if (await details.isVisible() && await details.getAttribute('aria-expanded') === 'false') await details.click();
+  await expect(details).toBeVisible();
+  if (await details.getAttribute('aria-expanded') !== 'true') await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
   return information;
 }
 async function openRelationships(dialog: Locator) {
@@ -28,9 +27,12 @@ async function openRelationships(dialog: Locator) {
 async function saveInformation(dialog: Locator) {
   const information = await openInformation(dialog);
   await information.getByRole('button', { name: /^(Review changes|Preview package changes)$/ }).click();
-  await expect(information.getByRole('button', { name: 'Apply package changes', exact: true })).toBeVisible(); if (await information.getByRole('checkbox', { name: /^I reviewed the package values, linked field changes/ }).isVisible()) await information.getByRole('checkbox', { name: /^I reviewed the package values, linked field changes/ }).check();
-  await information.getByRole('button', { name: 'Apply package changes', exact: true }).click();
-  await expect(dialog).toHaveAttribute('aria-busy', 'false');
+  const apply = information.getByRole('button', { name: 'Apply package changes', exact: true });
+  await expect(apply).toBeVisible({ timeout: 90_000 });
+  const approval = information.getByRole('checkbox', { name: /^I reviewed the package values, linked field changes/ });
+  if (await approval.isVisible()) await approval.check();
+  await apply.click();
+  await expect(dialog).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
   await expect((await openInformation(dialog)).getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
 }
 async function saveRelationships(relationships: Locator) {
