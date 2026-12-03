@@ -61,6 +61,18 @@ for (const [theme, width] of [['light', 1440], ['dark', 390], ['classic', 1024]]
     await page.reload();
     await expect(page.getByLabel('Volume title', { exact: true })).toHaveValue('SYNTHETIC EDITED VOLUME');
     await expect(page.getByLabel('Chapter 1 title', { exact: true })).toHaveValue('Maintenance');
+
+    // Reload restores the editor before the typesetter is ready to export.
+    const previewButton = page.getByRole('button', { name: 'Preview', exact: true });
+    const mobilePreview = await previewButton.getAttribute('aria-haspopup') === 'dialog';
+    const preview = mobilePreview ? page.getByRole('dialog', { name: 'PDF preview', exact: true }) : page.locator('.workspace-preview');
+    if (mobilePreview || await previewButton.getAttribute('aria-pressed') !== 'true') await previewButton.click();
+    await expect(preview.locator('[data-pdf-layer="active"] canvas').first()).toBeVisible({ timeout: 60_000 });
+    if (mobilePreview) {
+      await preview.getByRole('button', { name: 'Close preview', exact: true }).click();
+      await expect(preview).toBeHidden();
+    }
+
     const bytes = await signingPdfDownload(page, info.project.name, async () => {
       await page.getByRole('button', { name: 'Download', exact: true }).click();
       await page.getByRole('menuitem', { name: /^Download PDF/ }).click();
