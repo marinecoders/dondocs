@@ -42,6 +42,27 @@ describe.skipIf(!hasPandoc)('companion Word classification banners', () => {
     }
     expect(xml).toContain('Training paragraph 25.');
   });
+
+  it.each(['cui', 'unclassified'] as const)('adds the designation to the first footer for %s correspondence with CUI portions', async level => {
+    const input: LetterInput = {
+      docType: 'naval_letter', subject: 'DESIGNATION INDICATOR PAGE EXERCISE',
+      classification: { level, pocEmail: 'training@example.com', cui: { controlledBy: 'Training & Records <Office>', category: 'PRVCY', dissemination: 'FEDCON' } },
+      paragraphs: Array.from({ length: 28 }, (_, index) => ({ text: `DESIG${index} Synthetic body paragraph with a portion marking.`, portionMarking: 'CUI' })),
+    };
+    const zip = await JSZip.loadAsync(await renderDocx(input));
+    const first = await zip.file('word/footer1.xml')!.async('string');
+    const continuation = await zip.file('word/footer2.xml')!.async('string');
+    const body = await zip.file('word/document.xml')!.async('string');
+    const lines = ['Controlled by: Training &amp; Records &lt;Office&gt;', 'CUI Category: PRVCY', 'Limited Dissemination Control: FEDCON', 'POC: training@example.com'];
+    for (const line of lines) {
+      expect(first).toContain(line);
+      expect(continuation).not.toContain(line);
+      expect(body).not.toContain(line);
+    }
+    for (const part of ['header1', 'header2', 'footer1', 'footer2']) {
+      expect(await zip.file(`word/${part}.xml`)!.async('string')).toContain('<w:t>CUI</w:t>');
+    }
+  });
 });
 
 it.each([renderPdf, renderDocx])('rejects unrecognized CUI controls before invoking the companion renderer', async render => {

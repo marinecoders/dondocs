@@ -10,7 +10,7 @@ import { pageStartNumber } from '@/lib/endorsement';
 import { directiveContinuation } from '@/lib/directiveFormats';
 import { resolveContinuationSubject, usesBasicLetterContinuation } from '@/lib/pageNumbering';
 import { formatParagraphIndents } from '@/services/docx/paragraphIndents';
-import { formatPageFurniture, getClassificationMarking } from '@/services/docx/pageFurniture';
+import { cuiDesignationLines, formatPageFurniture, getClassificationMarking } from '@/services/docx/pageFurniture';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
 import { normalizeCuiRegistryMarkings } from '@/lib/cuiRegistryMarkings';
 import { correspondencePortions } from '@/lib/renderedDocument';
@@ -89,7 +89,8 @@ export async function renderDocx(
 ): Promise<Uint8Array> {
   if (input.wordEnclosurePages) throw new Error('PDF enclosure page images in Word require the browser renderer. Deliver unchanged originals separately.');
   const store = toStore(input, defaults);
-  if (deriveOverallClassLevel(store.formData.classLevel, correspondencePortions(store)) === 'cui') {
+  const level = deriveOverallClassLevel(store.formData.classLevel, correspondencePortions(store));
+  if (level === 'cui') {
     store.formData = normalizeCuiRegistryMarkings(store.formData);
   }
   if (isTechnicalPublication(store.docType)) {
@@ -107,7 +108,7 @@ export async function renderDocx(
     return new Uint8Array(await result.arrayBuffer());
   }
   const media = await prepareDocxImages(store, async id => Buffer.from(attachment(input, id).dataBase64, 'base64'));
-  const tex = generateFlatLatex(store as never);
+  const tex = generateFlatLatex(store as never, level);
   const config = DOC_TYPE_CONFIG[store.docType];
   const fontSize = store.formData.fontSize || '12pt';
   const fontSizePt = parseInt(fontSize, 10) || 12;
@@ -166,7 +167,7 @@ export async function renderDocx(
     const tables = store.paragraphs.flatMap(paragraph => paragraph.bodyTable ? [paragraph.bodyTable] : []);
     const stock = correspondenceStationery(store.docType, store.formData);
     const formatted = await (stock.small ? formatSmallStationery(indented, stock, tables) : formatBodyTables(indented, tables));
-    const marking = getClassificationMarking(deriveOverallClassLevel(store.formData.classLevel, store.paragraphs), store.formData.customClassification);
+    const marking = getClassificationMarking(level, store.formData.customClassification);
     // Wire headers last: their section references must precede page geometry.
     const businessIdentification = businessLetterContinuation(store.docType, store.formData);
     const pageNumbering = store.formData.pageNumbering;
@@ -174,6 +175,7 @@ export async function renderDocx(
     const basicLetter = usesBasicLetterContinuation(store.docType);
     return formatPageFurniture(formatted, {
       marking, businessIdentification, wantsPageNumbers, pageNumbering, basicLetter,
+      cuiDesignation: cuiDesignationLines(store.formData, level),
       repeatSubject: resolveContinuationSubject(store.docType, undefined, store.formData.showSubjectOnContinuation),
       firstPageSeal: basicLetter && usesLetterhead && letterheadMode === 'full',
       directiveContinuation: directiveContinuation(store.docType, store.formData),

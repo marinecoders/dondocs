@@ -318,6 +318,7 @@ export interface DocxConversionOptions {
   fontSize?: string;
   classLevel?: string;
   customClassification?: string;
+  cuiDesignation?: PageFurniture['cuiDesignation'];
   /** Repeat "Subj:" at the top of pages 2+ — SECNAV M-5216.5 ¶7-16. */
   showSubjectOnContinuation?: boolean;
   businessIdentification?: PageFurniture['businessIdentification'];
@@ -350,6 +351,7 @@ export async function postProcessDocx(
     stationerySize,
     classLevel,
     customClassification,
+    cuiDesignation,
     showSubjectOnContinuation,
     businessIdentification,
     directiveContinuation,
@@ -625,6 +627,7 @@ export async function postProcessDocx(
     xml = await applyPageFurniture(zip, xml, {
       basicLetter, firstPageSeal,
       marking: classMarking,
+      cuiDesignation,
       continuationSubject,
       businessIdentification,
       directiveContinuation,
