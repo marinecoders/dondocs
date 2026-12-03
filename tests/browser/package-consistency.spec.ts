@@ -3,19 +3,13 @@ import { replaceInputText } from '../_helpers/replaceInputText';
 import { blockedPackagePdf, choosePackage, openPackageDisclosure, openPackageWorkspace, packageSection, packageVersion, preparePackageExport, selectedPackageRevision } from './_helpers/packageWorkspace';
 import { expect, test, type Locator } from '@playwright/test';
 
-test.use({ serviceWorkers: 'block', actionTimeout: 15_000 });
+test.use({ serviceWorkers: 'block', trace: 'retain-on-first-failure', actionTimeout: 15_000 });
 test.setTimeout(180_000);
 function overview(dialog: Locator) {
   return dialog.getByRole('region', { name: 'Package overview', exact: true });
 }
-async function openInformation(dialog: Locator) {
-  await expect(dialog).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
-  const information = overview(dialog).getByRole('region', { name: 'Details', exact: true });
-  const details = information.getByRole('button', { name: 'Field links and other details', exact: true });
-  await expect(details).toBeVisible();
-  if (await details.getAttribute('aria-expanded') !== 'true') await details.click();
-  await expect(details).toHaveAttribute('aria-expanded', 'true');
-  return information;
+function packageDetails(dialog: Locator) {
+  return overview(dialog).getByRole('region', { name: 'Details', exact: true });
 }
 async function openRelationships(dialog: Locator) {
   const advanced = await openPackageDisclosure(overview(dialog), 'Advanced');
@@ -25,7 +19,7 @@ async function openRelationships(dialog: Locator) {
   return relationships;
 }
 async function saveInformation(dialog: Locator) {
-  const information = await openInformation(dialog);
+  const information = packageDetails(dialog);
   await information.getByRole('button', { name: /^(Review changes|Preview package changes)$/ }).click();
   const apply = information.getByRole('button', { name: 'Apply package changes', exact: true });
   await expect(apply).toBeVisible({ timeout: 90_000 });
@@ -33,7 +27,7 @@ async function saveInformation(dialog: Locator) {
   if (await approval.isVisible()) await approval.check();
   await apply.click();
   await expect(dialog).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
-  await expect((await openInformation(dialog)).getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
+  await expect(information.getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
 }
 async function saveRelationships(relationships: Locator) {
   await relationships.getByRole('button', { name: 'Review relationship changes', exact: true }).click();
@@ -51,7 +45,10 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await page.goto('/');
   let dialog = await openPackageWorkspace(page);
   await importSavedRequest(dialog);
-  const information = await openInformation(dialog);
+  const information = packageDetails(dialog);
+  const fieldLinks = information.getByRole('button', { name: 'Field links and other details', exact: true });
+  await expect(fieldLinks).toHaveAttribute('aria-expanded', 'false');
+  await fieldLinks.press('Enter');
   await expect(information.getByLabel('Value label 1', { exact: true })).toBeVisible();
   const first = await information.getByLabel(/^Value label \d+$/).count() + 1;
   for (const [offset, label, value] of [[0, 'Start date', '2026-11-19'], [1, 'End date', '2026-11-17']] as const) {
@@ -112,7 +109,10 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await expect(relationships.getByRole('textbox', { name: 'Relationship label 1' })).toBeDisabled();
   await packageVersion(dialog, exceptionRevision);
   await expect(dialog).toHaveAttribute('data-revision-id', exceptionRevision);
-  const startDate = (await openInformation(dialog)).getByLabel(`Value ${first}`, { exact: true });
+  const editDetails = information.getByRole('button', { name: 'Edit details', exact: true });
+  await expect(editDetails).toBeEnabled();
+  await editDetails.press('Enter');
+  const startDate = information.getByLabel('Start date', { exact: true });
   await expect(startDate).toHaveValue('2026-11-19');
   await replaceInputText(startDate, '2026-11-20');
   await saveInformation(dialog);
