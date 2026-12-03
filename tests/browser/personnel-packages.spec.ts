@@ -125,10 +125,14 @@ test('opens the official COLA form in the package editor', async ({ page }) => {
   await expect(editor.locator('[data-pdf-layer="active"] canvas').first()).toBeVisible();
 });
 
-test('opens the saved Okinawa filing guide inside a TLA claim', async ({ page }) => {
+test('opens the saved Okinawa filing guide inside a TLA claim', async ({ page }, info) => {
   const workspace = await startPackage(page, 'Okinawa TLA claim');
-  await workspace.getByRole('button', { name: /Okinawa TLA - Arrival and departure filing guides/ }).click();
+  const guides = workspace.getByRole('region', { name: 'Blank forms and guides', exact: true });
+  await guides.locator('summary').click();
+  await guides.getByRole('button', { name: /Okinawa TLA - Arrival and departure filing guides/ }).click();
   const reader = page.getByRole('dialog', { name: /Okinawa TLA - Arrival and departure filing guides/ });
   await expect(reader.locator('canvas').first()).toBeVisible();
-  await expect(reader.getByRole('button', { name: 'Download original' })).toBeVisible();
+  const downloaded = await downloadBrowserPdf(page, info.project.name, () => reader.getByRole('button', { name: 'Download original' }).click(),
+    /^Okinawa[ _]TLA[ _]-[ _]Arrival[ _]and[ _]departure[ _]filing[ _]guides\.pdf$/);
+  expect(downloaded).toEqual(await readFile('public/templates/references/okinawa-tla/2022-2023/guide.pdf'));
 });
