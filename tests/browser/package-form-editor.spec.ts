@@ -1,6 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { expect, test, type BrowserContext, type Page, type Locator } from '@playwright/test';
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { capturePackageDocument } from '../_helpers/capturePackageDocument';
 import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
 
@@ -86,7 +87,10 @@ async function injectPackageWriteFailure(context: BrowserContext) {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, ...args) {
       const request = put.call(this, value, ...args);
-      if (sessionStorage.getItem('test-fail-package-write') && value?.key?.startsWith('action-package:')) this.transaction.abort();
+      if (sessionStorage.getItem('test-fail-package-write') && value?.key?.startsWith('action-package:')) {
+        this.transaction.abort();
+        sessionStorage.setItem('test-aborted-package-write', value.key);
+      }
       return request;
     };
   });
@@ -200,8 +204,11 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await expect(picker).toHaveValue(second, { timeout: 30_000 });
   await expect(remarks).toHaveValue('Second member only', { timeout: 30_000 });
   await page.evaluate(() => sessionStorage.setItem('test-fail-package-write', '1'));
-  await remarks.fill('Recover this exact input');
+  await replaceInputText(remarks, 'Recover this exact input');
+  await expect(editor.getByText('Unsaved changes', { exact: true })).toBeVisible();
   await picker.selectOption(first);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-aborted-package-write')))
+    .toMatch(/^action-package:/);
   await expect(editor.getByRole('button', { name: 'Retry save' })).toBeVisible({ timeout: 30_000 });
   await expect(picker).toHaveValue(second);
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
