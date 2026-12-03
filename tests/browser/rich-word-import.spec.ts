@@ -263,13 +263,24 @@ test(`a real DonDocs ${department} Word export round trips without duplicating l
   });
   const archive = await JSZip.loadAsync(word, { checkCRC32: true });
   const document = new DOMParser().parseFromString(await archive.file('word/document.xml')!.async('string'), 'text/xml');
+  const relationshipNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const headerReference = Array.from(document.getElementsByTagNameNS(WORD_NS, 'headerReference'))
+    .find(reference => reference.getAttributeNS(WORD_NS, 'type') === 'first');
+  expect(headerReference).toBeDefined();
+  const relationships = new DOMParser().parseFromString(await archive.file('word/_rels/document.xml.rels')!.async('string'), 'text/xml');
+  const headerTarget = Array.from(relationships.getElementsByTagNameNS('http://schemas.openxmlformats.org/package/2006/relationships', 'Relationship'))
+    .find(relationship => relationship.getAttribute('Id') === headerReference!.getAttributeNS(relationshipNs, 'id'));
+  expect(headerTarget?.getAttribute('Type')).toBe(`${relationshipNs}/header`);
+  const headerPath = new URL(headerTarget!.getAttribute('Target')!, 'https://docx.invalid/word/').pathname.slice(1);
+  const header = new DOMParser().parseFromString(await archive.file(headerPath)!.async('string'), 'text/xml');
   // The five native layout tables remain; no second set of gridded body copies.
-  expect(document.getElementsByTagNameNS(WORD_NS, 'tbl').length).toBe(5);
+  expect(document.getElementsByTagNameNS(WORD_NS, 'tbl').length).toBe(4);
+  expect(header.getElementsByTagNameNS(WORD_NS, 'tbl').length).toBe(1);
   const text = Array.from(document.getElementsByTagNameNS(WORD_NS, 't')).map(node => node.textContent ?? '').join(' ');
   expect(text.match(/WORD LAYOUT QUALIFICATION/g)).toHaveLength(1);
   expect(text.match(/REFERENCE0\b/g)).toHaveLength(1);
   expect(text.match(/J\. A\. DOE/g)).toHaveLength(1);
-  expect(text).toContain(department === 'navy' ? 'DEPARTMENT OF THE NAVY' : 'UNITED STATES MARINE CORPS');
+  expect(header.documentElement?.textContent).toContain(department === 'navy' ? 'DEPARTMENT OF THE NAVY' : 'UNITED STATES MARINE CORPS');
   if (department === 'navy') {
     expect(text.match(/COPYTO-TRAINING-RECIPIENT/g)).toHaveLength(1);
     expect(text.match(/DISTRIBUTION-TRAINING-RECIPIENT/g)).toHaveLength(1);
@@ -289,5 +300,13 @@ test(`a real DonDocs ${department} Word export round trips without duplicating l
   }
   await writeFile(info.outputPath('existing-word-roundtrip.docx'), word);
   await writeFile(info.outputPath('existing-word-roundtrip.pdf'), pdf);
+  const preview = page.getByRole('dialog', { name: 'PDF preview', exact: true });
+  if (await preview.isVisible()) await page.getByRole('button', { name: 'Close preview', exact: true }).click();
+  const currentReview = await chooseWord(page, word);
+  await expect(currentReview.getByLabel('Word import notices')).toContainText('referenced first-page Word letterhead');
+  await currentReview.getByRole('button', { name: 'Import into editor', exact: true }).click();
+  await expect(currentReview).toBeHidden({ timeout: 30_000 });
+  const draft = JSON.parse((await download(page, () => actions(page, 'Export draft (.json)'))).toString());
+  expect(draft.formData).toMatchObject({ department, unitLine1: '1ST BATTALION, 6TH MARINES', unitLine2: '2D MARINE DIVISION, II MEF', unitAddress: 'PSC BOX 20123, CAMP LEJEUNE, NC 28542-0123' });
 });
 }

@@ -21,7 +21,7 @@ const schema = sessionSchema.extend({
   formData: sessionSchema.shape.formData.default({}),
   references: sessionSchema.shape.references.default([]),
   copyTos: sessionSchema.shape.copyTos.default([]),
-  enclosures: z.array(sessionSchema.shape.enclosures.element.extend({ fileRef: fileRef.optional() })).default([]),
+  enclosures: z.array(sessionSchema.shape.enclosures.element.extend({ hasFile: z.boolean().optional(), fileRef: fileRef.optional() })).default([]),
   paragraphs: z.array(sessionSchema.shape.paragraphs.element.safeExtend({
     figure: sessionSchema.shape.paragraphs.element.shape.figure.unwrap().extend({ fileRef: fileRef.optional() }).optional(),
   })).default([]),

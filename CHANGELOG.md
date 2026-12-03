@@ -7,6 +7,13 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.430]
+
+### Fixed
+
+- Restore the issuing department, unit and address from the first-page Word letterhead when importing a letter.
+- Allow a Word letter containing both tracked text and an enclosure list to open for review.
+
 ## [1.3.429]
 
 ### Fixed
