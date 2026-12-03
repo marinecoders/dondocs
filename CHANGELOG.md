@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.424]
+
+### Fixed
+
+- Allow authorized Office fonts in production browser and Companion PDF exports.
+
 ## [1.3.423]
 
 ### Fixed

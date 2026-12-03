@@ -34,7 +34,7 @@ export interface EngineAssets {
   templates?: Record<string, string>;
   /** Seal images keyed by bare filename; written under `attachments/`. */
   seals?: Record<string, Uint8Array>;
-  /** Exact operating-system fonts for the optional loopback development server. */
+  /** Exact Office fonts supplied by the configured renderer host. */
   officeFonts?: OfficeFontSource;
 }
 

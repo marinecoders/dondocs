@@ -110,6 +110,7 @@ Set these variables on the server process or in the MCP registration's `env`:
 | `DONDOCS_PORT` | HTTP listener port; `7712`. |
 | `DONDOCS_OUT_ROOT` | Final output directory; `Documents/DonDocs` under the user's home directory. |
 | `DONDOCS_CONFIG` | Defaults file; `~/.dondocs/companion.config.json`. |
+| `DONDOCS_OFFICE_FONT_ASSET_DIR` | Absolute path to a prepared [authorized Office font pack](DEPLOYMENT.md#authorized-office-fonts-for-pdf-export). Chapter 12 PDF rendering reads the pack from disk. |
 | `DONDOCS_RENDER_TIMEOUT_MS` | Positive finite render deadline in milliseconds; `45000`. Invalid values fall back to the default with a diagnostic. |
 | `DONDOCS_APP_URL` | Optional HTTP(S) editor address for MCP browser handoff. Unset in a source launch; the bundle defaults to `https://dondocs.marines.dev`. Clear the bundle setting to disable handoff. |
 

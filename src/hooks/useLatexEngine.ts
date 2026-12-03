@@ -3,7 +3,7 @@ import { debug } from '@/lib/debug';
 import { base64ToUint8Array } from '@/lib/encoding';
 import { LATEX } from '@/lib/constants';
 import { compileDocument, prepareEngine, LatexCompileError, type LatexCompileProfile } from '@/services/latex/renderDocument';
-import { loadLocalOfficeFonts } from '@/services/officeFonts';
+import { loadBrowserOfficeFonts } from '@/services/officeFonts';
 import { htmlResponseIndex } from '@/services/latex/logDiagnostics';
 import { RUNTIME_BASE } from '@/lib/releasePaths';
 
@@ -128,7 +128,7 @@ export function useLatexEngine() {
         throw new Error('PdfTeXEngine not loaded - check if /lib/PdfTeXEngine.js exists');
       }
 
-      const officeFonts = await loadLocalOfficeFonts();
+      const officeFonts = await loadBrowserOfficeFonts();
       debug.log('Engine', 'Initializing LaTeX engine...');
       debug.time('EngineLoad');
       engine = new window.PdfTeXEngine();

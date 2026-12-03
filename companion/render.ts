@@ -18,6 +18,7 @@ import { generateAllLatexFiles } from '@/services/latex/generator';
 import { prepareEngine, compileDocument, LatexCompileError } from '@/services/latex/renderDocument';
 import { createNodeEngine, loadAssets } from './nodeEngine';
 import { toStore, type CompanionDefaults, type LetterInput } from './letterInput';
+import { loadCompanionOfficeFonts } from './officeFonts';
 
 export type { LetterInput } from './letterInput';
 
@@ -55,7 +56,9 @@ export async function renderPdf(
   if (signal?.aborted) { await engine.dispose(); throw new Error('render aborted'); }
   signal?.addEventListener('abort', () => { void engine.dispose(); }, { once: true });
   try {
-    prepareEngine(engine, await loadAssets());
+    const [assets, officeFonts] = await Promise.all([loadAssets(), loadCompanionOfficeFonts(store.docType)]);
+    if (signal?.aborted) throw new Error('render aborted');
+    prepareEngine(engine, { ...assets, officeFonts });
     const generated = generateAllLatexFiles(store);
     const files: Record<string, string | Uint8Array> = { ...generated.texFiles };
     if (generated.signatureImage) files['attachments/signature.png'] = generated.signatureImage;

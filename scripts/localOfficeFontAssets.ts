@@ -24,8 +24,13 @@ export function readLocalOfficeFontAssets(): OfficeFontAssets {
     const face = OFFICE_FONT_FACES.find(entry => entry.program === filename);
     const path = face ? join(directory, face.diskName) : texFile(filename);
     const bytes = readFileSync(path);
-    if (face && fontkit.create(bytes).postscriptName !== face.postScriptName) {
-      throw new Error(`Unexpected PostScript name in ${path}. Expected ${face.postScriptName}.`);
+    if (face) {
+      const font = fontkit.create(bytes);
+      if (font.postscriptName !== face.postScriptName) throw new Error(`Unexpected PostScript name in ${path}. Expected ${face.postScriptName}.`);
+      const permissions = (font as unknown as { 'OS/2'?: { fsType?: { noEmbedding?: boolean; bitmapOnly?: boolean; noSubsetting?: boolean } } })['OS/2']?.fsType;
+      if (!permissions || permissions.noEmbedding || permissions.bitmapOnly || permissions.noSubsetting) {
+        throw new Error(`The outline or subset restrictions in ${path} prevent this PDF embedding profile.`);
+      }
     }
     return [filename, new Uint8Array(bytes)] as const;
   })) as OfficeFontAssets;

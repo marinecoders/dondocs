@@ -32,6 +32,7 @@ export const OFFICE_FONT_FACES = Object.values(families).flatMap(({ name, faces 
 );
 
 export const OFFICE_FONT_URL = '/__local_office_fonts/';
+export const DEPLOYED_OFFICE_FONT_DIRECTORY = '__office_fonts/';
 export const OFFICE_FONT_CONTENT_TYPE = 'application/octet-stream';
 export const OFFICE_FONT_ENCODING = 'office-8r.enc';
 export const OFFICE_FONT_UNICODE = 'office-glyphtounicode.tex';
@@ -61,12 +62,13 @@ export class OfficeFontSource {
   }
 }
 
-let localSource: Promise<OfficeFontSource> | undefined;
+const sources = new Map<string, Promise<OfficeFontSource>>();
 
-export function loadLocalOfficeFonts(): Promise<OfficeFontSource> | undefined {
-  if (!import.meta.env?.DEV || import.meta.env.VITE_LOCAL_OFFICE_FONTS !== '1') return undefined;
-  localSource ??= Promise.all(OFFICE_FONT_FILES.map(async filename => {
-    const response = await fetch(OFFICE_FONT_URL + filename);
+function loadOfficeFonts(directory: string, options?: RequestInit): Promise<OfficeFontSource> {
+  const previous = sources.get(directory);
+  if (previous) return previous;
+  const source = Promise.all(OFFICE_FONT_FILES.map(async filename => {
+    const response = await fetch(directory + filename, options);
     const error = `Could not load local PDF font asset ${filename}.`;
     const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
     if (!response.ok || contentType !== OFFICE_FONT_CONTENT_TYPE) throw new Error(error);
@@ -74,8 +76,23 @@ export function loadLocalOfficeFonts(): Promise<OfficeFontSource> | undefined {
     if (!bytes.byteLength) throw new Error(error);
     return [filename, bytes] as const;
   })).then(entries => new OfficeFontSource(Object.fromEntries(entries) as OfficeFontAssets)).catch(error => {
-    localSource = undefined;
+    sources.delete(directory);
     throw error;
   });
-  return localSource;
+  sources.set(directory, source);
+  return source;
+}
+
+export function loadLocalOfficeFonts(): Promise<OfficeFontSource> | undefined {
+  if (!import.meta.env?.DEV || import.meta.env.VITE_LOCAL_OFFICE_FONTS !== '1') return undefined;
+  return loadOfficeFonts(OFFICE_FONT_URL);
+}
+
+/** Deployment-provided assets live outside the distributed application. */
+export function loadBrowserOfficeFonts(): Promise<OfficeFontSource> | undefined {
+  const local = loadLocalOfficeFonts();
+  if (local || import.meta.env?.VITE_DEPLOYED_OFFICE_FONTS !== '1') return local;
+  const directory = new URL((import.meta.env.BASE_URL || '/') + DEPLOYED_OFFICE_FONT_DIRECTORY, location.href);
+  if (directory.origin !== location.origin) throw new Error('PDF font assets must be served on the application origin.');
+  return loadOfficeFonts(directory.href, { credentials: 'same-origin', redirect: 'error', cache: 'no-store' });
 }
