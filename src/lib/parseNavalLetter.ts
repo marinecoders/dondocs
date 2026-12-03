@@ -345,7 +345,6 @@ function parseTrailingRecipients(lines: string[], label: RegExp): string[] {
   const first = readRecipientListHeading(afterColon(lines[start]).trim());
   if (first.recipient) recipients.push(first.recipient);
   let collecting = first.continuation !== 'forward';
-  let continued = first.continuation === 'continued';
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) {
@@ -356,14 +355,12 @@ function parseTrailingRecipients(lines: string[], label: RegExp): string[] {
       if (!label.test(line)) break;
       const heading = readRecipientListHeading(afterColon(line).trim());
       if (heading.continuation !== 'continued') break;
-      collecting = continued = true;
+      collecting = true;
       if (heading.recipient) recipients.push(heading.recipient);
       continue;
     }
     if (!collecting) continue;
     if (headerLabelOf(line)) break;
-    // PDF extraction puts the running page numeral at the end of a sheet.
-    if (/^\d+$/.test(line) && (continued || i + 1 < lines.length) && !lines[i + 1]?.trim()) continue;
     recipients.push(line);
   }
   return recipients;

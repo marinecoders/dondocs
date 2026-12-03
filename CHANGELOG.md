@@ -11,7 +11,7 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ### Fixed
 
-- Preserve recipients when reimporting continued Distribution or Copy to lists.
+- Preserve recipients when reimporting continued Distribution or Copy to lists and keep page footers out of the recipient fields.
 - Keep a missing Chapter 12 font pack from blocking ordinary browser PDF exports.
 - Preserve a standalone heading’s terminal period in PDF and Word.
 

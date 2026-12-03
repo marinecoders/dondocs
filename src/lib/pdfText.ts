@@ -1,5 +1,6 @@
 import { pdfjs } from 'react-pdf';
 import { HARDENED_PDF_OPTIONS } from '@/components/pdf/pdfConfig';
+import { classificationBannerLevel } from './detectClassification';
 
 /**
  * Extract text from a PDF as ordered lines, in the browser, from the pdf.js
@@ -31,7 +32,9 @@ const LINE_TOLERANCE_RATIO = 0.5;
 
 /** Group positioned fragments on one page into left-to-right lines, top-down.
  *  Exported for unit testing without a live pdf.js document. */
-export function itemsToLines(items: PositionedItem[], keepParagraphGaps = false): string[] {
+export function itemsToLines(
+  items: PositionedItem[], keepParagraphGaps = false, includeLine?: (text: string, baseline: number) => boolean,
+): string[] {
   if (items.length === 0) return [];
   // Top-to-bottom (PDF Y grows upward), then left-to-right within a line.
   const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
@@ -48,7 +51,7 @@ export function itemsToLines(items: PositionedItem[], keepParagraphGaps = false)
       .join('')
       .replace(/\s+/g, ' ')
       .trimEnd();
-    lines.push(line);
+    if (!includeLine || includeLine(line, bucketY)) lines.push(line);
   };
 
   for (let i = 1; i < sorted.length; i++) {
@@ -77,11 +80,27 @@ export async function extractPdfText(
   data: Uint8Array | ArrayBuffer,
   options: { printedSource?: boolean } = {},
 ): Promise<string> {
+  const { body } = await readPdfText(data, options);
+  return body;
+}
+
+/** Retain recognized footer markings for classification without sending them to the letter parser. */
+export function extractPdfLetterText(data: Uint8Array | ArrayBuffer, signal?: AbortSignal) {
+  return readPdfText(data, { separateLetterFooters: true, signal });
+}
+
+async function readPdfText(
+  data: Uint8Array | ArrayBuffer,
+  options: { printedSource?: boolean; separateLetterFooters?: boolean; signal?: AbortSignal },
+): Promise<{ body: string; markings: string }> {
+  options.signal?.throwIfAborted();
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const doc = await pdfjs.getDocument({ data: bytes, ...HARDENED_PDF_OPTIONS }).promise;
   try {
     const pageLines: string[][] = [];
+    const footers = new Set<string>();
     for (let n = 1; n <= doc.numPages; n++) {
+      options.signal?.throwIfAborted();
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
       const items: PositionedItem[] = content.items
@@ -92,12 +111,25 @@ export async function extractPdfText(
           y: it.transform[5],
           height: Math.abs(it.transform[3]) || it.height || 10,
         }));
-      const lines = itemsToLines(items, options.printedSource);
+      const footerBoundary = page.view[1] + 54;
+      const separateFooters = options.separateLetterFooters && page.rotate === 0;
+      const lines = itemsToLines(items, options.printedSource, separateFooters ? (text, baseline) => {
+        // Standard letter body text belongs above the bottom inch. Treat
+        // only recognizable pagination or markings in the footer as furniture.
+        if (baseline > footerBoundary) return true;
+        const line = text.trim();
+        if (classificationBannerLevel(line)) {
+          footers.add(line);
+          return false;
+        }
+        return !/^\d+(?:\s*(?:of|\/)\s*\d+)?$/i.test(line);
+      } : undefined);
       page.cleanup();
-      if (options.printedSource && n === 1 && !lines.some(line => line.trim())) return '';
+      if (options.printedSource && n === 1 && !lines.some(line => line.trim())) return { body: '', markings: '' };
       pageLines.push(lines);
     }
-    return pageLines.map((lines) => lines.join('\n')).join('\n\n').trim();
+    options.signal?.throwIfAborted();
+    return { body: pageLines.map(lines => lines.join('\n')).join('\n\n').trim(), markings: [...footers].join('\n') };
   } finally {
     // Free the worker-side document; a leaked handle keeps the PDF in memory.
     await doc.destroy();
