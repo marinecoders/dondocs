@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { choosePackage, newBlankPackage, openAddDocuments, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
+import { choosePackage, newBlankPackage, openAddDocuments, openPackageDisclosure, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
@@ -17,11 +17,12 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
     await forms.getByRole('button', { name: new RegExp(`^Add ${label}(?: |$)`) }).click();
     await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1);
   }
+  await expect(workspace).toHaveAttribute('aria-busy', 'false');
   await packageSection(workspace, 'Overview');
   const details = workspace.getByRole('region', { name: 'Details', exact: true });
-  await details.getByText('Share Marine details across forms', { exact: true }).click();
+  const links = await openPackageDisclosure(details, 'Share Marine details across forms');
   for (const label of ['1. Page 11', '2. Unit Punishment Book']) {
-    const checkbox = details.getByRole('checkbox', { name: label, exact: true });
+    const checkbox = links.getByRole('checkbox', { name: label, exact: true });
     await expect(checkbox).toBeVisible();
     await checkbox.press('Space');
     await expect(checkbox).toBeChecked();

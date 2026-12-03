@@ -41,7 +41,7 @@ export async function openPackageDisclosure(root: Locator, name: string) {
   const summary = root.locator('summary:visible').filter({ hasText: new RegExp(`^${label}(?:$| · )`) });
   await expect(summary).toBeVisible();
   const disclosure = summary.locator('..');
-  if (!await disclosure.evaluate((node: HTMLDetailsElement) => node.open)) await summary.press('Enter');
+  if (!await disclosure.evaluate((node: HTMLDetailsElement) => node.open)) await summary.click();
   await expect(disclosure).toHaveJSProperty('open', true);
   return disclosure;
 }

@@ -58,6 +58,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     let replacement = await template('2');
     const intake = dialog.getByRole('region', { name: 'Action intake', exact: true }); await expand(intake, 'Use a saved conditional template'); await intake.getByRole('button', { name: 'Load saved conditional templates', exact: true }).click(); await intake.getByRole('combobox', { name: /^Saved conditional template/ }).selectOption(original.id); await intake.getByRole('button', { name: 'Use selected conditional template', exact: true }).click();
     await intake.getByLabel('Package name', { exact: true }).fill('Independently upgraded action'); await intake.getByLabel('Fictional person', { exact: true }).fill('Alex Example'); await intake.getByRole('button', { name: 'Review changes', exact: true }).click(); await intake.getByRole('button', { name: /^(Create package|Apply changes)$/ }).click(); await expect(dialog.getByRole('heading', { name: 'Independently upgraded action', exact: true, level: 1 })).toBeVisible();
+    await expect(dialog).toHaveAttribute('aria-busy', 'false');
     const overview = dialog.getByRole('region', { name: 'Package overview', exact: true });
     const openSharedInformation = async () => (await expand(overview, 'Field links'))
       .getByRole('region', { name: 'Package information', exact: true });

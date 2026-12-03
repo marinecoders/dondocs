@@ -24,11 +24,13 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
   await expect(fields.locator('option')).not.toHaveCount(1);
   await fields.selectOption({ index: 1 });
   const targetLabel = await fields.locator('option:checked').textContent(); expect(targetLabel).toBeTruthy();
-  await review.getByLabel('Form comment reviewer name', { exact: true }).fill('Blair Sample');
-  await review.getByLabel('Form field comment', { exact: true }).fill('Please confirm this exact captured answer.');
+  await replaceInputText(review.getByLabel('Form comment reviewer name', { exact: true }), 'Blair Sample');
+  await replaceInputText(review.getByLabel('Form field comment', { exact: true }), 'Please confirm this exact captured answer.');
+  const postComment = review.getByRole('button', { name: 'Post form field comment', exact: true });
+  await expect(postComment).toBeEnabled();
   await page.keyboard.press('Escape'); await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Continue editing', exact: true })).toBeVisible();
-  await review.getByRole('button', { name: 'Post form field comment', exact: true }).click();
+  await postComment.click();
   await expect(review.locator('article').getByText('Please confirm this exact captured answer.', { exact: false })).toBeVisible();
   await expect(review.locator('article')).toContainText(targetLabel!);
   await dialog.getByRole('button', { name: 'Undo member comment', exact: true }).click();
@@ -75,8 +77,7 @@ async function openWorksheet(dialog: Locator) {
   await dialog.getByRole('navigation', { name: 'Captured review members', exact: true }).getByRole('button', { name: worksheetLabel, exact: true }).click();
   return dialog.getByRole('region', { name: 'Captured form field feedback', exact: true });
 }
-async function proposeField(dialog: Locator, label: string, value: string, author = 'Blair Sample') {
-  const fields = await reviewPanel(dialog, 'Captured form field feedback');
+async function submitFieldProposal(fields: Locator, label: string, value: string, author: string) {
   const field = fields.getByLabel('Reviewed form field', { exact: true });
   const reviewerName = fields.getByLabel('Form comment reviewer name', { exact: true });
   const proposed = fields.getByLabel('Proposed form answer', { exact: true });
@@ -88,9 +89,13 @@ async function proposeField(dialog: Locator, label: string, value: string, autho
   await replaceInputText(proposed, value);
   await expect(submit).toBeEnabled();
   await submit.click();
+}
+async function proposeField(dialog: Locator, label: string, value: string, author = 'Blair Sample') {
+  const fields = await reviewPanel(dialog, 'Captured form field feedback');
+  await submitFieldProposal(fields, label, value, author);
   await expect(fields.locator('article').filter({ hasText: `Proposed: ${value}` })).toBeVisible();
-  await expect(proposed).toHaveValue('');
-  await expect(field).toBeEnabled();
+  await expect(fields.getByLabel('Proposed form answer', { exact: true })).toHaveValue('');
+  await expect(fields.getByLabel('Reviewed form field', { exact: true })).toBeEnabled();
 }
 async function saveDecision(dialog: Locator) {
   const decisions = await reviewPanel(dialog, 'Decide captured form corrections');
@@ -143,10 +148,7 @@ for (const width of [1440, 320]) {
   await packageSection(dialog, 'Review');
     await dialog.getByRole('button', { name: 'New review copy', exact: true }).click(); await openWorksheet(dialog);
     const fields = await reviewPanel(dialog, 'Captured form field feedback');
-    await fields.getByLabel('Reviewed form field', { exact: true }).selectOption({ label: 'Request date' });
-    await fields.getByLabel('Form comment reviewer name', { exact: true }).fill('Blair Sample');
-    await fields.getByLabel('Proposed form answer', { exact: true }).fill('2026-02-30');
-    await fields.getByRole('button', { name: 'Suggest field correction', exact: true }).click();
+    await submitFieldProposal(fields, 'Request date', '2026-02-30', 'Blair Sample');
     await expect(fields.getByRole('alert')).toContainText('Enter a real date');
     await fields.getByRole('button', { name: 'Cancel field correction', exact: true }).click();
     await proposeField(dialog, 'Requester', 'Blair Sample');
