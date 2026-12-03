@@ -16,9 +16,15 @@ export function getClassificationMarking(classLevel?: string, customClassificati
   return map[classLevel] || '';
 }
 
-/** Escape text destined for an XML text node. */
+function isXmlCodePoint(point: number): boolean {
+  return point === 9 || point === 10 || point === 13
+    || point >= 0x20 && point <= 0xD7FF || point >= 0xE000 && point <= 0xFFFD
+    || point >= 0x10000 && point <= 0x10FFFF;
+}
+
+/** Prepare authored text for an XML 1.0 text node. */
 function escapeXmlText(text: string): string {
-  return text
+  return Array.from(text, character => isXmlCodePoint(character.codePointAt(0)!) ? character : '\uFFFD').join('')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
@@ -35,10 +41,7 @@ export function decodeXmlText(s: string): string {
     if (!reference.startsWith('#')) return XML_TEXT_ENTITIES[reference] ?? entity;
     const hexadecimal = reference.startsWith('#x');
     const point = Number.parseInt(reference.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
-    const valid = point === 9 || point === 10 || point === 13
-      || point >= 0x20 && point <= 0xD7FF || point >= 0xE000 && point <= 0xFFFD
-      || point >= 0x10000 && point <= 0x10FFFF;
-    return valid ? String.fromCodePoint(point) : entity;
+    return isXmlCodePoint(point) ? String.fromCodePoint(point) : entity;
   });
 }
 

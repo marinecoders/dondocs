@@ -62,15 +62,16 @@ export async function parseLetterFile(file: File, signal?: AbortSignal): Promise
     result.word = word;
     result.parsed = parsedWordFields(word);
   } else if (pages) {
+    // A later attachment can have its own title. Use the opening sheet to
+    // confirm that an apparent agreement belongs to the imported document.
+    if (result.detection.docType === 'moa' || result.detection.docType === 'mou') {
+      const opening = pages[0]?.lines.map(line => line.text).join('\n');
+      if (opening) result.detection = detectDocumentType(opening);
+    }
     if (result.detection.docType === 'moa' || result.detection.docType === 'mou') {
       const { body: agreementBody, fields, unresolved } = readPdfAgreement(pages);
       result.pdfAgreement = { fields, unresolved };
-      if (agreementBody !== undefined) result.parsed = parseNavalLetter(agreementBody);
-      result.parsed.agreementFields = fields;
-      delete result.parsed.ssic;
-      delete result.parsed.serial;
-      delete result.parsed.date;
-      delete result.parsed.signature;
+      if (agreementBody !== undefined) result.parsed = { ...parseNavalLetter(agreementBody), agreementFields: fields };
     }
     const { copyTos, distributions } = readPdfRecipientLists(pages);
     if (copyTos.length) result.parsed.copyTos = copyTos;

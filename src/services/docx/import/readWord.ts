@@ -94,6 +94,23 @@ function resolveRelationship(target: string, packageXml = false): string {
   return path;
 }
 
+function firstPageHeaderId(body: Element): string | null | undefined {
+  let firstSection: Element | undefined;
+  for (const child of wordChildren(body)) {
+    if (isWord(child, 'sectPr')) firstSection = child;
+    else if (isWord(child, 'p')) {
+      const properties = wordChildren(child, 'pPr')[0];
+      firstSection = properties && wordChildren(properties, 'sectPr')[0];
+    }
+    if (firstSection) break;
+  }
+  if (!firstSection) return;
+  const titlePage = wordChildren(firstSection, 'titlePg')[0];
+  const differentFirst = titlePage && !['0', 'off', 'false'].includes(wordAttribute(titlePage, 'val') ?? '');
+  const references = wordChildren(firstSection, 'headerReference').filter(reference => wordAttribute(reference, 'type') === (differentFirst ? 'first' : 'default'));
+  if (references.length === 1) return [...WORD_REL_NAMESPACES].map(namespace => references[0].getAttributeNS(namespace, 'id')).find(Boolean);
+}
+
 /** Read only bounded package-owned XML and raster media. No remote relationship is fetched. */
 async function readWord(input: Uint8Array, name: string, signal: AbortSignal | undefined, importComments: boolean, legacyInventory = false): Promise<WordImport> {
   if (input.byteLength > WORD_IMPORT_LIMITS.compressedBytes) throw new Error('Word files must be smaller than 20 MB.');
@@ -132,14 +149,22 @@ async function readWord(input: Uint8Array, name: string, signal: AbortSignal | u
   }
   // Headers may legally live outside word/. Inventory their actual package-
   // owned XML as well; an external/non-XML header cannot be assessed offline.
-  const headers = new Map<string, Element>();
+  const openingHeaderId = firstPageHeaderId(body);
+  const checkedParts = new Set<string>();
+  let openingHeader: Element | undefined;
   for (const [id, relation] of relationships) {
+    signal?.throwIfAborted();
     const kind = [...WORD_REL_NAMESPACES].flatMap(namespace => ['header', 'footer'].filter(name => relation.type === `${namespace}/${name}`))[0];
     if (!kind) continue;
     if (relation.external) throw new Error('External Word headers or footers cannot be imported offline.');
-    const part = wordXml(archive.get(resolveRelationship(relation.target, true)), kind);
+    const path = resolveRelationship(relation.target, true);
+    const key = `${kind}:${path}`;
+    const isOpeningHeader = id === openingHeaderId && kind === 'header';
+    if (!isOpeningHeader && checkedParts.has(key)) continue;
+    const part = wordXml(archive.get(path), kind);
     if (!isWord(part.documentElement, kind === 'header' ? 'hdr' : 'ftr')) throw new Error('Unsupported Word header or footer XML.');
-    if (kind === 'header') headers.set(id, part.documentElement);
+    checkedParts.add(key);
+    if (isOpeningHeader) openingHeader = part.documentElement;
   }
   const blocks: WordBlock[] = []; let imageCount = 0, textCharacters = 0, imagePixels = 0, previousLevel = -1, headingLevel = 0;
   const imageBytes = new Map<string, { path: string; bytes: Uint8Array }>();
@@ -255,20 +280,15 @@ async function readWord(input: Uint8Array, name: string, signal: AbortSignal | u
   const retainedText = retained.text;
   const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(byte => byte.toString(16).padStart(2, '0')).join('');
   const projection = projectWordBody(blocks, notice);
-  const firstSection = wordChildren(body).flatMap(child => isWord(child, 'sectPr') ? [child]
-    : wordChildren(child, 'pPr').flatMap(properties => wordChildren(properties, 'sectPr')))[0];
-  if (firstSection) {
-    const titlePage = wordChildren(firstSection, 'titlePg')[0];
-    const headerType = titlePage && !['0', 'off', 'false'].includes(wordAttribute(titlePage, 'val') ?? '') ? 'first' : 'default';
-    const references = wordChildren(firstSection, 'headerReference').filter(reference => wordAttribute(reference, 'type') === headerType);
-    const headerId = references.length === 1 ? [...WORD_REL_NAMESPACES].map(namespace => references[0].getAttributeNS(namespace, 'id')).find(Boolean) : undefined;
-    const header = headerId ? headers.get(headerId) : undefined;
-    const letterheads = header ? wordChildren(header, 'tbl').flatMap(table => {
+  if (openingHeader) {
+    const letterheads = wordChildren(openingHeader, 'tbl').flatMap(table => {
+      if (['gridSpan', 'vMerge', 'tbl'].some(name => wordDescendants(table, name).length)) return [];
       const rows = wordChildren(table, 'tr').map(row => wordChildren(row, 'tc').map(cell =>
-        wordChildren(cell, 'p').map(paragraph => paragraphText(paragraph, 'before', false, notice)).join('\n')));
+        wordChildren(cell, 'p').map(paragraph => paragraphText(paragraph, 'before', false, notice))
+          .filter(text => text.trim()).join('\n')));
       const letterhead = readWordLetterhead(rows, notice);
       return letterhead ? [letterhead] : [];
-    }) : [];
+    });
     if (letterheads.length === 1) {
       Object.assign(projection.headerFields, letterheads[0]);
       notice('The referenced first-page Word letterhead uses native department, unit and address fields.');
