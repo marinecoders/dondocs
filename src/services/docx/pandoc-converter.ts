@@ -1,7 +1,8 @@
+import { usesBasicLetterContinuation } from '@/lib/pageNumbering';
 import { applyIndentMarkers, applyMemoAddressIndents } from './paragraphIndents';
 export { applyIndentMarkers, applyMemoAddressIndents } from './paragraphIndents';
-import { applyPageFurniture, getClassificationMarking, type PageFurniture } from './pageFurniture';
-export { applyPageFurniture } from './pageFurniture';
+import { applyPageFurniture, decodeXmlText, extractSubjectFromDocument, getClassificationMarking, type PageFurniture } from './pageFurniture';
+export { applyPageFurniture, extractSubjectFromDocument } from './pageFurniture';
 export type { PageFurniture } from './pageFurniture';
 import { correspondenceStationery, type StationerySize } from '@/lib/stationery';
 import { applyLetterheadStyling, perfectLetterheadCentering } from './letterheadStyling';
@@ -229,24 +230,6 @@ export async function convertDocxToPlainText(bytes: Uint8Array): Promise<string>
   return result.stdout ?? '';
 }
 
-const XML_TEXT_ENTITIES: Readonly<Record<string, string>> = {
-  lt: '<', gt: '>', quot: '"', apos: "'", amp: '&',
-};
-
-// Decode one XML layer, including decimal/hexadecimal character references.
-// A single pass keeps both "&amp;lt;" and "&#38;lt;" as literal "&lt;".
-function decodeXmlText(s: string): string {
-  return s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-fA-F]+);/g, (entity, reference: string) => {
-    if (!reference.startsWith('#')) return XML_TEXT_ENTITIES[reference] ?? entity;
-    const hexadecimal = reference.startsWith('#x');
-    const point = Number.parseInt(reference.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
-    const valid = point === 9 || point === 10 || point === 13
-      || point >= 0x20 && point <= 0xD7FF || point >= 0xE000 && point <= 0xFFFD
-      || point >= 0x10000 && point <= 0x10FFFF;
-    return valid ? String.fromCodePoint(point) : entity;
-  });
-}
-
 /**
  * Extract the text of a .docx file's headers and footers, one line per source
  * paragraph. The classification banner is rendered into the Word page header
@@ -350,63 +333,6 @@ export interface DocxConversionOptions {
    * sequence — an endorsement — and Ch 9 Fig 9-2 numbers its opening sheet.
    */
   startingPageNumber?: number;
-}
-
-/**
- * Recover the subject text from the rendered document so the continuation
- * header can repeat it verbatim.
- *
- * Reading it back out of `document.xml` beats threading it down from the store:
- * `convertLatexToDocx` already takes six loose formData fields, and the subject
- * here is guaranteed to be the one that actually rendered — same escaping, same
- * casing, same underline decision — rather than a second derivation of it that
- * can drift.
- *
- * Three shapes have to be recognised, because the label is not one string and
- * the block is not always a table:
- *
- *   - letters and endorsements  — a two-column row labelled "Subj:"
- *   - memoranda and executive   — the same, labelled "SUBJECT:" (Ch 12 ¶2l)
- *   - business letters          — a bare paragraph, "SUBJECT: ..." , no table
- *
- * Matching only the first shape is not a smaller fix, it is a silent one: the
- * PDF templates carry \ContinuationSubject for all of them, so a memo would
- * repeat its subject in the PDF and not in the Word file, with nothing to say
- * why.
- *
- * Returns '' when the document has no subject line at all, which is correct for
- * a same-page endorsement (`skipSubject`).
- *
- * The label comes back with the text because the continuation header has to
- * repeat whichever one this document uses — see continuationSubjectParagraph.
- */
-const SUBJECT_LABELS = ['Subj:', 'SUBJECT:'];
-
-export function extractSubjectFromDocument(xml: string): string {
-  // Read only text nodes: a loose `w:t` prefix also matches w:tab and can
-  // consume the following text run. Decode once because page furniture will
-  // escape this plain text again when writing the continuation header.
-  const textOf = (fragment: string) => decodeXmlText(
-    [...fragment.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(?:br|cr|tab)\b[^>]*\/>|<\/w:p>/g)]
-      .map(match => match[1] ?? ' ')
-      .join(''),
-  ).replace(/[ \t\r\n]+/g, ' ').trim();
-
-  for (const row of xml.match(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g) || []) {
-    const [label, value] = row.match(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g) || [];
-    if (!label || !value) continue;
-    const labelText = textOf(label);
-    if (SUBJECT_LABELS.includes(labelText)) return `${labelText}  ${textOf(value)}`;
-  }
-
-  // Business letters render the subject as an ordinary paragraph. Tables are
-  // searched first so a document carrying both cannot match the looser shape.
-  for (const paragraph of xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || []) {
-    const text = textOf(paragraph);
-    const label = SUBJECT_LABELS.find(l => text.startsWith(l));
-    if (label) return `${label}  ${text.slice(label.length).trim()}`;
-  }
-  return '';
 }
 
 /** Convert letterheadColor setting to OOXML color hex (without #) */
@@ -704,8 +630,8 @@ export async function postProcessDocx(
   // --- 6b. Page header and footer ---
   // Three separate things share one mechanism: the classification marking (every
   // page), the repeated subject line (¶7-16, pages 2+) and the page number
-  // (¶7-17, pages 2+). Skipped entirely when the document wants none of them,
-  // so an unclassified single-page letter keeps the parts-free zip it had.
+  // (¶7-17, pages 2+). A generated seal can also live here so it is confined to
+  // the first sheet, independently of the text margin on subsequent sheets.
   const classMarking = getClassificationMarking(classLevel, customClassification);
   const continuationSubject = showSubjectOnContinuation ? extractSubjectFromDocument(xml) : '';
   const wantsPageNumbers = !!pageNumbering && pageNumbering !== 'none';
@@ -720,8 +646,11 @@ export async function postProcessDocx(
     'DOCX',
     `Step 6b: marking="${classMarking || 'none'}" continuationSubj="${continuationSubject || 'none'}" pageNumbers=${wantsPageNumbers}`,
   );
-  if (classMarking || continuationSubject || businessIdentification?.length || directiveContinuation || wantsPageNumbers) {
+  const basicLetter = !!docType && usesBasicLetterContinuation(docType);
+  const firstPageSeal = basicLetter && hasLetterheadSeal;
+  if (classMarking || continuationSubject || businessIdentification?.length || directiveContinuation || wantsPageNumbers || firstPageSeal) {
     xml = await applyPageFurniture(zip, xml, {
+      basicLetter, firstPageSeal,
       marking: classMarking,
       continuationSubject,
       businessIdentification,

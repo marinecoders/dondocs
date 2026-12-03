@@ -15,7 +15,7 @@ import { abbreviatedFullSignatoryName } from '@/lib/signatoryName';
 import { resolveParagraphLayout, paragraphHasLabel, paragraphHeading } from './paragraphLayout';
 import { documentOutputConfig, jointMemoHeading } from '@/lib/documentOutputConfig';
 import { jointSignatories, signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
-import { resolvePageNumbering } from '@/lib/pageNumbering';
+import { resolveContinuationSubject, resolvePageNumbering } from '@/lib/pageNumbering';
 import { generateSl4Body } from './sl4Generator';
 import { generateVolumeBody } from './volumeGenerator';
 import { BREAKABLE_TEXT_COMMANDS } from './bodyTableText';
@@ -225,7 +225,7 @@ ${(() => {
   // never printed.
   const directive = directiveLayout(store.docType, data, value => escapeLatex(value));
   const business = store.docType === 'business_letter' ? businessLetterIdentification(data) : undefined;
-  const repeatSubject = data.showSubjectOnContinuation && (!business || store.documentMode === 'custom');
+  const repeatSubject = resolveContinuationSubject(store.docType, store.documentMode, data.showSubjectOnContinuation);
   const continuationHeading = directive ? directive.reference : repeatSubject && !hints?.[subjectKey] ? subjectLine : '';
   let senderSymbol = escapeLatex(business?.sender ?? composeSenderSymbol(data.officeCode, serial));
   if (directive) {
