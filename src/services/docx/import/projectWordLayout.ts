@@ -21,8 +21,9 @@ export function readWordLetterhead(rows: readonly string[][], notice?: (text: st
     const isStreetLine = (line: string) => /^(?:\d+\s+|(?:PSC|P\.?O\.?|UNIT|BOX|CMR|UMR)\s+(?:BOX\s+)?\d+)/i.test(line);
     if (lines.length === 3) {
       const explicitEmptyAddress = !sourceLines.at(-1);
-      const addressLike = isPostalLine(lines[2]) || isStreetLine(lines[2]);
-      hasSecondUnit = explicitEmptyAddress || !addressLike;
+      const postalLine = isPostalLine(lines[2]);
+      const addressLike = postalLine || isStreetLine(lines[2]);
+      hasSecondUnit = !postalLine && (explicitEmptyAddress || !addressLike);
       if (!explicitEmptyAddress && !addressLike) notice('The final letterhead line was imported as the second unit line. Check whether it belongs in the address field.');
     } else if (lines.length === 4 && isStreetLine(lines[2]) && isPostalLine(lines[3])) {
       hasSecondUnit = false;

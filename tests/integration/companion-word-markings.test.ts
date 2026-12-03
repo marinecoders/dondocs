@@ -79,6 +79,17 @@ describe.skipIf(!hasPandoc)('companion Word classification banners', () => {
       expect(xml).not.toMatch(/DISTRIBUTION STATEMENT F|training@example\.test/);
     }
   });
+
+  it('keeps issued Word footer XML valid when imported contact fields contain a control character', async () => {
+    const bytes = await renderDocx({ docType: 'naval_letter', subject: 'WORD FOOTER TEXT',
+      classification: { level: 'cui', cui: { controlledBy: 'Records\u000BOffice & Training \u{1F680}' } },
+      paragraphs: [{ text: 'Fictional training text.' }],
+    });
+    const zip = await JSZip.loadAsync(bytes);
+    const footer = await zip.file('word/footer1.xml')!.async('string');
+    expect(footer).toContain('Controlled by: Records\uFFFDOffice &amp; Training \u{1F680}');
+    expect(footer).not.toContain('\u000B');
+  });
 });
 
 it.each([renderPdf, renderDocx])('rejects unrecognized CUI controls before invoking the companion renderer', async render => {

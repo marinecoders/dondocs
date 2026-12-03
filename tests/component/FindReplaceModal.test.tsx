@@ -120,6 +120,43 @@ describe('find and replace scope', () => {
     });
   });
 
+  it('leaves native date controls out of free-text replacement', async () => {
+    const instance = fixtureInstance();
+    instance.answers.name = '2026 identifier';
+    instance.rows = { roster: [{ id: 'row-a', answers: { date: '2026-12-03' } }] };
+    openFormInstance(instance);
+    render(<FindReplaceModal />);
+    await userEvent.type(screen.getByLabelText('Find', { exact: true }), '2026');
+    expect(screen.getByText('1 of 1')).toBeVisible();
+    await userEvent.type(screen.getByLabelText('Replace with'), 'Updated');
+    await userEvent.click(screen.getByRole('button', { name: 'Replace All' }));
+    expect(getSerializedSession().genericForm).toMatchObject({
+      answers: { name: 'Updated identifier' },
+      rows: { roster: [{ id: 'row-a', answers: { date: '2026-12-03' } }] },
+    });
+  });
+
+  it('does not replace an authored letter when the query matches only part of its lowercase expansion', async () => {
+    useDocumentStore.getState().updateParagraph(0, { text: 'İ! i?' });
+    render(<FindReplaceModal />);
+    await userEvent.type(screen.getByLabelText('Find', { exact: true }), 'i');
+    expect(screen.getByText('1 of 1')).toBeVisible();
+    await userEvent.type(screen.getByLabelText('Replace with'), 'X');
+    await userEvent.click(screen.getByRole('button', { name: 'Replace All' }));
+    expect(useDocumentStore.getState().paragraphs[0].text).toBe('İ! X?');
+  });
+
+  it('supports Enter for both searching from a textbox and activating the focused Replace button', async () => {
+    render(<FindReplaceModal />);
+    await enterSearch();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByText('2 of 4')).toBeVisible();
+    screen.getByRole('button', { name: 'Replace' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(useDocumentStore.getState().paragraphs[0].text).toBe('Alpha $& done');
+    expect(screen.getByRole('status')).toHaveTextContent('Replaced 1 match.');
+  });
+
   it.each([
     { source: 'İpek filed CORK?! and cork?, 🗂️ in the test.', query: 'cork?', sensitive: false, all: false, expected: 'İpek filed $& preserved! and cork?, 🗂️ in the test.' },
     { source: 'İpek filed CORK?! and 🗂️ CORK?, in the test.', query: 'cork?', sensitive: false, all: true, expected: 'İpek filed $& preserved! and 🗂️ $& preserved, in the test.' },

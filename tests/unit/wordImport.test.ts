@@ -118,10 +118,11 @@ describe('bounded native Word reader', () => {
   it.each([
     ['EXERCISE BOARD', '', 'EXERCISE BOARD', ''],
     ['NORFOLK, VA 23511', '', '', 'NORFOLK, VA 23511'],
+    ['NORFOLK, VA 23511', '<w:r><w:br/></w:r>', '', 'NORFOLK, VA 23511'],
     ['42 Fictional Way', '<w:r><w:br/></w:r>' + wordRun('NORFOLK, VA 23511'), '', '42 Fictional Way, NORFOLK, VA 23511'],
   ])('reads a first-page header with %s through the selected relationship', async (line, suffix, unitLine2, unitAddress) => {
     const center = ['DEPARTMENT OF THE NAVY', 'TRAINING OFFICE', line].map(text => wordRun(text)).join('<w:r><w:br/></w:r>') + suffix;
-    const table = (contents: string) => `<w:tbl><w:tr><w:tc><w:p/></w:tc><w:tc><w:p>${contents}</w:p></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>`;
+    const table = (contents: string) => `<w:tbl><w:tr><w:tc><w:p/></w:tc><w:tc><w:p>${contents}</w:p><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>`;
     const zip = await JSZip.loadAsync(await wordImportFixture(wordParagraph('1. Body.'), {
       'word/header1.xml': `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${table(center)}</w:hdr>`,
       'word/unused-header.xml': `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${table(wordRun('UNITED STATES MARINE CORPS') + '<w:r><w:br/></w:r>' + wordRun('UNRELATED OFFICE'))}</w:hdr>`,
