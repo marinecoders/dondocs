@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { compileFormDefinition } from '../../src/services/forms/model';
-test.use({ serviceWorkers: 'block', actionTimeout: 15_000 });
+test.use({ serviceWorkers: 'block', trace: 'retain-on-first-failure', actionTimeout: 15_000 });
 test.setTimeout(120_000);
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 async function template(revision = '1') {
@@ -103,6 +103,28 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     await page.reload(); dialog = await openPackageWorkspace(page);
     await choosePackage(dialog, 'Independently upgraded action');
     await packageSection(dialog, 'Overview');
-    const records = await stored(page, 'action-package:'); const value = records.find(row => (row.value as { name: string }).name === 'Independently upgraded action')!.value as { currentRevisionId: string; revisions: Array<{ id: string; templateState: { programRevision: string; upgrades: unknown[] }; information: { facts: Array<{ value: string }> }; members: Array<{ session: { genericForm: { definition: { definitionRevision: string }; answers: { name: string } } } }> }> }; const current = value.revisions.find(item => item.id === value.currentRevisionId)!; expect(current.members[0].session.genericForm.definition.definitionRevision).toBe('2'); expect(current.members[0].session.genericForm.answers.name).toBe('Alex Example'); expect(current.templateState.upgrades).toHaveLength(1); expect(current.information.facts.some(fact => fact.value === 'Preserve this newer work')).toBe(true); expect(value.revisions.length).toBeGreaterThan(2); expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true); await (await expand(await expand(overview, 'Advanced'), 'Template and form upgrades')).scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath(`template-upgrades-${theme}-${width}px.png`) });
+    const records = await stored(page, 'action-package:');
+    const value = records.find(row => (row.value as { name: string }).name === 'Independently upgraded action')!.value as {
+      currentRevisionId: string;
+      revisions: Array<{
+        id: string;
+        templateState: { upgrades: unknown[] };
+        information: { facts: Array<{ value: string }> };
+        members: Array<{ session: { genericForm: { definition: { definitionRevision: string }; answers: { name: string } } } }>;
+      }>;
+    };
+    const current = value.revisions.find(item => item.id === value.currentRevisionId)!;
+    expect(current.members[0].session.genericForm.definition.definitionRevision).toBe('2');
+    expect(current.members[0].session.genericForm.answers.name).toBe('Alex Example');
+    expect(current.templateState.upgrades).toHaveLength(1);
+    expect(current.information.facts.some(fact => fact.value === 'Preserve this newer work')).toBe(true);
+    expect(value.revisions.length).toBeGreaterThan(2);
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await expect(dialog).toHaveAttribute('data-revision-id', current.id);
+    const restoredUpgrades = await expand(await expand(overview, 'Advanced'), 'Template and form upgrades');
+    const refresh = restoredUpgrades.getByRole('button', { name: 'Refresh upgrade templates', exact: true });
+    await expect(refresh).toBeEnabled();
+    await refresh.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath(`template-upgrades-${theme}-${width}px.png`) });
   });
 }

@@ -41,7 +41,10 @@ export async function openPackageDisclosure(root: Locator, name: string) {
   const summary = root.locator('summary:visible').filter({ hasText: new RegExp(`^${label}(?:$| · )`) });
   await expect(summary).toBeVisible();
   const disclosure = summary.locator('..');
-  if (!await disclosure.evaluate((node: HTMLDetailsElement) => node.open)) await summary.click();
+  if (!await disclosure.evaluate((node: HTMLDetailsElement) => node.open)) {
+    // Activate the native summary by focus, even while lazy panels shift its page position.
+    await summary.press('Enter');
+  }
   await expect(disclosure).toHaveJSProperty('open', true);
   return disclosure;
 }
