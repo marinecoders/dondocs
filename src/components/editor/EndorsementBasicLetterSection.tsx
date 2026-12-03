@@ -2,6 +2,7 @@ import { showAppConfirm } from '@/stores/alertStore';
 import { beginDocumentTask, isCurrentDocumentTask } from '@/lib/documentTask';
 import { useCallback, useMemo, useState } from 'react';
 import { runFileImport } from '@/lib/fileImports';
+import { missingBasicLetterPdfFields, readBasicLetterPdf } from '@/lib/basicLetterPdf';
 import { FileStack, Search, Upload, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,11 +25,11 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { isHydratedFile, useDocumentStore } from '@/stores/documentStore';
+import { isHydratedFile, useDocumentStore, type SerializedSession } from '@/stores/documentStore';
 import { useDocumentsStore, searchableText, type DocumentMeta } from '@/stores/documentsStore';
 import { docTypeChip } from '@/types/document';
 import {
-  composeBasicLetterId,
+  basicLetterHeadingFields,
   continuationEnclosureNumber,
   continuationReferenceLetter,
   enclosureStartNumber,
@@ -70,8 +71,10 @@ function continuationSummary(applied: AppliedSource): string {
  * repeating them), while leaving the endorsement's own From/To/Via to the user
  * (that's routing judgment, not something to infer).
  */
-export function EndorsementBasicLetterSection() {
-  const { formData, setField } = useDocumentStore();
+export type CountBasicLetterPages = (letter: SerializedSession) => Promise<number>;
+
+export function EndorsementBasicLetterSection({ countPages }: { countPages?: CountBasicLetterPages }) {
+  const { formData, setField, setFormData } = useDocumentStore();
   const docType = useDocumentStore((s) => s.docType);
   // Assembly puts the endorsement on its own page after the letter — a new-page
   // endorsement. A same-page endorsement sits on the letter's signature page, so
@@ -84,6 +87,7 @@ export function EndorsementBasicLetterSection() {
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState<AppliedSource | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pageCountStatus, setPageCountStatus] = useState('');
 
   // Correspondence documents (never this one, never forms), newest first.
   const candidates = useMemo(() => {
@@ -101,17 +105,10 @@ export function EndorsementBasicLetterSection() {
     const fd = s.formData ?? {};
     const ds = useDocumentStore.getState();
 
-    // 1. Compose the basic-letter identifier — the whole point (always replace).
-    setField('basicLetterId', composeBasicLetterId(s));
+    const task = beginDocumentTask('saved-basic-letter');
+    const heading = basicLetterHeadingFields(s, isNewPage, ds.formData.subject);
 
-    // 2. Carry the subject forward, but never clobber a subject already typed.
-    const currentSubject = (ds.formData.subject ?? '').trim();
-    const sourceSubject = (fd.subject ?? '').trim();
-    if (sourceSubject && (!currentSubject || /^\[.*\]$/.test(currentSubject))) {
-      setField('subject', sourceSubject);
-    }
-
-    // 3. Never copy the source's references or enclosures — Ch 9 ¶3: "Do not
+    // Never copy the source's references or enclosures — Ch 9 ¶3: "Do not
     //    repeat a reference in the reference line of your endorsement that has
     //    already been identified in the reference line of the basic letter"
     //    (¶4 says the same for enclosures). The endorsement CONTINUES the
@@ -122,14 +119,17 @@ export function EndorsementBasicLetterSection() {
       referenceStartIndex(s.docType, fd.startingReferenceLetter)
     );
     const applyRefStart = !!refStart && !(ds.formData.startingReferenceLetter ?? '').trim();
-    if (applyRefStart) setField('startingReferenceLetter', refStart);
 
     const enclStart = continuationEnclosureNumber(
       (s.enclosures ?? []).filter((e) => (e.title ?? '').trim()).length,
       enclosureStartNumber(s.docType, fd.startingEnclosureNumber)
     );
     const applyEnclStart = enclStart != null && ds.formData.startingEnclosureNumber == null;
-    if (applyEnclStart) setField('startingEnclosureNumber', enclStart);
+    setFormData({
+      ...heading,
+      ...(applyRefStart ? { startingReferenceLetter: refStart } : {}),
+      ...(applyEnclStart ? { startingEnclosureNumber: enclStart } : {}),
+    });
 
     // 4. Record the basic letter's routing as read-only context.
     setApplied({
@@ -142,6 +142,24 @@ export function EndorsementBasicLetterSection() {
     });
     setPickerOpen(false);
     setQuery('');
+    setPageCountStatus('');
+    const initialPage = ds.formData.startingPageNumber;
+    if (!isNewPage || !countPages || ds.formData.basicLetterFileRef || ds.formData.basicLetterFile
+      || initialPage && initialPage > 1) return;
+
+    setPageCountStatus('Counting the saved letter’s pages…');
+    void countPages(s).then(startingPageNumber => {
+      if (!isCurrentDocumentTask(task)) return;
+      const current = useDocumentStore.getState().formData;
+      if (current.basicLetterId === heading.basicLetterId && current.startingPageNumber === initialPage
+        && !current.basicLetterFileRef && !current.basicLetterFile) setField('startingPageNumber', startingPageNumber);
+      setPageCountStatus('');
+    }).catch(() => {
+      if (!isCurrentDocumentTask(task)) return;
+      const current = useDocumentStore.getState().formData;
+      setPageCountStatus(current.basicLetterId === heading.basicLetterId
+        ? 'Enter the page number after the last page of the saved letter.' : '');
+    });
   };
 
   // Upload the basic letter's PDF so the export can assemble it ahead of the
@@ -167,24 +185,32 @@ export function EndorsementBasicLetterSection() {
         if (!check.ok) { setUploadError(check.error); return; }
         if (check.pageImages && !await showAppConfirm({ title: 'Include PDF pages as images?', message: pdfImageCopyNotice(check.imageCopyReason), confirmLabel: 'Include page images' })) return;
         if (!ownsFile()) return;
+        const metadata = check.pageImages ? {} : await readBasicLetterPdf(data).catch(() => ({}));
+        if (!ownsFile()) return;
         await withAttachmentStaging(async () => {
           if (!ownsFile()) return;
           const fileRef = await persistAttachment({ name: file.name, size: file.size, type: file.type }, data);
           if (!ownsFile()) return;
           setUploadError(null);
-          setField('basicLetterFile', { name: file.name, size: file.size, data });
-          setField('basicLetterFileRef', fileRef);
           const fd = useDocumentStore.getState().formData;
-          if (!fd.startingPageNumber || fd.startingPageNumber <= 1) {
-            setField('startingPageNumber', check.pageCount + 1);
-            if (!fd.pageNumbering || fd.pageNumbering === 'none') setField('pageNumbering', 'simple');
-          }
+          const { startingReferenceLetter, ...fields } = missingBasicLetterPdfFields(metadata, fd);
+          const usePageCount = !fd.startingPageNumber || fd.startingPageNumber <= 1;
+          setFormData({
+            ...fields,
+            basicLetterFile: { name: file.name, size: file.size, data },
+            basicLetterFileRef: fileRef,
+            ...(usePageCount ? { startingPageNumber: check.pageCount + 1 } : {}),
+            ...(usePageCount && (!fd.pageNumbering || fd.pageNumbering === 'none') ? { pageNumbering: 'simple' } : {}),
+          });
+          // The store can decline a conflicting reference renumbering. Keep
+          // the file and other inherited fields independent of that decision.
+          if (startingReferenceLetter) setField('startingReferenceLetter', startingReferenceLetter);
         });
       } catch (error) {
         if (ownsFile()) setUploadError(error instanceof Error ? error.message : 'Could not read this PDF.');
       }
     }),
-    [setField]
+    [setField, setFormData]
   );
 
   const removeBasicLetterFile = useCallback(() => {
@@ -250,8 +276,9 @@ export function EndorsementBasicLetterSection() {
               {isNewPage ? (
                 <p className="text-xs text-muted-foreground">
                   The pages get assembled ahead of your endorsement in the exported
-                  PDF (SECNAV M-5216.5 Ch 9). PDF export only — the Word file
-                  contains the endorsement alone.
+                  PDF (SECNAV M-5216.5 Ch 9). The upload fills blank identifiers and
+                  continuation fields when readable. For scans, enter the source details
+                  below. Word export contains the endorsement alone.
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
@@ -263,10 +290,8 @@ export function EndorsementBasicLetterSection() {
             </div>
             )}
 
-            {/* Autofill the metadata fields below from a saved DonDocs letter.
-                This fills the ID / subject / references — it does not attach the
-                letter's pages (that's what the PDF upload on a new-page
-                endorsement is for). */}
+            {/* Loading the saved letter fills continuation fields. The upload
+                separately supplies the original pages for the assembled PDF. */}
             <div className="space-y-2">
               <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
                 <PopoverTrigger asChild>
@@ -375,6 +400,7 @@ export function EndorsementBasicLetterSection() {
             </div>
 
             <div className="space-y-2">
+              {pageCountStatus && <p role="status" className="text-xs text-muted-foreground">{pageCountStatus}</p>}
               <Label htmlFor="basicLetterId">
                 Basic Letter ID <span className="text-destructive">*</span>
               </Label>
@@ -393,16 +419,16 @@ export function EndorsementBasicLetterSection() {
             {/* Sequence continuation. An endorsement carries on the basic
                 letter's sequences instead of opening its own — reference
                 letters (Ch 9 ¶3), enclosure numbers (Ch 9 ¶4), page numbers
-                (Fig 9-2 ¶1) — but the basic letter is a separate document
-                DonDocs can't read, so the user supplies where this one picks
-                up. */}
+                (Fig 9-2 ¶1). Use the saved or attached source when it is
+                available and verify its counters before signing. */}
             <div className="space-y-3 border-t border-border pt-4">
               <div className="space-y-1">
                 <h4 className="text-sm font-medium">Continues from the basic letter</h4>
                 <p className="text-xs text-muted-foreground">
                   An endorsement picks up where the basic letter left off — per SECNAV
                   M-5216.5 Ch 9 ¶3, if it ran to reference (f), this one starts at (g).
-                  Leave these blank to start a fresh sequence.
+                  Leave the reference and enclosure fields blank when no earlier entries need to be counted.
+                  {isNewPage && ' Verify the first page number against the last numbered sheet of the preceding document.'}
                 </p>
               </div>
 

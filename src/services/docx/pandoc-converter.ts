@@ -637,13 +637,6 @@ export async function postProcessDocx(
   const classMarking = getClassificationMarking(classLevel, customClassification);
   const continuationSubject = showSubjectOnContinuation ? extractSubjectFromDocument(xml) : '';
   const wantsPageNumbers = !!pageNumbering && pageNumbering !== 'none';
-  // LibreOffice applies a restart on an opening table to the table rather
-  // than the page's PAGE field. Anchor it to a nearly zero-height paragraph
-  // so continued letterhead documents print their opening number as well.
-  if (startingPageNumber && startingPageNumber > 1) {
-    xml = xml.replace(/(<w:body>\s*)(?=<w:tbl\b)/,
-      '$1<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr></w:p>');
-  }
   debug.verbose(
     'DOCX',
     `Step 6b: marking="${classMarking || 'none'}" continuationSubj="${continuationSubject || 'none'}" pageNumbers=${wantsPageNumbers}`,

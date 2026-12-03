@@ -310,6 +310,13 @@ export async function applyPageFurniture(
 ): Promise<string> {
   const layout = furniture.firstPageSeal ? await takeFirstPageSeal(zip, xml) : { xml };
   xml = layout.xml;
+  // LibreOffice applies a restart on an opening table to the table rather
+  // than the page's PAGE field. Anchor it to a nearly zero-height paragraph
+  // so continued letterhead documents print their opening number as well.
+  if (furniture.startPage > 1) {
+    xml = xml.replace(/(<w:body>\s*)(?=<w:tbl\b)/,
+      '$1<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr></w:p>');
+  }
   if (furniture.pageNumbering === 'xofy') {
     const ids = [...xml.matchAll(/<w:bookmarkStart\b[^>]*w:id="(\d+)"/g)].map((match) => Number(match[1]));
     const id = Math.max(0, ...ids) + 1;

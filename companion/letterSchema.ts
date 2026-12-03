@@ -119,7 +119,10 @@ const parties = z.object({
 const endorsement = z.object({
   ordinal: z.string().describe('FIRST, SECOND, THIRD ...'),
   basicLetterId: z.string().describe('The letter being endorsed, e.g. "CO 1st Bn ltr 5216 of 8 Sep 26".'),
-  includeSubject: z.boolean().optional().describe('Repeat the Subj: line. Off by default per Ch 9.'),
+  includeSubject: z.boolean().optional().describe('Repeat the subject on a same-page endorsement. New-page endorsements always repeat the basic letter’s subject.'),
+  startingPageNumber: z.number().int().positive().optional().describe('First printed page number. Required for a new-page endorsement. Continue from the last page of the basic letter or preceding endorsement.'),
+  startingReferenceLetter: z.string().regex(/^[a-z]{1,12}$/).optional().describe('First new reference letter, such as g or aa. Omit only when no earlier references need to be counted.'),
+  startingEnclosureNumber: z.number().int().positive().optional().describe('First new enclosure number. Omit only when no earlier enclosures need to be counted.'),
 }).strict();
 
 export const letterSchema = z.object({

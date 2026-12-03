@@ -19,10 +19,12 @@ import { validateLetter, DOC_TYPES, FORMATS, CLASSIFICATION_LEVELS, PORTION_MARK
 const OK = { docType: 'naval_letter', subject: 'SUBJECT' } as const;
 
 const ENDORSED = { ordinal: 'FIRST', basicLetterId: 'CO 1st Bn ltr 5216 of 8 Sep 26' };
+const ENDORSED_NEW_PAGE = { ssic: '5216', endorsement: { ...ENDORSED, startingPageNumber: 2 } };
 
 describe('docType', () => {
   it.each(DOC_TYPES.filter((type) => type !== 'sl4'))('accepts %s', (docType) => {
-    const body = docType === 'technical_volume' ? companionVolume() : docType === 'tm_ietm_front_matter' ? manualRequest() : docType === 'sl3' ? companionSl3() : docType === 'i_type' ? companionPublication() : ENDORSEMENT_TYPES.includes(docType) ? { ...OK, docType, endorsement: ENDORSED } : { ...OK, docType };
+    const endorsement = docType === 'new_page_endorsement' ? ENDORSED_NEW_PAGE : { endorsement: ENDORSED };
+    const body = docType === 'technical_volume' ? companionVolume() : docType === 'tm_ietm_front_matter' ? manualRequest() : docType === 'sl3' ? companionSl3() : docType === 'i_type' ? companionPublication() : ENDORSEMENT_TYPES.includes(docType) ? { ...OK, docType, ...endorsement } : { ...OK, docType };
     expect(validateLetter(body)).toEqual([]);
   });
 
@@ -160,7 +162,9 @@ describe('endorsements', () => {
     expect(problems).toMatch(/endorsement\.basicLetterId/);
     expect(validateLetter({ ...OK, docType, endorsement: { ordinal: 'FIRST' } } as never).join(' ')).toMatch(/basicLetterId/);
     expect(validateLetter({ ...OK, docType, endorsement: 'FIRST' } as never).join(' ')).toMatch(/endorsement/);
-    expect(validateLetter({ ...OK, docType, endorsement: ENDORSED })).toEqual([]);
+    expect(validateLetter({ ...OK, docType, endorsement: { ordinal: 1, basicLetterId: null } } as never).join(' ')).toMatch(/basicLetterId/);
+    const valid = docType === 'new_page_endorsement' ? ENDORSED_NEW_PAGE : { endorsement: ENDORSED };
+    expect(validateLetter({ ...OK, docType, ...valid })).toEqual([]);
   });
 
   it('ignores the block on any other type', () => {

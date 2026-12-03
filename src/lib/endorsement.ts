@@ -9,6 +9,7 @@
  */
 
 import { referenceLetterAt, referenceLetterIndex } from './referenceLetters';
+import type { DocumentData } from '@/types/document';
 
 // A structural subset of SerializedSession — accepting a loose shape keeps this a
 // leaf module (no dependency on the document store's types).
@@ -18,6 +19,9 @@ export interface BasicLetterLike {
     from?: string;
     unitLine1?: string;
     ssic?: string;
+    subject?: string;
+    jointSubject?: string;
+    basicLetterId?: string;
     serial?: string;
     date?: string;
   };
@@ -146,4 +150,20 @@ export function composeBasicLetterId(session: BasicLetterLike): string {
 
   const base = parts.join(' ').trim();
   return date ? `${base} of ${date}` : base;
+}
+
+/** Figure 9-2 carries the source SSIC and subject into every new-page endorsement. */
+export function basicLetterHeadingFields(
+  source: BasicLetterLike, isNewPage: boolean, currentSubject?: string,
+): Partial<DocumentData> {
+  const priorEndorsement = isEndorsement(source.docType);
+  const legacyHeading = priorEndorsement ? /^.+?\s+ENDORSEMENT\s+on\s+(.+)$/i.exec(source.formData?.subject ?? '') : null;
+  const subject = legacyHeading ? '' : usable(source.docType === 'joint_letter' ? source.formData?.jointSubject : source.formData?.subject);
+  const ssic = usable(source.formData?.ssic);
+  const previousId = priorEndorsement && (usable(source.formData?.basicLetterId) || usable(legacyHeading?.[1]));
+  return {
+    basicLetterId: previousId || composeBasicLetterId(source),
+    ...(subject && (isNewPage || !usable(currentSubject)) ? { subject } : {}),
+    ...(ssic && isNewPage ? { ssic } : {}),
+  };
 }

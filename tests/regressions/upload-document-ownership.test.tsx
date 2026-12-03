@@ -14,6 +14,10 @@ import { loadSignatureAsPngBase64 } from '@/lib/signatureImage';
 import { beginDocumentTask, isCurrentDocumentTask } from '@/lib/documentTask';
 import { isFileImportInProgress } from '@/lib/fileImports';
 import { loadAttachment } from '@/lib/attachments';
+import { readBasicLetterPdf } from '@/lib/basicLetterPdf';
+vi.mock('@/lib/basicLetterPdf', async original => ({
+  ...await original<typeof import('@/lib/basicLetterPdf')>(), readBasicLetterPdf: vi.fn(),
+}));
 vi.mock('@/lib/attachments', async original => ({ ...await original<typeof import('@/lib/attachments')>(), loadAttachment: vi.fn(), persistAttachment: vi.fn(async () => ({id:'test-blob',name:'owned.pdf',size:1,type:'application/pdf'})) }));
 vi.mock('@/lib/signatureImage', () => ({ loadSignatureAsPngBase64: vi.fn() }));
 vi.mock('@/services/pdf/assembleEndorsement', () => ({ validateBasicLetter: vi.fn(async () => ({ ok: true, pageCount: 4 })) }));
@@ -42,6 +46,7 @@ function pendingPdf(bytes = originalPdf) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.mocked(loadSignatureAsPngBase64).mockReset();
+  vi.mocked(readBasicLetterPdf).mockReset().mockResolvedValue({});
   vi.mocked(loadAttachment).mockReset().mockResolvedValue(null);
   useDocumentsStore.setState({ docs: {}, trash: {}, currentId: null, baseline: null, hydrated: true });
   useDocumentsStore.getState().newDocument();
@@ -163,6 +168,46 @@ it('finishes a basic-letter upload with its page continuation', async () => {
   expect(useDocumentStore.getState().formData.basicLetterFileRef?.id).toBe('test-blob');
   expect(useDocumentStore.getState().formData.startingPageNumber).toBe(5);
 });
+it('fills missing basic-letter metadata and keeps edits made while parsing the PDF', async () => {
+  useDocumentStore.getState().setDocType('new_page_endorsement');
+  const parsed = deferred<Awaited<ReturnType<typeof readBasicLetterPdf>>>();
+  vi.mocked(readBasicLetterPdf).mockReturnValueOnce(parsed.promise);
+  render(<TooltipProvider><EndorsementBasicLetterSection /></TooltipProvider>);
+  const pending = pendingPdf();
+  fireEvent.change(screen.getByLabelText('Upload basic letter PDF'), { target: { files: [pending.file] } });
+  await act(async () => { pending.resolve(originalPdf); await pending.promise; });
+  expect(readBasicLetterPdf).toHaveBeenCalledWith(originalPdf);
+  act(() => useDocumentStore.getState().setFormData({ ssic: '1000', subject: 'MANUAL SUBJECT', startingEnclosureNumber: 2 }));
+  await act(async () => {
+    parsed.resolve({
+      ssic: '5216', subject: 'SOURCE SUBJECT', basicLetterId: 'Office ltr 5216 of 15 Jan 26',
+      startingReferenceLetter: 'aa', startingEnclosureNumber: 7,
+    });
+    await parsed.promise;
+  });
+  expect(useDocumentStore.getState().formData).toMatchObject({
+    ssic: '1000', subject: 'MANUAL SUBJECT', basicLetterId: 'Office ltr 5216 of 15 Jan 26',
+    startingPageNumber: 5, startingReferenceLetter: 'aa', startingEnclosureNumber: 2,
+  });
+});
+
+it('ignores parsed PDF metadata after the document activation changes', async () => {
+  useDocumentStore.getState().setDocType('new_page_endorsement');
+  const parsed = deferred<Awaited<ReturnType<typeof readBasicLetterPdf>>>();
+  vi.mocked(readBasicLetterPdf).mockReturnValueOnce(parsed.promise);
+  const view = render(<TooltipProvider><EndorsementBasicLetterSection /></TooltipProvider>);
+  const pending = pendingPdf();
+  fireEvent.change(screen.getByLabelText('Upload basic letter PDF'), { target: { files: [pending.file] } });
+  await act(async () => { pending.resolve(originalPdf); await pending.promise; });
+  expect(readBasicLetterPdf).toHaveBeenCalled();
+  view.unmount();
+  useDocumentsStore.getState().newDocument();
+  const before = useDocumentStore.getState().formData;
+  await act(async () => { parsed.resolve({ subject: 'STALE PDF', ssic: '5216' }); await parsed.promise; });
+  expect(useDocumentStore.getState().formData).toEqual(before);
+  expect(isFileImportInProgress()).toBe(false);
+});
+
 it('ignores a pending enclosure upload after leaving its document', async () => {
   useDocumentStore.setState({ enclosures: [{ title: 'A row' }] });
   const view = render(<TooltipProvider><EnclosuresManager /></TooltipProvider>);

@@ -309,6 +309,9 @@ const handle = serveStdio(() => {
       ...(type && ENDORSEMENT_TYPES.includes(type)
         ? ['Ask me for the endorsement ordinal (FIRST, SECOND ...) and the identification of the letter being endorsed, and pass them as endorsement.ordinal and endorsement.basicLetterId; the render is refused without them.']
         : []),
+      ...(type === 'new_page_endorsement'
+        ? ['Also ask for the basic letter’s SSIC and subject, and the next page number. Only add new references and enclosures, continuing the lettering and numbering from the earlier correspondence.']
+        : []),
       isTechnicalPublication(type ?? '')
         ? type === 'technical_volume' ? 'Pass volume with version 1, chapters/sections, appendices, glossary, changes and includeContents. Every paragraph needs id and volumeSectionId. Use {{VOLREF_id}} for an internal reference. Leave publication, manualFrontMatter, signatures and formal enclosure/reference lists absent. Export PDF.' : type === 'tm_ietm_front_matter' ? 'Use manualFrontMatter for the publication subtype, identifiers, equipment end items, dates, release markings and authentication. Leave publication and correspondence paragraphs absent. Export as PDF.' : 'Use publication.type MI, TI, SI or LI for I-Type; SL3 for SL-3 with publication.sl3; SL4 for SL-4 with publication.sl4. The same publication checks as the web editor apply before PDF export.'
         : `Render with dondocs_letter${type ? ` using docType "${type}"` : ''}; its result says how to show me the file.`,
@@ -333,7 +336,7 @@ const handle = serveStdio(() => {
       + 'Use it as a starting draft: ask the user for bracketed placeholders and missing correspondence details. '
       + 'Interpret each placeholder in context, preserve supplied facts, and never invent missing information. '
       + 'Pass completed fields to dondocs_letter; omit template metadata (id, name, category, description). For I-Type, move publicationType into publication.type. For SL-3, set publication.type to SL3 and complete publication.sl3. For SL-4, set publication.type to SL4 and complete publication.sl4. For TM/IETM front matter, use manualFrontMatter instead of publication, with no correspondence paragraphs. Complete the appropriate publication fields and select PDF. '
-      + 'An endorsement template also needs endorsement.ordinal and endorsement.basicLetterId.',
+      + 'An endorsement template also needs endorsement.ordinal and endorsement.basicLetterId. A new-page endorsement additionally needs the basic letter’s ssic and subject, and endorsement.startingPageNumber. Ask for the first new reference letter and enclosure number when their lists continue earlier numbering.',
     inputSchema: z.object({ id: z.enum(TEMPLATE_IDS).describe('Template ID.') }).strict(),
     outputSchema: templateResult,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

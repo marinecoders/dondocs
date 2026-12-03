@@ -21,6 +21,8 @@ import { ReadinessMeter } from '@/components/layout/ReadinessMeter';
 import { ProofreadButton } from '@/components/ProofreadButton';
 import { ProofreadModal } from '@/components/modals/ProofreadModal';
 import { FormPanel } from '@/components/layout/FormPanel';
+import { renderCorrespondencePdf } from '@/services/exports/correspondence';
+import { pageStartNumber } from '@/lib/endorsement';
 import { EditorSidebar } from '@/components/layout/EditorSidebar';
 import { UpdateAvailableButton } from '@/components/layout/UpdateAvailableButton';
 import { registerUpdateGuard, restoreUpdateCheckpoint, finishUpdateRestore } from '@/lib/updateCheckpoint';
@@ -210,6 +212,22 @@ function App() {
   // Individual selectors across the remaining stores too.
   const addLogDirect = useLogStore((s) => s.addLogDirect);
   const { isReady, compile, waitForReady, error: engineError } = useLatexEngine();
+  const countBasicLetterPages = useCallback(async (session: SerializedSession) => {
+    if (!await waitForReady()) throw new Error('The PDF engine is unavailable.');
+    const draft = structuredClone(session);
+    // Count the correspondence itself. Retain the rows in the enclosure list,
+    // but exclude attached enclosure pages and any original already prepended.
+    draft.enclosures = draft.enclosures.map(enclosure => ({ ...enclosure, fileRef: undefined, hasFile: false }));
+    draft.formData.basicLetterFile = undefined;
+    draft.formData.basicLetterFileRef = undefined;
+    const [{ PDFDocument }, { pdfBytes }] = await Promise.all([
+      import('pdf-lib'),
+      renderCorrespondencePdf({ ...draft, endItems: draft.endItems ?? [], publicationTables: draft.publicationTables ?? {} },
+        { referenceDate: new Date(session.timestamp) }, { compile }, new AbortController().signal),
+    ]);
+    const pdf = await PDFDocument.load(pdfBytes);
+    return pageStartNumber(session.docType, session.formData.startingPageNumber) + pdf.getPageCount();
+  }, [compile, waitForReady]);
   const { updateAvailable, promptUpdate, showUpdatePrompt, confirmUpdate, dismissUpdatePrompt, updating } = useServiceWorker();
   // Capture beforeinstallprompt / appinstalled + seed standalone detection.
   useInstallPrompt();
@@ -1279,7 +1297,7 @@ function App() {
                   starterExamples.onCategoryInput(section);
                 }
               }}>
-                {packageEditorHost ? createPortal(<FormPanel inPackage />, packageEditorHost) : <FormPanel />}
+                {packageEditorHost ? createPortal(<FormPanel inPackage countBasicLetterPages={countBasicLetterPages} />, packageEditorHost) : <FormPanel countBasicLetterPages={countBasicLetterPages} />}
               </div>
 
               {/* The outer slot closes; its full-width contents stay mounted and

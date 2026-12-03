@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.421]
+
+### Fixed
+
+- Carry basic-letter identifiers and sequences through endorsements. Preserve heading continuity and promote overflowing PDF endorsements to a complete opening.
+
 ## [1.3.420]
 
 ### Fixed

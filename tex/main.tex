@@ -1057,19 +1057,34 @@
     \ifdefempty{\AckSignature}{}{\dondocsSignatureAnchor{endorsement.#1}}%
     \AckSignature\par
 }
-\newsavebox{\AckHeadingBox}
-\newcommand{\printAckHeading}[1]{%
-    \sbox{\AckHeadingBox}{#1 ENDORSEMENT on \AckBasicLetterID}%
+% SECNAV M-5216.5 Ch 9 section 9-2(1)(b) explicitly starts a long heading's
+% second line with "on". The adjacent specimen instead wraps only its date.
+\newsavebox{\EndorsementHeadingBox}
+\newcommand{\printEndorsementHeading}[2]{%
+    {\raggedright
     \noindent #1 ENDORSEMENT%
-    \ifdim\wd\AckHeadingBox>\textwidth\par\noindent\else\space\fi
-    on \AckBasicLetterID\par\vspace{12pt}%
+    \ifdefempty{#2}{}{%
+        \sbox{\EndorsementHeadingBox}{#1 ENDORSEMENT on #2}%
+        \ifdim\wd\EndorsementHeadingBox>\linewidth\newline\else\space\fi
+        on~#2%
+    }\par}%
+    \vspace{12pt}%
+}
+\fancypagestyle{appendedendorsementfirst}{%
+    \fancyhf{}%
+    \fancyhead[C]{\placeClassificationMarkings}%
+    \fancyfoot[C]{\raisebox{\dondocsContExtra}[0pt][0pt]{\smartPageNumber}}%
+    \renewcommand{\headrulewidth}{0pt}%
+    \renewcommand{\footrulewidth}{0pt}%
 }
 \newcommand{\printAckNewPage}[1]{%
     \clearpage
+    \thispagestyle{appendedendorsementfirst}%
+    \dondocsFirstPageOffset
     \printLetterhead
     \vspace*{0.5in}%
     \printAckDate{1}%
-    \printAckHeading{#1}%
+    \printEndorsementHeading{#1}{\AckBasicLetterID}%
     \printAckAddresses
     \noindent\begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
         Subj:\hspace{3\fontdimen2\font} & \SubjectLine

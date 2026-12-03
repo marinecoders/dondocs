@@ -58,9 +58,7 @@
     \end{tabular}\par
     \vspace{12pt}%
     % Endorsement line - include basic letter ID if provided
-    \noindent\MakeUppercase{\EndorsementOrdinal} ENDORSEMENT%
-    \ifdefempty{\BasicLetterID}{}{ on \BasicLetterID}\par
-    \vspace{12pt}%
+    \printEndorsementHeading{\MakeUppercase{\EndorsementOrdinal}}{\BasicLetterID}%
 }
 
 

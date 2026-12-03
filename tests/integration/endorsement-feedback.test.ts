@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
+import { toStore, type LetterInput } from '../../companion/letterInput';
+import { renderDocx } from '../../companion/renderDocx';
 import { postProcessDocx } from '@/services/docx/pandoc-converter';
 import { resolvePageNumbering } from '@/lib/pageNumbering';
 import { generateFlatLatex } from '@/services/latex/flat-generator';
@@ -83,6 +85,70 @@ describe.skipIf(!hasPdfToolchain)('original endorsement and page-number complain
     expect(pages[1]).toContain('OPERATIONAL READINESS REPORT');
     expect(pages[0]).not.toMatch(/^\s*1\s*$/m);
     for (let i = 1; i < pages.length; i++) expect(pages[i]).toMatch(new RegExp(`^\\s*${i + 1}\\s*$`, 'm'));
+  });
+
+  it.each(['same_page_endorsement', 'new_page_endorsement'] as const)(
+    'starts the overlong %s heading continuation with on in PDF and Word', async (type) => {
+      const store = buildBaseline(type);
+      const ordinal = 'SECOND';
+      const id = 'Commanding Officer, United States Navy Training Support Center and Naval Station Regional Operations Coordination Office ltr 4810 Ser ABC/0123456 of 8 Sep 26';
+      Object.assign(store.formData, { endorsementOrdinal: ordinal, basicLetterId: id });
+      const page = (await pdfPages(store))[0];
+      expect(page).toMatch(/SECOND ENDORSEMENT\s*\non Commanding Officer/);
+      expect(page).toContain('ABC/0123456 of 8 Sep 26');
+      const zip = await JSZip.loadAsync(await word(store));
+      const xml = await zip.file('word/document.xml')!.async('string');
+      expect(xml).toMatch(/SECOND ENDORSEMENT<\/w:t>[\s\S]*?<w:br\s*\/>[\s\S]*?on Commanding Officer/);
+      store.formData.basicLetterId = 'Training Support ltr 4810 of 8 Sep 26';
+      expect((await pdfPages(store))[0]).toContain('SECOND ENDORSEMENT on Training Support');
+  });
+
+  it('renders Companion continuation letters, enclosure numbers and opening page number in PDF and Word', async () => {
+    const input: LetterInput = {
+      docType: 'new_page_endorsement', subject: 'REGIONAL TRAINING SCHEDULE', ssic: '4810',
+      from: 'Training Director', to: 'Commanding Officer',
+      paragraphs: [{ text: 'Approved for coordination.' }], signature: { first: 'Dana', last: 'BROWN' },
+      endorsement: { ordinal: 'SECOND', basicLetterId: 'Training Center ltr 4810 of 8 Sep 26',
+        startingPageNumber: 5, startingReferenceLetter: 'aa', startingEnclosureNumber: 7 },
+      references: [{ title: 'First additional instruction' }, { title: 'Second additional instruction' }],
+      enclosures: [{ title: 'Supporting data and charts' }],
+    };
+    const page = (await pdfPages(toStore(input)))[0];
+    expect(page).toMatch(/^\s*5\s*$/m);
+    for (const value of ['4810', 'REGIONAL TRAINING SCHEDULE', '(aa)', '(ab)', '(7)']) expect(page).toContain(value);
+    const zip = await JSZip.loadAsync(await renderDocx(input));
+    const xml = await zip.file('word/document.xml')!.async('string');
+    for (const value of ['4810', 'REGIONAL TRAINING SCHEDULE', '(aa)', '(ab)', '(7)']) expect(xml).toContain(value);
+    expect(xml).toMatch(/<w:pgNumType w:start="5"\/>/);
+    expect(await zip.file('word/footer1.xml')!.async('string')).toContain(' PAGE ');
+  });
+
+  it.each([8, 9])('uses the complete appointment endorsement layout at the %i-line PDF boundary', async count => {
+    const store = buildBaseline('naval_letter');
+    store.documentMode = 'compliant';
+    Object.assign(store.formData, {
+      appendEndorsement: true, subject: 'APPOINTMENT AS MARINE SECURITY GUARD REPRESENTATIVE',
+      endorsementBody: 'I have read and understand the listed references.\nI hereby assume the duties and responsibilities as the MSG Representative.',
+      endorsementSigFirst: 'John', endorsementSigMiddle: 'A', endorsementSigLast: 'DOE',
+    });
+    store.paragraphs = Array.from({ length: count }, (_, i) => ({
+      text: 'This appointment paragraph ' + (i + 1) + ' establishes the qualification boundary.',
+      level: 0,
+    }));
+    const pages = await pdfPages(store);
+    expect(pages).toHaveLength(count === 8 ? 1 : 2);
+    const endorsement = pages.at(-1)!;
+    expect(endorsement).toContain('FIRST ENDORSEMENT');
+    expect(endorsement).toContain('I have read and understand');
+    expect(endorsement).toContain('J. A. DOE');
+    if (count === 9) {
+      expect(pages[0]).not.toContain('FIRST ENDORSEMENT');
+      expect(endorsement).toMatch(/FIRST ENDORSEMENT\s*\non Commanding Officer/);
+      expect(endorsement).toContain('ltr 1000 Ser 0123 of 15 Jan 26');
+      expect(endorsement).toContain('UNITED STATES MARINE CORPS');
+      expect(endorsement.match(/APPOINTMENT AS MARINE SECURITY GUARD REPRESENTATIVE/g)).toHaveLength(1);
+      expect(endorsement).toMatch(/^\s*2\s*$/m);
+    }
   });
 
   it('keeps downloaded flat TeX compilable with both endorsements', async () => {
@@ -172,7 +238,12 @@ describe.skipIf(!hasPdfToolchain)('original endorsement and page-number complain
     expect(page).toContain('I have read and understand');
     expect(page).toContain('I hereby assume the duties');
     expect(page).toContain('J. A. DOE');
-    if (count === 7) expect(pages[0]).not.toContain('FIRST ENDORSEMENT');
+    if (count === 7) {
+      expect(pages[0]).not.toContain('FIRST ENDORSEMENT');
+      expect(page).toContain('ltr 1000 Ser 0123 of 15 Jan 26');
+      expect(page).toContain('APPOINTMENT AS MARINE SECURITY GUARD REPRESENTATIVE');
+      expect(page).toMatch(/^\s*2\s*$/m);
+    }
   });
 
   it.skipIf(!process.env.DONDOCS_SOFFICE)('keeps an oversized first Word endorsement breakable and complete', async () => {
