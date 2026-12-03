@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { captureDocumentRevision, copyCapturedDocument } from '@/lib/capturedDocument';
 import { resolveExportDeploymentPolicy } from '@/lib/exportDeploymentPolicy';
 import { CLASSIFICATION_LEVELS } from '@/lib/overallClassification';
-import { prepareExport, acknowledgePreparedExport, copyPreparedDocument, copyExportReview, preparedExportMarking, assertReadyExport } from '@/lib/preparedExport';
+import { prepareExport, acknowledgePreparedExport, copyPreparedDocument, copyExportReview, preparedExportMarking, assertReadyExport, assertPreparedSigning } from '@/lib/preparedExport';
 import { capturedTextFields, projectCapturedOutput } from '@/lib/documentFields';
 import type { DocumentSnapshot } from '@/stores/historyStore';
 import { useFormStore } from '@/stores/formStore';
@@ -71,10 +71,18 @@ it('binds approval to one immutable revision and policy while copies remain inde
   expect(copyPreparedDocument(acknowledgePreparedExport(other.job)).document.formData.subject).toBe('Different live draft');
 });
 it('uses the same highest classification for document output and assembly marking', () => {
-  const result = prepareExport(request(snapshot({ formData: { classLevel: 'cui' }, paragraphs: [{ text: 'Portioned body', level: 0, portionMarking: 'S' }] })));
+  const result = prepareExport(request(snapshot({ formData: { classLevel: 'cui', officeCode: 'QA', serial: 'S20' }, paragraphs: [{ text: 'Portioned body', level: 0, portionMarking: 'S' }] })));
   if (result.status !== 'ready') throw new Error(JSON.stringify(result));
   expect(copyPreparedDocument(result.job).document.formData.classLevel).toBe('secret');
   expect(preparedExportMarking(result.job)).toEqual({ level: 'secret', marking: 'SECRET' });
+  expect(() => assertPreparedSigning(result.job.job)).not.toThrow();
+});
+it.each(['', '20', 'C20'])('warns about serial %j before drafting output and refuses a signing handoff', serial => {
+  const result = prepareExport(request(snapshot({ formData: { classLevel: 'secret', officeCode: 'QA', serial } })));
+  if (result.status !== 'needs-review') throw new Error('Expected a serial review');
+  expect(copyExportReview(result.job).notices).toEqual([expect.stringMatching(/S designator.*draft/i)]);
+  expect(copyPreparedDocument(acknowledgePreparedExport(result.job)).document.formData.serial).toBe(serial);
+  expect(() => assertPreparedSigning(result.job)).toThrow('S designator');
 });
 it('carries custom banner text into assembly and rejects disallowed effective markings', () => {
   const result = prepareExport(request(snapshot({ formData: { classLevel: 'custom', customClassification: 'CUI//TEST' } })));

@@ -21,6 +21,10 @@ it.each(['S', 'TS', 'CUI', 'FOUO'] as const)('preserves visible (%s) offsets and
   const session = { ...createBlankSession(), endItems: [], publicationTables: {} };
   session.paragraphs = imported.word!.blocks.map(block => block.paragraph);
   session.formData.classLevel = 'unclassified';
+  if (mark === 'S' || mark === 'TS') {
+    session.formData.officeCode = 'QA';
+    session.formData.serial = `${mark}20`;
+  }
   expect(session.paragraphs[0].text).toBe(`(${mark}) Synthetic training paragraph.`);
   expect(session.paragraphs[0].portionMarking).toBeUndefined();
   const level = mark === 'S' ? 'secret' : mark === 'TS' ? 'top_secret' : 'cui';

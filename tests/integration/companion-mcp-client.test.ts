@@ -318,6 +318,7 @@ describe('a protocol client', () => {
     const res = await client.callTool({ name: 'dondocs_letter', arguments: {
       docType: 'naval_letter', out: 'marked.pdf', subject: 'MARKED',
       from: 'F', to: 'T', paragraphs: [{ text: 'Body.' }],
+      originatorCode: 'QA', serial: 'S20',
       classification: { level: 'secret' },
     } });
     expect(isError(res), text(res)).toBe(false);
@@ -328,6 +329,7 @@ describe('a protocol client', () => {
     const plain = await client.callTool({ name: 'dondocs_letter', arguments: {
       docType: 'naval_letter', out: 'plain.pdf', subject: 'MARKED',
       from: 'F', to: 'T', paragraphs: [{ text: 'Body.' }],
+      originatorCode: 'QA', serial: 'S20',
     } });
     const unmarked = (await readFile(pathOf(plain)!)).byteLength;
     expect(marked, 'a classified document rendered byte-identical to an unclassified one').not.toBe(unmarked);
@@ -458,6 +460,7 @@ describe('a protocol client', () => {
     const res = await client.callTool({ name: 'dondocs_letter', arguments: {
       docType: 'naval_letter', out: 'classified.pdf', subject: 'NOT FOR A URL',
       from: 'F', to: 'T', paragraphs: [{ text: 'Body.' }],
+      originatorCode: 'QA', serial: 'S20',
       classification: { level: 'secret', classifiedBy: 'Original Classification Authority', derivedFrom: 'SCG 1-1' },
     } });
     expect(isError(res), text(res)).toBe(false);

@@ -22,11 +22,13 @@ import { publicationExportErrors, isTechnicalPublication } from '../src/lib/publ
 import { publicationWordExportErrors } from '../src/lib/publicationWordPreflight';
 import { publicationInputErrors } from './publicationInput';
 import { attachmentSchema } from './publicationSchema';
-import { TEMPLATE_FOR, toStore, type CompanionDefaults, type LetterInput } from './letterInput';
+import { TEMPLATE_FOR, templateFor, toStore, type CompanionDefaults, type LetterInput } from './letterInput';
 import { DOC_TYPE_CONFIG } from '../src/types/document';
 import { cuiTransmittalIssue, enclosureMarkingLevel, enclosureMarkingSchema, inspectEnclosureMarkings } from '../src/lib/enclosureMarkings';
 import { deriveOverallClassLevel } from '../src/lib/overallClassification';
 import { businessFigureFile } from '../src/lib/figures';
+import { classifiedLetterSerialIssue, usesClassifiedLetterSerial } from '../src/lib/classifiedLetterSerial';
+import { classificationBannerLevel } from '../src/lib/detectClassification';
 
 // Administrative fields currently enter through the browser document editor.
 export const DOC_TYPES = [
@@ -223,6 +225,14 @@ export function validateLetter(body: Partial<LetterInput>, defaults: CompanionDe
         catch (error) { problems.push(error instanceof Error ? error.message : 'Use a shorter figure attachment ID.'); }
       }
     }
+  }
+  if (!problems.length && usesClassifiedLetterSerial(templateFor(body.docType!))) {
+    const store = toStore(body as LetterInput, defaults);
+    const selected = body.classification?.custom
+      ? classificationBannerLevel(body.classification.custom) ?? 'unclassified'
+      : store.formData.classLevel;
+    const serialIssue = classifiedLetterSerialIssue(store.docType, store.formData, deriveOverallClassLevel(selected, store.paragraphs));
+    if (serialIssue) problems.push(serialIssue);
   }
   return problems;
 }

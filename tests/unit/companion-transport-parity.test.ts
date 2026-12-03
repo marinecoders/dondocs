@@ -46,7 +46,7 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   }],
   ['a classified letter — the field that drifted', {
     docType: 'naval_letter', subject: 'MARKED', paragraphs: [{ text: 'Body.' }],
-    classification: { level: 'secret' },
+    classification: { level: 'secret' }, originatorCode: 'QA', serial: 'S20',
   }],
   ['a CUI letter with a point of contact', {
     docType: 'naval_letter', subject: 'CUI', paragraphs: [{ text: 'Body.' }],
@@ -56,7 +56,7 @@ const CASES: Array<[string, Record<string, unknown>]> = [
     docType: 'standard_letter', format: 'pdf', out: 'everything.pdf',
     subject: 'EVERYTHING', from: 'Commanding Officer', to: 'Commanding General',
     via: ['First Via', 'Second Via'],
-    ssic: '1500', serial: '001', date: '8 Aug 26', originatorCode: 'S-6',
+    ssic: '1500', serial: 'C001', date: '8 Aug 26', originatorCode: 'S-6',
     paragraphs: [{ text: 'One.', level: 0, header: 'Background' }, { text: 'Two.', level: 1 }],
     references: [{ letter: 'a', title: 'Ref one' }, { title: 'Ref two' }],
     enclosures: [{ title: 'Encl one' }],
@@ -116,6 +116,7 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   }],
   ['a classified letter with the detail block', {
     docType: 'naval_letter', subject: 'S', paragraphs: [{ text: 'x' }],
+    originatorCode: 'QA', serial: 'S20',
     classification: { level: 'secret', classifiedBy: 'CB', derivedFrom: 'DF', declassifyOn: '20360910', reason: '1.4(a)', cui: { category: 'PRVCY', controlledBy: 'USMC' } },
   }],
 ];
@@ -131,12 +132,19 @@ describe('transport parity', () => {
   });
 
   it('carries the classification through both doors, not just one', () => {
-    const body = { docType: 'naval_letter', subject: 'MARKED', paragraphs: [{ text: 'x' }], classification: { level: 'secret' } };
+    const body = { docType: 'naval_letter', subject: 'MARKED', paragraphs: [{ text: 'x' }], classification: { level: 'secret' }, originatorCode: 'QA', serial: 'S20' };
     // The regression itself: classLevel 'unclassified' renders no banner.
     for (const [door, run] of [['http', throughHttp], ['schema', throughSchema]] as const) {
       const { store } = run(body);
       const formData = (store as unknown as Record<string, Record<string, unknown>>).formData;
       expect(formData.classLevel, `${door} dropped the classification`).toBe('secret');
+    }
+  });
+
+  it.each(['', '20', 'C20'])('rejects serial %j for a letter with an S portion on both transports', serial => {
+    const input = { docType: 'standard_letter', subject: 'TEST', paragraphs: [{ text: 'Synthetic body', portionMarking: 'S' }], originatorCode: 'QA', serial };
+    for (const validate of [throughHttp, throughSchema]) {
+      expect(validate(input)).toMatchObject({ problems: [expect.stringMatching(/S designator/)], store: null });
     }
   });
 
