@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { Search, Replace, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   Dialog,
@@ -14,7 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { useUIStore } from '@/stores/uiStore';
 import { useDocumentStore } from '@/stores/documentStore';
-import { captureDocumentScope, recordDocumentHistory, useDocumentsStore } from '@/stores/documentsStore';
+import { captureDocumentScope, isCurrentDocumentScope, recordDocumentHistory, useDocumentsStore } from '@/stores/documentsStore';
 import { useFormStore, type NavmcForm10274Data, type Navmc11811Data } from '@/stores/formStore';
 import { editForm } from '@/services/forms/documents';
 import type { AnswerField, Answers, FormInstance } from '@/services/forms/model';
@@ -30,7 +30,7 @@ type MatchRange = { start: number; end: number };
 function editableAnswers(fields: Record<string, AnswerField>, answers: Answers, destination: (draft: FormDraft) => Answers): SearchTarget[] {
   return Object.entries(fields).flatMap(([key, field]) => {
     const value = answers[key];
-    if (typeof value !== 'string' || !['text', 'identifier', 'decimal', 'date'].includes(field.kind)) return [];
+    if (typeof value !== 'string' || !['text', 'identifier', 'decimal'].includes(field.kind)) return [];
     return [{ value, updateForm: (draft, next) => { destination(draft)[key] = next; } }];
   });
 }
@@ -39,35 +39,32 @@ function findRanges(text: string, query: string, caseSensitive: boolean): MatchR
   const haystack = caseSensitive ? text : text.toLowerCase();
   const needle = caseSensitive ? query : query.toLowerCase();
   const ranges: MatchRange[] = [];
-  const expands = haystack.length !== text.length;
-  const characters = text[Symbol.iterator]();
-  let start = 0;
-  let end = 0;
-  let foldedEnd = 0;
-  // Whole-string lowercasing preserves contextual casing. The individual
-  // code points give the lengths needed to map folded offsets back to UTF-16.
-  const advanceTo = (offset: number) => {
-    while (foldedEnd <= offset) {
-      const { value } = characters.next();
-      if (value === undefined) break;
-      start = end;
-      end += value.length;
-      foldedEnd += value.toLowerCase().length;
+  let boundaries: Int32Array | undefined;
+  // Whole-string lowercasing preserves contextual casing. Record boundaries
+  // only between original code points, so a match cannot consume a letter
+  // based solely on part of its lowercase expansion.
+  if (haystack.length !== text.length) {
+    boundaries = new Int32Array(haystack.length + 1).fill(-1);
+    let original = 0, folded = 0;
+    for (const character of text) {
+      boundaries[folded] = original;
+      original += character.length;
+      folded += character.toLowerCase().length;
     }
-  };
+    boundaries[folded] = original;
+  }
+  const splitsSurrogatePair = (index: number) => (text.codePointAt(index - 1) ?? 0) > 0xffff;
   let from = 0;
   while ((from = haystack.indexOf(needle, from)) !== -1) {
     const matchEnd = from + needle.length;
-    if (expands) {
-      advanceTo(from);
-      const matchStart = start;
-      advanceTo(matchEnd - 1);
-      ranges.push({ start: matchStart, end });
-      from = foldedEnd;
-    } else {
-      ranges.push({ start: from, end: matchEnd });
-      from = matchEnd;
+    const start = boundaries?.[from] ?? from;
+    const end = boundaries?.[matchEnd] ?? matchEnd;
+    if (start < 0 || end < 0 || splitsSurrogatePair(start) || splitsSurrogatePair(end)) {
+      from++;
+      continue;
     }
+    ranges.push({ start, end });
+    from = matchEnd;
   }
   return ranges;
 }
@@ -157,11 +154,16 @@ export function FindReplaceModal() {
   }, [totalMatches, activeMatchIndex]);
 
   const replaceMatches = (selected: typeof matches) => {
-    const workspace = useDocumentsStore.getState();
+    const scope = captureDocumentScope();
     const document = useDocumentStore.getState();
-    if (workspace.currentId !== documentId || workspace.activationEpoch !== activationEpoch
+    if (!isCurrentDocumentScope(scope) || scope.documentId !== documentId || scope.epoch !== activationEpoch
       || document.documentCategory !== documentCategory || document.formType !== formType
       || document.genericForm !== genericForm) return;
+    if (documentCategory === 'forms') {
+      const forms = useFormStore.getState();
+      if (formType === 'navmc_10274' && forms.navmc10274 !== navmc10274
+        || formType === 'navmc_118_11' && forms.navmc11811 !== navmc11811) return;
+    } else if (document.paragraphs !== paragraphs || document.formData !== formData) return;
 
     const changes = new Map<SearchTarget, MatchRange[]>();
     let count = 0;
@@ -175,7 +177,6 @@ export function FindReplaceModal() {
 
     if (changes.size) {
       const formUpdates: ((draft: FormDraft) => void)[] = [];
-      const scope = captureDocumentScope();
       recordDocumentHistory(scope);
       for (const [target, ranges] of changes) {
         // Build from the original UTF-16 spans so all replacement text is literal.
@@ -195,32 +196,17 @@ export function FindReplaceModal() {
     setReplacedCount(count);
   };
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!findReplaceOpen) return;
-
-      if (e.key === 'Enter' || e.key === 'F3') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handleFindPrevious();
-        } else {
-          handleFindNext();
-        }
-      }
-
-      if (e.key === 'Escape') {
-        setFindReplaceOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [findReplaceOpen, handleFindNext, handleFindPrevious, setFindReplaceOpen]);
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== 'F3' && (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement))) return;
+    event.preventDefault();
+    if (event.shiftKey) handleFindPrevious();
+    else handleFindNext();
+  };
 
   return (
     <Dialog open={findReplaceOpen} onOpenChange={setFindReplaceOpen}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" onKeyDown={handleKeyDown}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Search className="h-5 w-5" />
@@ -250,13 +236,13 @@ export function FindReplaceModal() {
                 <ChevronDown className="h-4 w-4" />
               </Button>
             </div>
-            {findText && (
-              <div className="flex items-center gap-2">
+            <div aria-live="polite" aria-atomic="true" className="flex items-center gap-2">
+              {findText && (
                 <Badge variant={totalMatches > 0 ? 'default' : 'secondary'}>
                   {totalMatches > 0 ? `${activeMatchIndex + 1} of ${totalMatches}` : 'No matches'}
                 </Badge>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {/* Replace */}
@@ -298,7 +284,7 @@ export function FindReplaceModal() {
 
           {/* Help text */}
           <p className="text-xs text-muted-foreground">
-            Press Enter or F3 for next match, Shift+Enter for previous. {documentCategory === 'forms'
+            Press Enter in a text field or F3 for the next match. Hold Shift for the previous match. {documentCategory === 'forms'
               ? 'Searches the active form’s text fields and signatures.'
               : 'Searches paragraph text and headings, plus the subject, from, to, and via fields.'}
           </p>
