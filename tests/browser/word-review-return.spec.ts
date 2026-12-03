@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -51,8 +51,24 @@ async function actions(page: Page, name: string) {
 }
 async function reviews(page: Page) { await actions(page, 'Review rounds…');return page.getByRole('dialog', { name: 'Review rounds', exact: true }); }
 async function download(page: Page, action: () => Promise<unknown>) {
-  const pending = page.waitForEvent('download', { timeout: 120_000 });await action();const result = await pending;
-  expect(await result.failure()).toBeNull();return readFile((await result.path())!);
+  const [result] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), action()]);
+  expect(await result.failure()).toBeNull();
+  return readFile((await result.path())!);
+}
+async function downloadOriginalReturn(modal: Locator) {
+  const feedback = modal.getByRole('region', { name: 'Return and receive review feedback', exact: true });
+  const button = feedback.getByRole('button', { name: 'Download original Word return', exact: true });
+  await expect(button).toBeVisible();
+  await expect(button).toBeEnabled();
+  // The lazy Word handoff panel mounts above this button when the dialog reopens.
+  // Activate the focused button so a layout shift cannot redirect the click.
+  await button.focus();
+  await expect(button).toBeFocused();
+  return download(modal.page(), async () => {
+    await button.press('Enter');
+    await expect(feedback.getByRole('status').filter({ hasText: 'Original Word return sent to browser downloads.' }))
+      .toBeVisible({ timeout: 30_000 });
+  });
 }
 async function reviewerChanges(bytes: Uint8Array, editProofreadParagraph = false) {
   const zip = await JSZip.loadAsync(bytes), xml = new DOMParser().parseFromString(await zip.file('word/document.xml')!.async('string'), 'application/xml');
@@ -240,7 +256,7 @@ for (const theme of ['light', 'dark', 'classic']) {
     await modal.getByRole('button', { name: 'Import reviewed feedback', exact: true }).click();
     await expect(modal.getByText(/^Feedback imported\./)).toBeVisible({ timeout: 30_000 });
     await modal.getByText('Saved Word returns (1)', { exact: true }).click();
-    expect(await download(page, () => modal.getByRole('button', { name: 'Download original Word return', exact: true }).click())).toEqual(returned);
+    expect(await downloadOriginalReturn(modal)).toEqual(returned);
     await modal.getByLabel('Review for suggested edits', { exact: true }).selectOption({ label: `Word exact baseline ${theme}` });
     await modal.getByRole('button', { name: 'Accept suggestion', exact: true }).click();
     await expect(modal.getByText('Review change saved.', { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -263,8 +279,10 @@ for (const theme of ['light', 'dark', 'classic']) {
     await writeFile(info.outputPath(`native-result-${theme}.json`), JSON.stringify(draft, null, 2));
     await page.reload();
     modal = await reviews(page);
+    await expect(modal.getByRole('combobox', { name: 'Saved Word review baseline', exact: true }).locator('option:checked'))
+      .toContainText(`Word exact baseline ${theme}`);
     await modal.getByText('Saved Word returns (1)', { exact: true }).click();
-    expect(await download(page, () => modal.getByRole('button', { name: 'Download original Word return', exact: true }).click())).toEqual(returned);
+    expect(await downloadOriginalReturn(modal)).toEqual(returned);
     await modal.getByLabel('Import feedback return', { exact: true }).setInputFiles({ name: 'same.docx', mimeType: TYPE, buffer: returned });
     await expect(modal.getByText(/This return has already been imported/)).toBeVisible({ timeout: 30_000 });
     if (native) {
@@ -301,7 +319,7 @@ for (const theme of ['light', 'dark', 'classic']) {
       await modal.getByLabel('Import feedback return', { exact: true }).setInputFiles({ name: 'libreoffice-resaved.docx', mimeType: TYPE, buffer: resaved });
       await expect(modal.getByRole('alert')).toContainText('no single intact DonDocs review identity');
       await expect(modal.getByText('Saved Word returns (1)', { exact: true })).toBeVisible();
-      expect(await download(page, () => modal.getByRole('button', { name: 'Download original Word return', exact: true }).click())).toEqual(returned);
+      expect(await downloadOriginalReturn(modal)).toEqual(returned);
     }
     // The issued copy has a known identity part. A real Word return can rename it.
     const unmarked = await JSZip.loadAsync(original);
