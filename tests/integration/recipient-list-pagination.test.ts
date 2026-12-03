@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { pdfjs } from 'react-pdf';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -9,10 +10,32 @@ import { buildBaseline } from '../_helpers/compileMatrix';
 import { pdfTextLayout } from '../_helpers/pdfTextLayout';
 import { hasPdfToolchain, describeToolchainRequirement } from '../_helpers/pdfToolchain';
 import { postProcessDocx } from '@/services/docx/pandoc-converter';
+import { parseNavalLetter } from '@/lib/parseNavalLetter';
+import { extractPdfText } from '@/lib/pdfText';
 
 const cases = ['distribution', 'copy'].flatMap(kind => [3, 110].map(count => ({ kind, count })));
 describe('recipient list completeness and pagination', () => {
   describeToolchainRequirement('recipient pagination');
+  it.skipIf(!hasPdfToolchain)('reimports every recipient from multipage Distribution and Copy to lists', async () => {
+    const source = buildBaseline('naval_letter');
+    source.formData.signatureType = 'none';
+    const names = (kind: string) => Array.from({ length: 92 }, (_, i) => `${kind} OFFICE ${i + 1}`);
+    const action = names('ACTION');
+    const copy = names('COPY');
+    source.distributions = action.map(text => ({ text }));
+    source.copyTos = copy.map(text => ({ text }));
+    const pdf = await compileFixture(source);
+    expect(pdf.ok, pdf.logTail).toBe(true);
+    const worker = pdfjs.GlobalWorkerOptions.workerSrc;
+    pdfjs.GlobalWorkerOptions.workerSrc = import.meta.resolve('pdfjs-dist/build/pdf.worker.mjs');
+    onTestFinished(() => { pdfjs.GlobalWorkerOptions.workerSrc = worker; });
+    const text = await extractPdfText(new Uint8Array(pdf.pdfBytes!));
+    expect(text).toMatch(/Distribution: \(Cont['’]d\)/);
+    expect(text).toMatch(/Copy to: \(Cont['’]d\)/);
+    const imported = parseNavalLetter(text);
+    expect(imported.distributions).toEqual(action);
+    expect(imported.copyTos).toEqual(copy);
+  }, 60_000);
   it.skipIf(!hasPdfToolchain).each(cases)('$kind preserves $count recipients in PDF and final Word paragraphs', async ({ kind, count }) => {
     const store = buildBaseline('naval_letter');
     store.formData.subject = 'RECIPIENT LIST PAGINATION';store.formData.signatureType = 'none';

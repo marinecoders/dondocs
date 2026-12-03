@@ -168,6 +168,19 @@ describe('parseNavalLetter — copy to', () => {
   it('is empty when there is no copy-to block', () => {
     expect(parseNavalLetter('1. Body.').copyTos).toEqual([]);
   });
+
+  it('joins numbered PDF continuation sheets without importing their captions as recipients', () => {
+    const letter = parseNavalLetter([
+      'From: Training Office', 'Subj: TRAINING', '1. Body.', 'A. SMITH',
+      'Distribution: (see next page)', '', 'Subj: TRAINING',
+      'Distribution: (Cont’d)', 'Action Office', 'J. DOE', '2', '',
+      'Distribution: (Cont\'d) Reserve Office', 'Support Office', 'Copy to:',
+      'Archive Office', '3', '', 'Copy to: (Cont\'d)', 'Records Office', '4',
+    ].join('\n'));
+    expect(letter.distributions).toEqual(['Action Office', 'J. DOE', 'Reserve Office', 'Support Office']);
+    expect(letter.copyTos).toEqual(['Archive Office', 'Records Office']);
+    expect(letter.signature?.last).toBe('SMITH');
+  });
 });
 
 describe('parseNavalLetter — portion markings', () => {

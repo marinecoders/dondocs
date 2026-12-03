@@ -1,4 +1,5 @@
 import { referenceLetterIndex } from '@/lib/referenceLetters';
+import { readRecipientListHeading } from '@/lib/recipientListHeading';
 import type { WordBlock } from './readWord';
 import type { WordHeaderFields } from './projectWordBody';
 
@@ -50,27 +51,47 @@ export function projectWordParagraphFields(source: readonly WordBlock[], notice:
     else notice('An incomplete or ambiguous Word reference/enclosure list stays in the body and does not populate native list fields.');
   }
   const lastBody = source.reduce((last, block, i) => bodyStart(block) ? i : last, -1);
+  const recipientClaims: WordFieldClaim[] = [];
+  let previous: { field: 'copyTos' | 'distributions'; claim: WordFieldClaim } | undefined;
   for (let i = lastBody + 1; lastBody >= 0 && i < source.length; i++) {
     const block = source[i];
     if (!plain(block)) continue;
     const label = tailLabel.exec(block.plainText.trim());
     if (!label) continue;
+    const field = /^copy/i.test(label[1]) ? 'copyTos' : 'distributions';
+    const heading = readRecipientListHeading(label[2]);
     const blocks = [block], recipients: string[] = [];
     const add = (text: string) => {
       const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
       if (lines.some(line => line.length > 500 || /[.!?]$/.test(line) || tailLabel.test(line) || /^(?:[a-z]\.|\d+\.|\([a-z\d]+\))\s+/i.test(line) || /^\s*(?:from|to|subj|ref|encl)\s*:/i.test(line))) return false;
       recipients.push(...lines);return true;
     };
-    let valid = add(label[2]);
+    let valid = add(heading.recipient);
     for (let next = i + 1; valid && next < source.length; next++) {
       const candidate = source[next], text = candidate.plainText.trim();
       if (!plain(candidate) || !text || tailLabel.test(text) || bodyStart(candidate)) break;
       valid = add(text);blocks.push(candidate);
     }
-    if (valid && recipients.length) {
-      claims.push({ blocks, fields: { [/^copy/i.test(label[1]) ? 'copyTos' : 'distributions']: recipients } });
-      for (const member of blocks) trailing.add(member);
-    } else notice('An ambiguous trailing Word list stays in the body; review its label and recipients before moving it into native fields.');
+    const earlier = heading.continuation === 'continued' && previous?.field === field ? previous.claim : undefined;
+    if (valid && (recipients.length || heading.continuation === 'forward')) {
+      if (earlier) {
+        earlier.blocks.push(...blocks);
+        earlier.fields[field]?.push(...recipients);
+      } else {
+        const claim = { blocks, fields: { [field]: recipients } };
+        recipientClaims.push(claim);
+        previous = { field, claim };
+      }
+    } else {
+      if (earlier) earlier.fields[field] = [];
+      previous = undefined;
+      notice('An ambiguous trailing Word list stays in the body; review its label and recipients before moving it into native fields.');
+    }
+  }
+  for (const claim of recipientClaims) {
+    if (!(claim.fields.copyTos?.length || claim.fields.distributions?.length)) continue;
+    claims.push(claim);
+    for (const member of claim.blocks) trailing.add(member);
   }
   return { claims, trailing };
 }
