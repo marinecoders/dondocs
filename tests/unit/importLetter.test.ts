@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Keep the actual parser and detectors; only file extraction needs a stand-in.
-vi.mock('@/lib/pdfText', () => ({ extractPdfText: vi.fn() }));
+vi.mock('@/lib/pdfText', () => ({ extractPdfLetterText: vi.fn() }));
 
 import { parseLetterText, parseLetterFile, hasParsedContent, parsedLetterSession } from '@/lib/importLetter';
 import { generateAllLatexFiles } from '@/services/latex/generator';
-import { extractPdfText } from '@/lib/pdfText';
+import { extractPdfLetterText } from '@/lib/pdfText';
 import { WORD_NS, wordImportFixture, wordParagraph } from '../_helpers/wordImportFixture';
 import { installWordXmlDom } from '../_helpers/wordXmlDom';
 installWordXmlDom();
@@ -52,7 +52,7 @@ describe('shared letter-text import pipeline', () => {
     expect(result.detection).toMatchObject({ docType: 'naval_letter', confidence: 'high' });
     expect(result.classification).toMatchObject({ classLevel: 'unclassified', found: true });
     expect(hasParsedContent(result.parsed)).toBe(true);
-    expect(extractPdfText).not.toHaveBeenCalled();
+    expect(extractPdfLetterText).not.toHaveBeenCalled();
   });
 
   it.each([['naval_letter', 'aa'], ['new_page_endorsement', 'aa'], ['new_page_endorsement', 'a0']])(
@@ -79,15 +79,22 @@ describe('shared letter-text import pipeline', () => {
   });
 
   it('produces the same result for pasted text and text extracted from a PDF', async () => {
-    vi.mocked(extractPdfText).mockResolvedValue(letter);
+    vi.mocked(extractPdfLetterText).mockResolvedValue({ body: letter, markings: '' });
     expect(await parseLetterFile(new File(['%PDF'], 'sample.pdf', { type: 'application/pdf' })))
       .toEqual(parseLetterText(letter));
+  });
+
+  it('detects a PDF footer marking without adding it to the recipients', async () => {
+    vi.mocked(extractPdfLetterText).mockResolvedValue({ body: letter, markings: 'SECRET' });
+    const result = await parseLetterFile(new File(['%PDF'], 'marked.pdf'));
+    expect(result.classification.classLevel).toBe('secret');
+    expect(result.parsed.copyTos).toEqual(['Example copy recipient']);
   });
 
   it.each(['pdf', 'docx'])('loads all action addressees from a %s separately from Copy to', async (format) => {
     const recipients = ['Command Alpha', 'Command Bravo', 'Command Charlie', 'Command Delta', 'Command Echo'];
     const text = `${letter}\n\nDistribution: ${recipients.join('\n')}`;
-    vi.mocked(extractPdfText).mockResolvedValue(text);
+    vi.mocked(extractPdfLetterText).mockResolvedValue({ body: text, markings: '' });
     const contents = format === 'docx'
       ? (await wordImportFixture(text.split('\n').map(wordParagraph).join(''))).buffer as ArrayBuffer
       : '%PDF';

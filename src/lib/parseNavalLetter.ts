@@ -12,6 +12,7 @@
 
 import type { PortionMarking } from '@/types/document';
 import { referenceLetterAt, referenceLetterIndex } from './referenceLetters';
+import { readRecipientListHeading } from './recipientListHeading';
 
 export interface ParsedLetter {
   /** Action addressees in the trailing Distribution list. */
@@ -341,12 +342,25 @@ function parseTrailingRecipients(lines: string[], label: RegExp): string[] {
   const start = lines.findIndex((line) => label.test(line.trim()));
   if (start === -1) return [];
   const recipients: string[] = [];
-  const first = afterColon(lines[start]).trim();
-  if (first) recipients.push(first); // "Copy to: Foo" on the label line
+  const first = readRecipientListHeading(afterColon(lines[start]).trim());
+  if (first.recipient) recipients.push(first.recipient);
+  let collecting = first.continuation !== 'forward';
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i].trim();
-    if (!line) break; // a blank line closes the list
-    if (BODY_TERMINATORS.test(line) || headerLabelOf(line) || parseSignature(line)) break;
+    if (!line) {
+      collecting = false;
+      continue;
+    }
+    if (BODY_TERMINATORS.test(line)) {
+      if (!label.test(line)) break;
+      const heading = readRecipientListHeading(afterColon(line).trim());
+      if (heading.continuation !== 'continued') break;
+      collecting = true;
+      if (heading.recipient) recipients.push(heading.recipient);
+      continue;
+    }
+    if (!collecting) continue;
+    if (headerLabelOf(line)) break;
     recipients.push(line);
   }
   return recipients;

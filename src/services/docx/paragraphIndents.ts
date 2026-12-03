@@ -35,7 +35,7 @@ export function applyMemoAddressIndents(xml: string): string {
 }
 
 export function applyHeadquartersParagraphProperties(xml: string): string {
-  return xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+  const adjusted = xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
     const distribution = paragraph.match(/w:name="DonDocsMemoDistribution([HKL])\d+"/)?.[1];
     const doubleSpace = paragraph.includes('w:name="DonDocsMemoDoubleSpace"');
     if (!distribution && !doubleSpace) return paragraph;
@@ -47,6 +47,34 @@ export function applyHeadquartersParagraphProperties(xml: string): string {
         `<w:pPr>${keep}${props.replace(distribution ? /<w:(?:keepNext|keepLines|spacing|ind)\b[^>]*\/>/g : /<w:spacing\b[^>]*\/>/g, '')}${spacing}${indent}</w:pPr>`);
     }
     return paragraph.replace(/(<w:p(?:\s[^>]*)?>)(?:<w:pPr\s*\/>)?/, `$1<w:pPr>${keep}${spacing}${indent}</w:pPr>`);
+  });
+  return adjusted.replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, row => {
+    if (!row.includes('w:name="DonDocsActionSignature"')) return row;
+    if (/<w:cantSplit\b/.test(row)) return row.replace(/<w:cantSplit\b[^>]*\/>/, '<w:cantSplit/>');
+    if (row.includes('<w:trPr>')) return row.replace('<w:trPr>', '<w:trPr><w:cantSplit/>');
+    return row.replace(/(<w:tr(?:\s[^>]*)?>)(?:<w:trPr\s*\/>)?/, '$1<w:trPr><w:cantSplit/></w:trPr>');
+  });
+}
+
+/** Keep closing text, acknowledgements and recipient headings with the content they introduce. */
+export function applyWordPagination(xml: string): string {
+  let endorsementTail = false;
+  let closingTail = false;
+  return xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+    if (paragraph.includes('w:name="DonDocsClosingTail"')) closingTail = true;
+    if (paragraph.includes('w:name="DonDocsSignatureEnd"')) closingTail = false;
+    if (paragraph.includes('w:name="DonDocsAckStartFIRST') || paragraph.includes('w:name="DonDocsAckTail')) endorsementTail = true;
+    if (paragraph.includes('w:name="DonDocsAckSignature')) endorsementTail = false;
+    const recipientHeading = /w:name="DonDocsRecipientHeading(?:CopyTo|Distribution)"/.test(paragraph);
+    if (!endorsementTail && !closingTail && !recipientHeading) return paragraph;
+    // Word may split a group larger than a page. Widow control retains two
+    // body lines in that case, while the keep chain handles shorter groups.
+    const properties = '<w:keepNext/><w:widowControl/>';
+    if (paragraph.includes('<w:pPr>')) {
+      return paragraph.replace(/<w:pPr>(<w:pStyle\b[^>]*\/>)?([\s\S]*?)<\/w:pPr>/,
+        (_match, style = '', rest: string) => `<w:pPr>${style}${properties}${rest.replace(/<w:(?:keepNext|widowControl)\b[^>]*\/>/g, '')}</w:pPr>`);
+    }
+    return paragraph.replace(/(<w:p(?:\s[^>]*)?>)(?:<w:pPr\s*\/>)?/, `$1<w:pPr>${properties}</w:pPr>`);
   });
 }
 
@@ -101,6 +129,7 @@ export function applyIndentMarkers(xml: string): string {
 export async function formatParagraphIndents(bytes: Uint8Array): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(bytes), document = zip.file('word/document.xml');
   if (!document) throw new Error('Word output is missing its document part.');
-  zip.file('word/document.xml', applyHeadquartersParagraphProperties(applyMemoAddressIndents(applyIndentMarkers(await document.async('string')))));
+  const indented = applyIndentMarkers(await document.async('string'));
+  zip.file('word/document.xml', applyWordPagination(applyHeadquartersParagraphProperties(applyMemoAddressIndents(indented))));
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

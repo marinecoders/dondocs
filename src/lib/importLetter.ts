@@ -1,6 +1,6 @@
 import { createBlankSession, referenceLetterAt } from '@/stores/documentStore';
 import { readFileAsArrayBuffer, arrayBufferToUint8Array } from '@/lib/encoding';
-import { extractPdfText } from '@/lib/pdfText';
+import { extractPdfLetterText } from '@/lib/pdfText';
 import { parseNavalLetter, type ParsedLetter } from '@/lib/parseNavalLetter';
 import { detectDocumentType, type DocTypeDetection } from '@/lib/detectDocumentType';
 import { detectClassification, type ClassificationDetection } from '@/lib/detectClassification';
@@ -28,8 +28,7 @@ export interface ParsedImport {
  * the readable `body` used for parsing, plus any `markings` text that lives
  * outside the body — the classification banner rides in the Word page
  * header/footer, which the body-only DOCX read can't see, so it is pulled
- * separately. A PDF's banner is already in the page text, so `markings` is
- * empty there.
+ * separately. PDF import separates recognized page footers for the same reason.
  */
 async function extractLetterText(file: File, signal?: AbortSignal): Promise<{ body: string; markings: string; word?: WordImport }> {
   if (isDocxFile(file) && file.size > WORD_IMPORT_LIMITS.compressedBytes) throw new Error('Word files must be smaller than 20 MB.');
@@ -43,7 +42,7 @@ async function extractLetterText(file: File, signal?: AbortSignal): Promise<{ bo
     const word = await readWordDocument(bytes, file.name, signal);
     return { body: word.plainText, markings: `${word.markings}\n${word.source.retainedText}`, word };
   }
-  if (format === 'pdf') return { body: await extractPdfText(bytes), markings: '' };
+  if (format === 'pdf') return extractPdfLetterText(bytes, signal);
   throw new Error(`Unsupported file type for import: ${file.name || '(unnamed file)'}`);
 }
 

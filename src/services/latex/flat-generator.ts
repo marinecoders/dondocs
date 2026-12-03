@@ -311,6 +311,7 @@ function buildPreamble(data: Partial<DocumentData>, docType: string): string {
 \\AtBeginDocument{%
 \\providecommand{\\dondocstitleletterhead}{}%
 \\providecommand{\\dondocsaddressbreak}{\\newline}%
+\\providecommand{\\dondocsactionsignature}{}%
 \\providecommand{\\dondocssenderwidth}[1]{}%
 \\providecommand{\\dondocsreplycaption}[1]{{\\fontsize{5pt}{6pt}\\selectfont IN REPLY REFER TO}}%
 \\providecommand{\\dondocshangindent}[1]{}%
@@ -746,7 +747,12 @@ function buildBody(store: DocumentStore, config: DocTypeConfig, paragraphs = sto
   // the one that grows unbounded — within a single paragraph the
   // accumulator stays small so we leave that alone).
   const bodyParts: string[] = [];
-  const tailStart = closingTailStart(docType, paragraphs);
+  const tailStart = docType === 'action_memorandum'
+    ? paragraphs.reduce((last, paragraph, index) => {
+        if (paragraph.figure || paragraph.bodyTable) return last;
+        return paragraph.text.trim() || paragraph.header?.trim() ? index : last;
+      }, -1)
+    : closingTailStart(docType, paragraphs);
   let figureNumber = 0;
   let figureAssetIndex = 0;
   let bodyIndex = 0;
@@ -806,14 +812,15 @@ function buildBody(store: DocumentStore, config: DocTypeConfig, paragraphs = sto
     const indentCmd = indent > 0 ? `\\${macro}{${indent.toFixed(2)}in}` : '';
     const commentIndex = para.id ? store.wordProofreadBookmarks?.get(para.id) : undefined;
     const commentMarker = commentIndex === undefined ? '' : `\\dondocsproofread{${commentIndex}}`;
+    const closingMarker = i === tailStart ? '\\dondocsclosingtail{}' : '';
     if (docType === 'action_memorandum' || docType === 'information_memorandum') {
-      bodyParts.push(`\\vspace{12pt}\n\\begin{itemize}\n\\item ${commentMarker}${paraText}\n\\end{itemize}\n\n`);
+      bodyParts.push(`\\vspace{12pt}\n\\begin{itemize}\n\\item ${commentMarker}${closingMarker}${paraText}\n\\end{itemize}\n\n`);
       continue;
     }
     const memoSpacing = config.headquartersMemo && paragraphs.length === 1 && para.level === 0
       && shortHeadquartersParagraph(`${portionPrefix}${headerText ? headerText + '. ' : ''}${para.text}`, font, fontSizePt, layout.firstLineIndentIn, mediaWidth)
       ? '\\dondocsmemodoublespace{}' : '';
-    bodyParts.push(`${spacing}\n${indentCmd}${memoSpacing}${commentMarker}${i === tailStart ? '\\dondocsclosingtail{}' : ''}${label ? `${label}~~` : ''}${paraText}\n\n`);
+    bodyParts.push(`${spacing}\n${indentCmd}${memoSpacing}${commentMarker}${closingMarker}${label ? `${label}~~` : ''}${paraText}\n\n`);
   }
 
   return bodyParts.join('');
@@ -892,7 +899,7 @@ ${body}\\dondocsacksignaturespace
 }
 
 function closingEnd(docType: string): string {
-  return hasBottomSignature(docType) ? '\\dondocssignatureend\n\n' : '';
+  return hasBottomSignature(docType) || docType === 'action_memorandum' ? '\\dondocssignatureend\n\n' : '';
 }
 
 function signatureGraphic(data: Partial<DocumentData>): string {
@@ -924,13 +931,18 @@ function buildSignature(data: Partial<DocumentData>, config: DocTypeConfig, docT
   const authority = signatureAuthorityLine(data, supportsActingSignature(docType));
   if (authority) sigRows.push(escapeTabular(authority));
 
-  const rows = sigRows.map(r => ` & ${r} \\\\`).join('\n');
+  // Keep all of an Action Memo signer’s lines in one movable Word row.
+  const actionMemo = docType === 'action_memorandum';
+  const rows = actionMemo
+    ? ` & \\dondocsactionsignature{}${sigRows.filter(Boolean).join('\\par\n')} \\\\`
+    : sigRows.map(row => ` & ${row} \\\\`).join('\n');
+  const columns = actionMemo ? '@{}X@{}X@{}' : '@{}X@{}l@{}';
 
   const sigSpacing = config.signatureSpacing || '48pt';
 
   return `\\vspace{${sigSpacing}}
 \\noindent
-\\begin{tabularx}{\\textwidth}{@{}X@{}l@{}}
+\\begin{tabularx}{\\textwidth}{${columns}}
 ${rows}
 \\end{tabularx}
 

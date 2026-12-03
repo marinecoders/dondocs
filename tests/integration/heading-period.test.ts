@@ -1,11 +1,11 @@
 /**
- * A paragraph heading takes a period only when text follows it.
+ * Paragraph headings retain authored punctuation. A run-in heading gets a
+ * period when it needs one before the following text.
  *
  * SECNAV M-5216.5 Ch 7 ¶13d says to underline a heading and capitalize its key
  * words, and stops there. The manual demonstrates the rest: of its own 75
  * standalone Title Case headings, 69 carry no punctuation at all ("14.
- * Signature Line", "a. General"). The period belongs to the sentence the
- * heading introduces, so a heading that introduces nothing does not get one.
+ * Signature Line", "a. General"). Standalone headings keep the author's choice.
  *
  * Reading the rendered page rather than the LaTeX, because the period sits
  * next to \underline and the question is what actually prints.
@@ -42,7 +42,7 @@ function lineWith(lines: string[], needle: string): string {
 }
 
 describe.skipIf(!toolchain)('paragraph heading punctuation', () => {
-  it('leaves a heading bare when it has no text, and keeps the period when it does', async () => {
+  it('preserves explicit punctuation and supplies a period for run-in headings', async () => {
     const store = buildBaseline('naval_letter');
     store.paragraphs = [
       { text: '', header: 'Format', level: 0 },
@@ -69,9 +69,8 @@ describe.skipIf(!toolchain)('paragraph heading punctuation', () => {
       'a heading that introduces a sentence still keeps its period',
     ).toBe('2. General Rules. Body text follows this heading on the same line.');
 
-    // Authors type the period themselves; the generator supplies its own.
-    expect(lineWith(lines, 'Scope'), 'a period the author typed is not kept either').toBe(
-      '3. Scope',
+    expect(lineWith(lines, 'Scope'), 'the standalone heading retains its authored period').toBe(
+      '3. Scope.',
     );
     expect(lineWith(lines, 'Purpose'), 'and it never doubles up').toBe(
       '4. Purpose. The author typed the period.',

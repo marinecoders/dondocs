@@ -33,6 +33,12 @@ export const OFFICE_FONT_FACES = Object.values(families).flatMap(({ name, faces 
 
 export const OFFICE_FONT_URL = '/__local_office_fonts/';
 export const DEPLOYED_OFFICE_FONT_DIRECTORY = '__office_fonts/';
+const chapterTwelve = new Set([
+  'executive_correspondence', 'executive_memorandum', 'standard_memorandum', 'action_memorandum', 'information_memorandum',
+]);
+export function usesChapterTwelveOfficeFonts(docType: string): boolean {
+  return chapterTwelve.has(docType);
+}
 export const OFFICE_FONT_CONTENT_TYPE = 'application/octet-stream';
 export const OFFICE_FONT_ENCODING = 'office-8r.enc';
 export const OFFICE_FONT_UNICODE = 'office-glyphtounicode.tex';

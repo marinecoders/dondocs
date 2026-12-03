@@ -7,6 +7,15 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.429]
+
+### Fixed
+
+- Preserve recipients when reimporting continued Distribution or Copy to lists and keep page footers out of the recipient fields.
+- Keep Action Memorandum signatures together in Word and apply browser closing pagination rules to Companion Word exports.
+- Keep a missing Chapter 12 font pack from blocking ordinary browser PDF exports.
+- Preserve a standalone heading’s terminal period in PDF and Word.
+
 ## [1.3.428]
 
 ### Fixed

@@ -508,6 +508,10 @@ local function handle_raw_inline(el)
     return pandoc.LineBreak()
   end
 
+  if text:match("^\\dondocsactionsignature%{%}$") then
+    return pandoc.RawInline("openxml", '<w:bookmarkStart w:id="110005" w:name="DonDocsActionSignature"/><w:bookmarkEnd w:id="110005"/>')
+  end
+
   local tail = text:match("^\\dondocsacktail%{(%u+)%}$")
   local signature = text:match("^\\dondocsacksignature%{(%u+)%}$")
   if tail or signature then

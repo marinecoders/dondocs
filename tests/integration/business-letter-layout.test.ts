@@ -59,9 +59,9 @@ describe.skipIf(!available)('business letter Chapter 11 output', () => {
     }
   });
 
-  it('retains subordinate labels and starts the close and spelled-out signing lines at page center', async () => {
+  it.each(['', ', Retired'])('retains subordinate labels and starts the close and full grade at page center (qualifier: %j)', async qualifier => {
     const store = businessLetter();
-    Object.assign(store.formData, { complimentaryClose: 'Sincerely,', sigRank: 'GySgt, USMC', sigTitle: 'Training Director' });
+    Object.assign(store.formData, { complimentaryClose: 'Sincerely,', sigRank: `GySgt, USMC${qualifier}`, sigTitle: 'Training Director' });
     store.paragraphs = [
       { text: 'TOPICMAIN describes the activity.', level: 0 },
       { text: 'FIRSTSUBTOPIC introduces the tasks.', level: 1 },
@@ -73,12 +73,13 @@ describe.skipIf(!available)('business letter Chapter 11 output', () => {
     const text = boxes.map(box => box.text).join(' ');
     expect(text).not.toMatch(/1\.\s+TOPICMAIN/);
     expect(text).toMatch(/a\.\s+FIRSTSUBTOPIC.*\(1\)\s+NESTEDSUBTOPIC/);
-    for (const line of ['Sincerely,', 'CLOSINGSIGNATURE', 'Gunnery Sergeant, USMC', 'Training Director']) {
+    const grade = `Gunnery Sergeant, USMC${qualifier}`;
+    for (const line of ['Sincerely,', 'CLOSINGSIGNATURE', grade, 'Training Director']) {
       expect(boxes.find(box => box.text === line)?.left, line).toBeCloseTo(306, 0);
     }
     const docx = await (await wordParts(store))('document');
     expect(docx).toMatch(/a\..*FIRSTSUBTOPIC.*\(1\).*NESTEDSUBTOPIC/s);
-    expect(docx).toContain('Gunnery Sergeant, USMC');
+    expect(docx).toContain(grade);
     expect(docx).not.toContain('GySgt');
   });
 

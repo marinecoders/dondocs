@@ -16,7 +16,8 @@ export function paragraphHasLabel(level: number, config: DocTypeConfig): boolean
 
 /** Add the run-in period only when the heading actually needs one. */
 export function paragraphHeading(header: string, followedByBody: boolean) {
-  const text = toTitleCase(header.trim().replace(/(?<!\.)\.$/, '').replace(/\s+/g, ' '));
+  const normalized = header.trim().replace(/\s+/g, ' ');
+  const text = toTitleCase(followedByBody ? normalized.replace(/(?<!\.)\.$/, '') : normalized);
   const punctuation = followedByBody && !/[.,:;!?…]$/.test(text) ? '.' : '';
   return { text, punctuation };
 }

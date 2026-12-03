@@ -71,15 +71,18 @@ describe('correspondence PDF text flow', () => {
       { level: 0, header: 'Scope:', text: 'This paragraph describes the scope.' },
       { level: 0, header: 'Where to File?', text: 'File at the designated office.' },
       { level: 0, header: 'Deadline.', text: 'Complete the filing today.' },
+      { level: 0, header: 'U.S.', text: '' },
     ];
     const { boxes } = await pdfTextLayout(await render(store));
     const text = pageText(boxes, 1);
     expect(text).toContain('Scope: This paragraph');
     expect(text).toContain('Where to File? File at');
     expect(text).toContain('Deadline. Complete the filing');
+    expect(text).toContain('U.S.');
     const word = generateFlatLatex(store);
     expect(word).toContain('\\uline{Scope:} This paragraph');
     expect(word).toContain('\\uline{Where to File?} File at');
     expect(word).toContain('\\uline{Deadline}. Complete the filing');
+    expect(word).toContain('\\uline{U.S.}');
   }, 60_000);
 });

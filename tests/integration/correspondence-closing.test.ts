@@ -5,8 +5,30 @@ import { buildBaseline } from '../_helpers/compileMatrix';
 import { compileDocxFixture } from '../_helpers/compileDocx';
 import { compileFixture } from '../_helpers/compileLatex';
 import { pdfTextLayout } from '../_helpers/pdfTextLayout';
+import { renderDocx } from '../../companion/renderDocx';
 
 describe('correspondence closing exports', () => {
+  it.each(['standard_letter', 'business_letter'])('%s keeps the same body and signature group in Companion Word', async docType => {
+    const bytes = await renderDocx({
+      docType, subject: 'WORD CLOSING PROBE', from: 'Review Office', to: 'Training Officer',
+      paragraphs: ['Earlier text.', 'Preceding body line.', 'Final body line.'].map(text => ({ text })),
+      signature: { first: 'John', middle: 'A', last: 'Doe' },
+      copyTo: ['Following recipient'],
+    });
+    const xml = await (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string');
+    const paragraphs = xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)!;
+    const start = paragraphs.findIndex(p => p.includes('DonDocsClosingTail'));
+    const end = paragraphs.findIndex(p => p.includes('DonDocsSignatureEnd'));
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const closing = paragraphs.slice(start, end);
+    expect(closing[0]).toContain('Preceding body line.');
+    expect(closing.join('')).toMatch(/Final body line\.[\s\S]*DOE/);
+    expect(closing.every(p => p.includes('<w:keepNext/>') && p.includes('<w:widowControl/>'))).toBe(true);
+    expect(paragraphs[end]).not.toContain('<w:keepNext/>');
+    expect(paragraphs.find(p => p.includes('Following recipient'))).not.toContain('<w:keepNext/>');
+  });
+
   it.each(['naval_letter', 'business_letter', 'standard_memorandum'] as const)('%s keeps the body tail through the complete Word signature', async type => {
     const store = buildBaseline(type);
     store.references = [];store.enclosures = [];store.copyTos = [{ text: 'AFTERCLOSING' }];

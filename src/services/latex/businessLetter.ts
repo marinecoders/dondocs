@@ -6,12 +6,16 @@ import { composeSenderSymbol } from './senderSymbol';
 /** Chapter 11 calls for the spelled-out grade. Preserve free-text grades. */
 export function businessLetterRank(value: string | undefined): string {
   const grade = value?.trim() ?? '';
-  const [abbreviation, suffix] = grade.split(/,\s*/, 2);
+  const [abbreviation, suffix] = grade.split(',', 2).map(part => part.trim());
   for (const service of ALL_SERVICE_RANKS) {
     if (suffix && suffix.toUpperCase() !== service.suffix) continue;
     const rank = service.categories.flatMap(category => category.ranks).find(entry =>
       entry.abbrev.toLowerCase() === abbreviation.toLowerCase());
-    if (rank) return suffix ? `${rank.title}, ${suffix}` : rank.title;
+    if (rank) {
+      const comma = grade.indexOf(',');
+      const qualifications = comma === -1 ? '' : grade.slice(comma + 1).trimStart();
+      return qualifications ? `${rank.title}, ${qualifications}` : rank.title;
+    }
   }
   return grade;
 }

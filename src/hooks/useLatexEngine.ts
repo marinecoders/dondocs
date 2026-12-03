@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { debug } from '@/lib/debug';
 import { base64ToUint8Array } from '@/lib/encoding';
 import { LATEX } from '@/lib/constants';
-import { compileDocument, prepareEngine, LatexCompileError, type LatexCompileProfile } from '@/services/latex/renderDocument';
-import { loadBrowserOfficeFonts } from '@/services/officeFonts';
+import { compileDocument, prepareEngine, LatexCompileError, type EngineAssets, type LatexCompileProfile } from '@/services/latex/renderDocument';
+import { loadBrowserOfficeFonts, loadLocalOfficeFonts, usesChapterTwelveOfficeFonts } from '@/services/officeFonts';
 import { htmlResponseIndex } from '@/services/latex/logDiagnostics';
 import { RUNTIME_BASE } from '@/lib/releasePaths';
 
@@ -73,6 +73,8 @@ export function useLatexEngine() {
   });
 
   const engineRef = useRef<PdfTeXEngine | null>(null);
+  const assetsRef = useRef<EngineAssets | null>(null);
+  const officeEngineRef = useRef<Promise<PdfTeXEngine> | null>(null);
   const initStartedRef = useRef(false);
   // Chain of in-flight compiles. Each call to `compile()` queues its work
   // after whatever's currently pending, so two rapid compiles can never
@@ -128,7 +130,7 @@ export function useLatexEngine() {
         throw new Error('PdfTeXEngine not loaded - check if /lib/PdfTeXEngine.js exists');
       }
 
-      const officeFonts = await loadBrowserOfficeFonts();
+      const officeFonts = await loadLocalOfficeFonts();
       debug.log('Engine', 'Initializing LaTeX engine...');
       debug.time('EngineLoad');
       engine = new window.PdfTeXEngine();
@@ -169,13 +171,15 @@ export function useLatexEngine() {
       );
 
       // The order these land in is load-bearing and lives in one place now.
-      prepareEngine(engine, {
+      const assets = {
         packages: window.TEXLIVE_PACKAGES,
         fonts,
         templates: window.LATEX_TEMPLATES,
         seals,
         officeFonts,
-      });
+      };
+      prepareEngine(engine, assets);
+      assetsRef.current = assets;
       debug.timeEnd('PreloadPackages');
       debug.log('Engine', 'Filesystem prepared', {
         packages: window.TEXLIVE_PACKAGES?.length ?? 0,
@@ -213,6 +217,12 @@ export function useLatexEngine() {
 
   const resetEngine = useCallback(async () => {
     debug.log('Engine', 'Resetting engine...');
+    const office = officeEngineRef.current;
+    officeEngineRef.current = null;
+    if (office) void office.then(engine => { if (engine.isReady()) engine.closeWorker(); }, () => undefined);
+    if (engineRef.current?.isReady()) engineRef.current.closeWorker();
+    engineRef.current = null;
+    assetsRef.current = null;
     initStartedRef.current = false;
     setState((s) => ({ ...s, isReady: false, isLoading: true }));
     await initEngine();
@@ -224,10 +234,40 @@ export function useLatexEngine() {
       // below so two rapid compiles can never both pass isReady() before
       // either flips the worker's Busy flag.
       const doCompile = async (): Promise<Uint8Array | null> => {
-      const engine = engineRef.current;
+      let engine = engineRef.current;
       if (!engine) {
         debug.error('Compile', 'Engine not ready');
         throw new Error('Engine not ready');
+      }
+      const assets = assetsRef.current;
+      const docType = typeof files['document.tex'] === 'string'
+        ? /\\setDocumentType\{([^}]+)\}/.exec(files['document.tex'])?.[1] : undefined;
+      if (assets && !assets.officeFonts && docType && usesChapterTwelveOfficeFonts(docType)) {
+        const fontLoad = loadBrowserOfficeFonts();
+        if (fontLoad) {
+          // The map is worker-wide. Keep Chapter 12 fonts out of the normal
+          // worker and load them only when a Chapter 12 document needs them.
+          officeEngineRef.current ??= fontLoad.then(async officeFonts => {
+            const worker = new window.PdfTeXEngine();
+            try {
+              await worker.loadEngine();
+              worker.setTexliveEndpoint(`${BASE_PATH}lib/texlive/`);
+              prepareEngine(worker, { ...assets, officeFonts });
+              return worker;
+            } catch (error) {
+              worker.closeWorker();
+              throw error;
+            }
+          });
+          const pending = officeEngineRef.current;
+          try {
+            engine = await pending;
+            if (officeEngineRef.current !== pending) throw new Error('The PDF engine was restarted. Retry the export.');
+          } catch (error) {
+            if (officeEngineRef.current === pending) officeEngineRef.current = null;
+            throw error;
+          }
+        }
       }
 
       debug.time('Compile');
