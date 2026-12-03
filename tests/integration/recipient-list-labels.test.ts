@@ -27,6 +27,24 @@ function listFixture() {
 }
 
 describe.skipIf(!hasPdfToolchain)('SECNAV ch. 7 §15 recipient page transitions', () => {
+  it.each([1, 3])('sets the short Copy to heading and %s recipient rows on consecutive baselines', async count => {
+    const source = listFixture();
+    source.documentMode = 'compliant';
+    source.paragraphs = source.paragraphs.slice(0, 1);
+    const recipients = ['AUDIT ARCHIVE', 'EXERCISE RECORDS', 'TRAINING LIAISON'].slice(0, count);
+    source.copyTos = recipients.map(text => ({ text }));
+    const result = await compileFixture(source);
+    expect(result.ok, result.logTail).toBe(true);
+    const { boxes } = await pdfTextLayout(result.pdfBytes!);
+    const from = boxes.find(box => box.text.startsWith('From:'))!;
+    const to = boxes.find(box => box.text.startsWith('To:'))!;
+    const rows = ['Copy to:', ...recipients].map(text => boxes.find(box => box.text === text)!);
+    for (const [index, row] of rows.slice(1).entries()) {
+      expect(row.page).toBe(rows[0].page);
+      expect((rows[index].bottom + rows[index].top) / 2 - (row.bottom + row.top) / 2).toBeCloseTo(from.top - to.top, 1);
+    }
+  });
+
   it.each([
     { label: 'Copy to:', startOnNextPage: false },
     { label: 'Copy to:', startOnNextPage: true },

@@ -166,13 +166,14 @@ export async function renderDocx(
     const indented = await formatParagraphIndents(styled);
     const tables = store.paragraphs.flatMap(paragraph => paragraph.bodyTable ? [paragraph.bodyTable] : []);
     const stock = correspondenceStationery(store.docType, store.formData);
-    const formatted = await (stock.small ? formatSmallStationery(indented, stock, tables) : formatBodyTables(indented, tables));
+    const basicLetter = usesBasicLetterContinuation(store.docType);
+    const gridWidth = basicLetter && config.signature === 'abbrev' ? Math.round(stock.textWidth * 1440) : undefined;
+    const formatted = await (stock.small ? formatSmallStationery(indented, stock, tables) : formatBodyTables(indented, tables, gridWidth));
     const marking = getClassificationMarking(level, store.formData.customClassification);
     // Wire headers last: their section references must precede page geometry.
     const businessIdentification = businessLetterContinuation(store.docType, store.formData);
     const pageNumbering = store.formData.pageNumbering;
     const wantsPageNumbers = Boolean(pageNumbering && pageNumbering !== 'none');
-    const basicLetter = usesBasicLetterContinuation(store.docType);
     return formatPageFurniture(formatted, {
       marking, businessIdentification, wantsPageNumbers, pageNumbering, basicLetter,
       cuiDesignation: cuiDesignationLines(store.formData, level),

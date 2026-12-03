@@ -19,19 +19,21 @@ export function readPdfRecipientLists(pages: readonly PdfLetterPage[]): Record<R
     const flush = () => {
       if (!active || !rows.length) return;
       const separatedRows = rows.some((line, index) => index > 0 && rows[index - 1].baseline - line.baseline > line.height * 1.8);
+      let rowLeft = rows[0].left;
       for (const [index, line] of rows.entries()) {
         const previous = rows[index - 1];
         // Long first lines and close baselines support a soft wrap when this
         // segment also shows a wider gap between actual recipient rows.
         const compact = previous && previous.baseline - line.baseline <= line.height * 1.45;
         const extendsToMargin = previous && previous.right >= page.left + page.width * 0.75;
-        const indented = previous && line.left - previous.left > line.height / 2;
+        const indented = line.left - rowLeft > line.height / 2;
         const startsWithNumber = /^\d+(?:\s|$)/.test(line.text.trim());
         const target = recipients[active];
-        if (compact && !startsWithNumber && (indented || separatedRows && extendsToMargin)) {
+        if (compact && (indented || separatedRows && extendsToMargin && !startsWithNumber)) {
           target[target.length - 1] += ` ${line.text.trim()}`;
         } else {
           target.push(line.text.trim());
+          rowLeft = line.left;
         }
       }
       rows = [];

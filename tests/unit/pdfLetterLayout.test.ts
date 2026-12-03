@@ -30,10 +30,10 @@ it('joins a full-width wrapped row and an indented single-spaced continuation wh
     line('Distribution:', 700), line('A very long organization name printed through most of the line', 672, 72, 498),
     line('with a continuation', 658), line('42 FIELD OFFICE', 616), line('84', 602),
     line('Copy to:', 530), line('Office with a hanging indent', 516), line('in the document', 502, 87),
-    line('Adjacent office with no indent', 488), line('Another distinct office', 474),
+    line('42 days after receipt', 488, 87), line('Adjacent office with no indent', 474), line('Another distinct office', 460),
   )]);
   expect(result.distributions).toEqual(['A very long organization name printed through most of the line with a continuation', '42 FIELD OFFICE', '84']);
-  expect(result.copyTos).toEqual(['Office with a hanging indent in the document', 'Adjacent office with no indent', 'Another distinct office']);
+  expect(result.copyTos).toEqual(['Office with a hanging indent in the document 42 days after receipt', 'Adjacent office with no indent', 'Another distinct office']);
 });
 
 it.each([['moa', 'AGREEMENT'], ['mou', 'UNDERSTANDING']])('maps both %s parties, sender symbols and signers into a reissuable draft', (kind, heading) => {

@@ -66,7 +66,7 @@ test('exports the deep layout fixture through the browser Word pipeline', async 
   for (const marker of fixture.markers) expect(text.match(new RegExp(`\\b${marker}\\b`, 'g')), marker).toHaveLength(1);
   const continuation = await zip.file('word/header2.xml')!.async('string');
   expect(continuation).toContain('WORD LAYOUT QUALIFICATION');
-  expect(continuation).toContain('w:before="480"');
+  expect(continuation).toContain('w:before="720"');
   const directory = process.env.DONDOCS_BROWSER_WORD_LAYOUT_ARTIFACTS;
   if (directory) {
     await mkdir(directory, { recursive: true });

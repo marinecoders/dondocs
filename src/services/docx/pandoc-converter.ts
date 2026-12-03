@@ -7,7 +7,7 @@ export { applyPageFurniture, extractSubjectFromDocument } from './pageFurniture'
 export type { PageFurniture } from './pageFurniture';
 import { correspondenceStationery, type StationerySize } from '@/lib/stationery';
 import { applyLetterheadStyling, perfectLetterheadCentering } from './letterheadStyling';
-import { applyBodyTableLayouts } from './bodyTables';
+import { applyBodyTableLayouts, applyDocxTableGridWidth } from './bodyTables';
 import { applyDocxBodyDefaults } from './bodyTypography';
 import { applyWindowEnvelopeSpacing } from './windowEnvelope';
 /**
@@ -399,47 +399,8 @@ export async function postProcessDocx(
     '$1'
   );
 
-  // --- 2. Rescale gridCol widths from pandoc's 7920 to our 9360 twips ---
-  // Pandoc hardcodes textwidth = 7920 in Table.hs (5.5in with 1.5in margins).
-  // Our layout uses 1in margins → 6.5in text width = 9360 twips.
-  const PANDOC_TEXT_WIDTH = 7920;
-  const TARGET_TEXT_WIDTH = Math.round(stock.textWidth * 1440); // 6.5in × 1440 twips/in
-  const SCALE = TARGET_TEXT_WIDTH / PANDOC_TEXT_WIDTH;
-  debug.verbose('DOCX', `Step 2: Rescaling gridCol widths (${PANDOC_TEXT_WIDTH} → ${TARGET_TEXT_WIDTH} twips, scale=${SCALE.toFixed(4)})`);
-
-  xml = xml.replace(/<w:gridCol w:w="(\d+)"\s*\/>/g, (_match, width) => {
-    const scaled = Math.round(parseInt(width, 10) * SCALE);
-    return `<w:gridCol w:w="${scaled}"/>`;
-  });
-
-  // --- 2b. Normalize gridCol sums to exactly TARGET_TEXT_WIDTH ---
-  // Individual Math.round() on each column can cause rounding drift of a few
-  // twips. Walk each <w:tblGrid> and adjust the widest column so the total
-  // is exactly 9360 twips (6.5in). A 2-twip error is 0.035mm — invisible,
-  // but we enforce exactness for pixel-perfect SECNAV compliance.
-  xml = xml.replace(
-    /<w:tblGrid>([\s\S]*?)<\/w:tblGrid>/g,
-    (_match, inner: string) => {
-      const colMatches = [...inner.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)];
-      if (colMatches.length === 0) return _match;
-
-      const widths = colMatches.map(m => parseInt(m[1], 10));
-      const total = widths.reduce((a, b) => a + b, 0);
-      const drift = TARGET_TEXT_WIDTH - total;
-
-      if (drift !== 0) {
-        // Add the drift to the widest column (least relative impact)
-        const maxIdx = widths.indexOf(Math.max(...widths));
-        widths[maxIdx] += drift;
-        debug.verbose('DOCX', `Normalized tblGrid: adjusted col ${maxIdx} by ${drift} twips (${total} → ${TARGET_TEXT_WIDTH})`);
-      }
-
-      const newGrid = '<w:tblGrid>'
-        + widths.map(w => `<w:gridCol w:w="${w}"/>`).join('')
-        + '</w:tblGrid>';
-      return newGrid;
-    }
-  );
+  const TARGET_TEXT_WIDTH = Math.round(stock.textWidth * 1440);
+  xml = applyDocxTableGridWidth(xml, TARGET_TEXT_WIDTH);
 
   // --- 3. Fix table width rounding: 4995 → 5000 (100%) ---
   debug.verbose('DOCX', 'Step 3: Fixing table width rounding (4995 → 5000)');

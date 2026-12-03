@@ -7,6 +7,13 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.434]
+
+### Fixed
+
+- Keep business-letter seals clear of sender identification and align Companion Word signers with the page center.
+- Correct continuation-subject and recipient spacing while preserving wrapped names through PDF reimport.
+
 ## [1.3.433]
 
 ### Fixed

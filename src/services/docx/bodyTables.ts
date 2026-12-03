@@ -72,12 +72,26 @@ export function applyBodyTableLayouts(xml: string, tables: readonly BodyTable[],
   return output;
 }
 
+/** Translate Pandoc's 5.5-inch table grid to the effective Word text width. */
+export function applyDocxTableGridWidth(xml: string, width: number): string {
+  const pandocWidth = 7920;
+  return xml.replace(/<w:tblGrid>([\s\S]*?)<\/w:tblGrid>/g, (grid, columns: string) => {
+    const widths = [...columns.matchAll(/<w:gridCol w:w="(\d+)"\s*\/>/g)]
+      .map(match => Math.round(Number(match[1]) * width / pandocWidth));
+    if (!widths.length) return grid;
+    const drift = width - widths.reduce((sum, column) => sum + column, 0);
+    widths[widths.indexOf(Math.max(...widths))] += drift;
+    return '<w:tblGrid>' + widths.map(column => `<w:gridCol w:w="${column}"/>`).join('') + '</w:tblGrid>';
+  });
+}
+
 /** The companion uses the same table layout pass as the browser converter. */
-export async function formatBodyTables(bytes: Uint8Array, tables: readonly BodyTable[]): Promise<Uint8Array> {
-  if (!tables.length) return bytes;
+export async function formatBodyTables(bytes: Uint8Array, tables: readonly BodyTable[], gridWidth?: number): Promise<Uint8Array> {
+  if (!tables.length && gridWidth === undefined) return bytes;
   const zip = await JSZip.loadAsync(bytes);
   const entry = zip.file('word/document.xml');
   if (!entry) throw new Error('Word output is missing its document part.');
-  zip.file('word/document.xml', applyBodyTableLayouts(await entry.async('string'), tables));
+  const xml = await entry.async('string');
+  zip.file('word/document.xml', applyBodyTableLayouts(gridWidth === undefined ? xml : applyDocxTableGridWidth(xml, gridWidth), tables));
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

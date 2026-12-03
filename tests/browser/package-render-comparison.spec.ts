@@ -1,5 +1,5 @@
 import { openPackagePreparation, packageSection, choosePackageById, preparePackageExport, packageTool, downloadPackageExport, importPackage as importWorkspacePackage } from './_helpers/packageWorkspace';
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -45,6 +45,19 @@ async function compare(page: Page) {
   await expect(result).toBeVisible({ timeout: 60_000 });
   return result;
 }
+async function comparisonMetrics(result: Locator, layout: 'Match' | 'Different') {
+  for (const metric of ['Extracted text', 'Text layout', 'Page geometry', 'Member boundaries and numbering']) {
+    await expect(result.locator('dt').filter({ hasText: new RegExp(`^${metric}$`) }).locator('+ dd'))
+      .toHaveText(metric === 'Text layout' ? layout : 'Match');
+  }
+}
+async function assemble(page: Page, modal: Locator) {
+  await preparePackageExport(modal, 'pdf');
+  await expect(modal.getByRole('button', { name: 'Download PDF', exact: true })).toBeEnabled();
+  await approve(page, 'Download PDF');
+  await expect(modal.getByRole('status').filter({ hasText: /^PDF downloaded\./ }))
+    .toContainText('PDF downloaded. A copy is kept with this version.', { timeout: 90_000 });
+}
 function resource(packet: { portableResources: { entries: Array<{ path: string; data: string }> } }, id: string) {
   const entry = packet.portableResources.entries.find(value => value.path === `assets/${id}`);
   expect(entry).toBeTruthy();
@@ -59,15 +72,10 @@ for (const theme of ["light", "dark", "classic"]) test(`v1.3.98 saved inputs re-
   const originalPacket = JSON.parse(fixture.toString("utf8")), oldOutput = originalPacket.package.revisions[0].outputs[0];
   const originalAsset = originalPacket.package.revisions[0].members.find((member: { kind: string }) => member.kind === "original").original;
   expect(sha(await download(page, "Download retained PDF", "Download reviewed retained PDF"))).toBe(receipt.retainedSha256);
-  await preparePackageExport(modal, 'pdf');
-  await expect(modal).toHaveAttribute("aria-busy", "false", { timeout: 90_000 });
-  await expect(modal.getByRole('button', { name: 'Download PDF', exact: true })).toBeEnabled();
-  await approve(page, "Download PDF");
-  await expect(modal.getByRole("status").filter({ hasText: /^PDF downloaded\./ })).toContainText("PDF downloaded. A copy is kept with this version.", { timeout: 90_000 });
+  await assemble(page, modal);
   const result = await compare(page);
   await expect(result.getByText("Unavailable for a legacy output", { exact: true })).toBeVisible();
-  for (const metric of ["Extracted text", "Text layout", "Page geometry", "Member boundaries and numbering"])
-    await expect(result.locator("dt").filter({ hasText: new RegExp(`^${metric}$`) }).locator("+ dd")).toHaveText("Match");
+  await comparisonMetrics(result, 'Different');
   await expect(result).toContainText("do not establish visual equivalence");
   const observedComparison = await result.innerText();
   const transferred = await download(page, "Export editable package", "Download editable package"), packet = JSON.parse(transferred.toString("utf8"));
@@ -89,12 +97,16 @@ for (const theme of ["light", "dark", "classic"]) test(`v1.3.98 saved inputs re-
     await appearance(fresh, theme);
     const other = await fresh.newPage();
     await other.goto("/");
-    await importPackage(other, transferred);
-    await compare(other);
+    const imported = await importPackage(other, transferred);
+    await comparisonMetrics(await compare(other), 'Different');
     const restored = JSON.parse((await download(other, "Export editable package", "Download editable package")).toString("utf8"));
     expect(sha(resource(restored, oldOutput.asset.id))).toBe(receipt.retainedSha256);
     expect(sha(resource(restored, originalAsset.id))).toBe(receipt.originalSha256);
     expect(sha(await download(other, "Download retained PDF", "Download reviewed retained PDF"))).toBe(revision.outputs[1].asset.sha256);
+    await assemble(other, imported);
+    await imported.getByLabel('Earlier retained PDF').selectOption({ index: 1 });
+    await imported.getByLabel('Later retained PDF').selectOption({ index: 2 });
+    await comparisonMetrics(await compare(other), 'Match');
     await info.attach("restored-comparison", { body: await other.screenshot({ fullPage: true }), contentType: "image/png" });
   } finally { await fresh.close(); }
 });
