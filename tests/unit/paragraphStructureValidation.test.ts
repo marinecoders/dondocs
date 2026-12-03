@@ -129,6 +129,20 @@ describe('¶13d — headings consistent across siblings', () => {
     expect(messages([p(0, 'a.', 'One'), p(0, 'b.', 'Two'), { level: 0, text: '' }])).toEqual([]);
   });
 
+  it('skips captioned blocks and callouts while preserving printed labels and original finding indices', () => {
+    const purpose = p(0, 'Purpose text.', 'Purpose');
+    const block: Paragraph = { level: 0, text: 'Divider bins layout', figure: {} };
+    const admin = p(0, 'Administration text.', 'Administrative Instructions');
+    const table: Paragraph = { level: 0, text: 'Work roster', bodyTable: { headerRows: 1, rows: [['Role'], ['Training']] } };
+    const callout: Paragraph = { level: 0, text: 'Observe instructions.', callout: 'note' };
+    const items = { ...p(0, 'Affected item text.', 'Major Items Affected'), tableKey: 'majorItems' };
+    expect(messages([purpose, admin, items])).toEqual([]);
+    expect(messages([purpose, block, admin, table, callout, items])).toEqual([]);
+    expect(validateParagraphStructure([purpose, block, { ...admin, header: undefined }, table, callout, items])).toEqual([
+      { paragraphIndex: 2, message: expect.stringContaining('Paragraphs 1 and 3 have headings but paragraph 2 does not') },
+    ]);
+  });
+
   it('treats a heading with only whitespace as no heading', () => {
     expect(messages([p(0, 'a.', 'One'), p(0, 'b.', '   ')])).toEqual([
       expect.stringContaining('paragraph 2 does not'),

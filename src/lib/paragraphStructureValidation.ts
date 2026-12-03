@@ -54,9 +54,10 @@ export function validateParagraphStructure(
   paragraphs: Paragraph[]
 ): ParagraphStructureFinding[] {
   const findings: ParagraphStructureFinding[] = [];
-  if (paragraphs.length === 0) return findings;
-
-  const outline = outlineParagraphs(paragraphs.map((p) => p.level));
+  // Figure, table and safety-callout blocks do not participate in the printed
+  // paragraph numbering. Keep original indices for the editor's destinations.
+  const paragraphIndices = paragraphs.flatMap((p, index) => p.figure || p.bodyTable || p.callout ? [] : [index]);
+  const outline = outlineParagraphs(paragraphIndices.map(index => paragraphs[index].level));
 
   // Group by the paragraph each one subdivides. Siblings are same parent AND
   // same level, which is what both of the manual's examples compare: 1 against
@@ -82,7 +83,7 @@ export function validateParagraphStructure(
       const only = outline[indices[0]].citation;
       const parent = parentIndex === null ? null : outline[parentIndex].citation;
       findings.push({
-        paragraphIndex: indices[0],
+        paragraphIndex: paragraphIndices[indices[0]],
         message: parent
           ? `Paragraph ${only} is the only subparagraph of ${parent}. Ch 7 ¶13 requires a `
             + `second one — add another, or fold ${only} back into ${parent}.`
@@ -94,12 +95,12 @@ export function validateParagraphStructure(
     // ¶13d — headings applied to some siblings but not all. Blank rows are
     // skipped here: an empty row isn't a paragraph that "needs a heading" yet,
     // and a trailing one would otherwise flag every headed document.
-    const written = indices.filter((i) => !isBlank(paragraphs[i]));
-    const headed = written.filter((i) => hasHeading(paragraphs[i]));
-    const bare = written.filter((i) => !hasHeading(paragraphs[i]));
+    const written = indices.filter((i) => !isBlank(paragraphs[paragraphIndices[i]]));
+    const headed = written.filter((i) => hasHeading(paragraphs[paragraphIndices[i]]));
+    const bare = written.filter((i) => !hasHeading(paragraphs[paragraphIndices[i]]));
     if (headed.length > 0 && bare.length > 0) {
       findings.push({
-        paragraphIndex: bare[0],
+        paragraphIndex: paragraphIndices[bare[0]],
         message:
           `${headed.length === 1 ? 'Paragraph' : 'Paragraphs'} `
           + `${list(headed.map((i) => outline[i].citation))} `

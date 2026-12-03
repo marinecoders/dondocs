@@ -6,6 +6,7 @@ import { renderEditorSection, getSectionError, errorBearingIds } from '@/compone
 import { Sl3IllustrationsSection, Sl3CoverSection, Sl3InventorySection } from '@/components/editor/Sl3Sections';
 import { useEditorOutlineStore } from '@/stores/editorOutlineStore';
 import { sl3Fixture } from '../_helpers/sl3Fixture';
+import { sl4Fixture } from '../_helpers/sl4Fixture';
 
 beforeEach(() => {
   useDocumentStore.getState().resetForm();
@@ -73,10 +74,18 @@ it('distinguishes upload and label controls for multiple illustrations', () => {
     const name = `Illustration ${i} (unassigned)`;
     expect(screen.getByLabelText(`Choose illustration for ${name}`)).toHaveAttribute('type', 'file');
     fireEvent.change(screen.getByLabelText(`${name} lettering review`), { target: { value: 'labels' } });
-    fireEvent.click(screen.getByRole('button', { name: `Add searchable label to ${name}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Add label to ${name}` }));
     fireEvent.change(screen.getByLabelText(`${name} label 1 text`), { target: { value: `Label ${i}` } });
   }
   expect(useDocumentStore.getState().formData.sl3!.artwork.map((a) => a.labels[0].text)).toEqual(['Label 1', 'Label 2']);
+});
+
+it('explains the PDF and Word illustration label formats in the SL-4 editor', () => {
+  useDocumentStore.setState(sl4Fixture());
+  useDocumentStore.setState({ paragraphs: [{ level: 0, referenceId: 'drawing', text: 'Training drawing', figure: {} }] });
+  render(renderEditorSection('sl4-figures', DOC_TYPE_CONFIG.sl4));
+  fireEvent.change(screen.getByRole('combobox', { name: /drawing|illustration.*lettering review/i }), { target: { value: 'labels' } });
+  expect(screen.getByText(/PDF exports retain labels as searchable text. Word exports include them in the image./)).toBeVisible();
 });
 
 it('disables unavailable sibling moves while retaining working reorder actions', () => {

@@ -146,7 +146,7 @@ it('requires review before adding searchable artwork labels', () => {
     screen.getByLabelText('Illustration 1 (unassigned) lettering review'),
     { target: { value: 'labels' } },
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Add searchable label to Illustration 1 (unassigned)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add label to Illustration 1 (unassigned)' }));
   fireEvent.change(screen.getByLabelText('Illustration 1 (unassigned) label 1 text'), {
     target: { value: 'VALVE INLET' },
   });

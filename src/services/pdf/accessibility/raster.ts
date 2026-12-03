@@ -138,7 +138,9 @@ function samples(stream: PDFRawStream, width: number, height: number, channels: 
   };
   for (let row = 0; row < height; row++) {
     const type = decoded[row * (rowBytes + 1)];
-    if (type > 4 || (predictor < 15 && type !== predictor - 10)) throw new Error('Invalid PNG predictor row in PDF image.');
+    // PDF Reference §3.3.3: the PNG predictor parameter identifies the
+    // predictor family when decoding. Each row supplies its own filter byte.
+    if (type > 4) throw new Error('Invalid PNG predictor row in PDF image.');
     for (let column = 0; column < rowBytes; column++) {
       const index = row * rowBytes + column;
       const left = column >= channels ? result[index - channels] : 0;
