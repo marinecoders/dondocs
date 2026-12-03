@@ -10,7 +10,9 @@ export async function openPackageWorkspace(page: Page) {
   const drawer = page.getByRole('dialog', { name: 'Documents', exact: true });
   const launcher = page.getByRole('button', { name: 'Open workspace', exact: true })
     .or(page.getByRole('button', { name: /^Packages(?:\s|$)/ })).first();
-  await expect(dialog.or(drawer).or(launcher).first()).toBeVisible();
+  // A cold workspace restores browser storage before it mounts any package entry point.
+  await expect(dialog.or(drawer).or(launcher).first(), 'Package entry is available after workspace startup')
+    .toBeVisible({ timeout: 30_000 });
   if (!await dialog.isVisible() && !await drawer.isVisible()) await launcher.click();
   // Wait for the launcher transition before choosing the mobile or desktop path.
   await expect(drawer.or(dialog)).toBeVisible();
