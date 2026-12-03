@@ -101,7 +101,7 @@ export const DOCUMENT_DATA_FIELD_POLICIES = {
   miUrgency: 'control', miCompletionDate: 'document-date', shortTitle: 'text', pcn: 'text', supersedure: 'text', exportRestricted: 'value',
   endorsementOrdinal: 'text', basicLetterId: 'text', basicLetterFile: 'asset', basicLetterFileRef: 'asset',
   sigFirst: 'text', sigMiddle: 'text', sigLast: 'text', sigRank: 'text', sigTitle: 'text', officeCode: 'text',
-  byDirection: 'value', byDirectionAuthority: 'text', acting: 'value', actingTitle: 'text', seniorActing: 'value', juniorActing: 'value',
+  byTitle: 'value', byDirection: 'value', byDirectionAuthority: 'text', acting: 'value', actingTitle: 'text', seniorActing: 'value', juniorActing: 'value',
   signatureImage: 'asset', signatureType: 'control', signatureImageSigner: 'control', appendEndorsement: 'value', additionalEndorsements: array(object(endorsement)),
   endorsementFrom: 'text', endorsementTo: 'text', endorsementBody: 'text', endorsementSigFirst: 'text',
   endorsementSigMiddle: 'text', endorsementSigLast: 'text', endorsementSerial: 'text', endorsementDate: 'document-date',

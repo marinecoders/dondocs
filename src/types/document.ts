@@ -165,6 +165,7 @@ export interface Profile {
   sigRank: string;
   sigTitle: string;
   officeCode?: string;
+  byTitle?: boolean;
   byDirection?: boolean;
   byDirectionAuthority?: string;
   acting?: boolean;
@@ -302,6 +303,7 @@ export interface DocumentData {
   sigRank: string;
   sigTitle: string;
   officeCode: string;
+  byTitle?: boolean;
   byDirection: boolean;
   byDirectionAuthority: string;
   acting?: boolean;

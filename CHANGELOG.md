@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.418]
+
+### Fixed
+
+- Anchor digital signature fields to the printed signature and preserve explicit signing capacities.
+
 ## [1.3.417]
 
 ### Fixed

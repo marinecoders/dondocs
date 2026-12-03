@@ -223,16 +223,17 @@ export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, 
   const hasSigner = fields.sigFirst?.trim() || fields.sigMiddle?.trim() || fields.sigLast?.trim();
   const supportsActing = supportsActingSignature(source.docType);
   const authority = signatureAuthorityLine(fields, supportsActing);
-  const actingTitle = fields.acting && supportsActing && DOC_TYPE_CONFIG[source.docType].showSignatureRankTitle === false
-    ? signaturePosition(fields, DOC_TYPE_CONFIG[source.docType]) : '';
+  const signatureConfig = DOC_TYPE_CONFIG[source.docType];
+  const nameOnlyTitle = signatureConfig.showSignatureRankTitle === false
+    ? signaturePosition({ ...fields, acting: fields.acting && supportsActing }, signatureConfig) : '';
   const printsRankAndTitle = qualification === 'multiple-address-letter' || memorandumForRecord || memorandumFor;
   const printedRank = printsRankAndTitle && fields.sigRank?.trim();
   const printedTitle = printsRankAndTitle && fields.sigTitle?.trim();
-  if (hasSigner || authority || actingTitle || printedRank || printedTitle) {
+  if (hasSigner || authority || nameOnlyTitle || printedRank || printedTitle) {
     const signature = top('P').id;
     if (hasSigner) { wrapMacro('SignatoryAbbrev', signature); wrapMacro('SignatoryName', signature); }
     if (authority) wrapMacro('ByDirection', signature);
-    if (actingTitle) wrapMacro('ActingTitle', signature);
+    if (nameOnlyTitle) wrapMacro('ActingTitle', signature);
     if (printedRank) wrapMacro('SignatoryRank', signature);
     if (printedTitle) wrapMacro('SignatoryTitle', signature);
   }

@@ -136,6 +136,7 @@
             }%
         \fi
         % Required: Name (use abbreviated if available, else full name uppercased)
+        \dondocsSignatureAnchor{single}%
         \ifNotEmptyElse{\SignatoryAbbrev}{\SignatoryAbbrev\\}{\ifNotEmpty{\SignatoryName}{\MakeUppercase{\SignatoryName}\\}}%
         % Optional: Rank
         \optionalLine{\SignatoryRank}%

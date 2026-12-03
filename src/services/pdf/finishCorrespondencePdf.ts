@@ -119,8 +119,9 @@ export function getDualSignatoryConfig(formData: Partial<DocumentData>, uiMode: 
   };
 }
 
+const anchoredLetters = new Set(['naval_letter', 'standard_letter', 'multiple_address_letter', 'business_letter']);
+
 function positionedSignatureFields(docType: string, data: Partial<DocumentData>): TemplateSignatureField[] {
-  if (data.signatureType !== 'digital') return [];
   if (docType === 'joint_letter' && data.jointAdditionalCommands?.length) {
     return [
       { role: 'junior', name: 'JuniorSignature', width: 132 },
@@ -129,7 +130,7 @@ function positionedSignatureFields(docType: string, data: Partial<DocumentData>)
     ];
   }
   const endorsements = resolveAppendedEndorsements(docType, data);
-  if (!isEndorsement(docType) && !endorsements.length) return [];
+  if (!anchoredLetters.has(docType) && !isEndorsement(docType) && !endorsements.length) return [];
   return [
     { role: 'single', name: 'Signature1' },
     ...endorsements.filter(endorsement => endorsement.signer).map(({ ordinal }): TemplateSignatureField => ({
@@ -148,11 +149,14 @@ export async function finishCorrespondencePdf(pdf: Uint8Array, docType: string, 
   const config = DOC_TYPE_CONFIG[docType];
   const dualSignature = config?.uiMode === 'moa' || config?.compliance?.dualSignature;
   const stock = correspondenceStationery(docType, formData);
-  const templateFields = positionedSignatureFields(docType, formData);
+  // Information memoranda are signed on the FROM line. An inherited
+  // signing style must not create a standalone widget elsewhere on the page.
+  const wantsSignatureField = formData.signatureType === 'digital' && docType !== 'information_memorandum';
+  const templateFields = wantsSignatureField ? positionedSignatureFields(docType, formData) : [];
   const assembled = await assembleBasicLetter(pdf, docType, formData, resolved?.signal);
   const signing = templateFields.length ? { firstGeneratedPage: assembled.prependedPageCount,
     roles: templateFields.map(({ role }) => role) } : undefined;
-  let pdfBytes = formData.signatureType === 'digital' && (templateFields.length || dualSignature || stock.small)
+  let pdfBytes = wantsSignatureField && (templateFields.length || dualSignature || stock.small)
     ? await resolvePublicationDestinations(assembled.pdfBytes, false, signing) : assembled.pdfBytes;
   const errors = assembled.error ? [basicLetterError(assembled.error)] : [];
   let lastBasicPageIndex: number | undefined;
@@ -175,7 +179,7 @@ export async function finishCorrespondencePdf(pdf: Uint8Array, docType: string, 
   }
   if (templateFields.length) {
     pdfBytes = await addTemplateSignatureFields(pdfBytes, templateFields, assembled.prependedPageCount, lastBasicPageIndex);
-  } else if (formData.signatureType === 'digital') {
+  } else if (wantsSignatureField) {
     pdfBytes = dualSignature
       ? await addDualSignatureFields(pdfBytes, { ...getDualSignatoryConfig(formData, config?.uiMode), lastBasicPageIndex, requireTemplateAnchors: true })
       : await addSignatureField(pdfBytes, { ...getSignatoryConfig(formData), ...(stock.small ? { width: Math.min(144, stock.textWidth * 36), requireTemplateAnchor: true } : {}), lastBasicPageIndex });

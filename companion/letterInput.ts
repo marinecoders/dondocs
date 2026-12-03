@@ -60,6 +60,7 @@ export interface SignatureInput {
   last?: string;
   rank?: string;
   title?: string;
+  byTitle?: boolean;
   byDirection?: boolean;
   byDirectionAuthority?: string;
 }
@@ -229,6 +230,7 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
       sigLast: sig.last ?? '',
       sigRank: sig.rank ?? '',
       sigTitle: sig.title ?? '',
+      byTitle: sig.byTitle,
       byDirection: sig.byDirection ?? false,
       byDirectionAuthority: sig.byDirectionAuthority ?? '',
 

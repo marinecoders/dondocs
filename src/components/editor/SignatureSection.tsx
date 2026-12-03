@@ -510,6 +510,7 @@ export function SignatureSection({ config }: SignatureSectionProps) {
               value={formData} onChange={setFormData}
               allowActing={supportsActingSignature(docType)}
               showActingTitle={config.showSignatureRankTitle === false}
+              showSigningPosition={config.showSignatureRankTitle === false}
             />}
 
             <AppendedEndorsementsEditor />

@@ -69,3 +69,29 @@ describe.skipIf(!hasPdfToolchain || !hasPandoc)('Acting signatures reach PDF and
     }
   }, 180_000);
 });
+
+describe.skipIf(!hasPdfToolchain || !hasPandoc)('Required Naval Letter signing titles reach PDF and DOCX', () => {
+  it.each([
+    { capacity: 'by title', data: { byTitle: true }, needsTitle: true },
+    { capacity: 'by direction for pay and allowances', data: { byDirection: true, byDirectionAuthority: 'the Commanding Officer' }, needsTitle: true },
+    { capacity: 'bare by direction', data: { byDirection: true }, needsTitle: false },
+    { capacity: 'regular', data: {}, needsTitle: false },
+  ])('$capacity', async ({ data, needsTitle }) => {
+    const input = buildBaseline('naval_letter');
+    Object.assign(input.formData, { sigTitle: 'Executive Officer', ...data });
+    const pdf = await compileFixture(input);
+    expect(pdf.ok, formatFailure(input.docType, pdf)).toBe(true);
+    const extracted = spawnSync('pdftotext', ['-layout', join(pdf.workDir, 'main.pdf'), '-'], { encoding: 'utf-8' });
+    expect(extracted.status).toBe(0);
+    const docx = await compileDocxFixture(input);
+    expect(docx.ok, docx.log.slice(-1500)).toBe(true);
+    const word = await mammoth.extractRawText({ buffer: Buffer.from(docx.docxBytes!) });
+    for (const text of [extracted.stdout, word.value]) {
+      const closing = text.slice(text.indexOf('J. A. DOE')).replace(/\s+/g, ' ');
+      expect(closing.startsWith(needsTitle ? 'J. A. DOE Executive Officer' : 'J. A. DOE')).toBe(true);
+      expect(closing.includes('Executive Officer')).toBe(needsTitle);
+      expect(closing.includes('By direction')).toBe(!!data.byDirection);
+      if (data.byDirectionAuthority) expect(closing).toContain('Executive Officer By direction of the Commanding Officer');
+    }
+  }, 180_000);
+});
