@@ -12,10 +12,18 @@ import { compileGeneratedFixture } from '../_helpers/compileLatex';
 import { hasPdfToolchain } from '../_helpers/pdfToolchain';
 
 describe.skipIf(!hasPdfToolchain)('tagged correspondence layouts', () => {
-  it.each(['full', 'title-only'] as const)('delivers authored RGB figures and their alternate text on %s stationery', async letterheadMode => {
+  it.each([
+    { letterheadMode: 'full', channels: 3, colorType: 2 },
+    { letterheadMode: 'title-only', channels: 3, colorType: 2 },
+    { letterheadMode: 'title-only', channels: 4, colorType: 6 },
+    { letterheadMode: 'title-only', channels: 1, colorType: 0 },
+  ] as const)('delivers figures with $channels channels and their alternate text on $letterheadMode stationery', async ({ letterheadMode, channels, colorType }) => {
     const width = 60, height = 27;
-    const rgb = Buffer.from(Array.from({ length: width * height * 3 }, (_, i) => Math.floor(i / 3) % width + (i % 3) * 64));
-    const data = new Uint8Array(await sharp(rgb, { raw: { width, height, channels: 3 } }).png({ adaptiveFiltering: true }).toBuffer());
+    const pixels = Buffer.from(Array.from({ length: width * height * channels }, (_, i) => Math.floor(i / channels) % width + (i % channels) * 64));
+    const encoder = sharp(pixels, { raw: { width, height, channels } });
+    if (channels === 1) encoder.toColourspace('b-w');
+    const data = new Uint8Array(await encoder.png({ adaptiveFiltering: true }).toBuffer());
+    expect(data[25]).toBe(colorType);
     const type = 'image/png';
     const fileRef = { id: 'att_diagram', name: 'diagram.png', size: data.length, type };
     const altText = 'Alternating bands of color';
