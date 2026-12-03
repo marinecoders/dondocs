@@ -41,7 +41,8 @@ jobs:
   test:
     name: ${{ matrix.task }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.task == 'unit' && 20 || 10 }}
+    # The full instrumented suite can take over 18 minutes on a busy runner.
+    timeout-minutes: ${{ matrix.task == 'unit' && 30 || 10 }}
     strategy:
       fail-fast: false
       matrix:

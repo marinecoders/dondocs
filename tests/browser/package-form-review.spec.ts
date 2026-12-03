@@ -77,12 +77,20 @@ async function openWorksheet(dialog: Locator) {
 }
 async function proposeField(dialog: Locator, label: string, value: string, author = 'Blair Sample') {
   const fields = await reviewPanel(dialog, 'Captured form field feedback');
-  await fields.getByLabel('Reviewed form field', { exact: true }).selectOption({ label });
-  await fields.getByLabel('Form comment reviewer name', { exact: true }).fill(author);
-  await fields.getByLabel('Proposed form answer', { exact: true }).fill(value);
-  await fields.getByRole('button', { name: 'Suggest field correction', exact: true }).click();
+  const field = fields.getByLabel('Reviewed form field', { exact: true });
+  const reviewerName = fields.getByLabel('Form comment reviewer name', { exact: true });
+  const proposed = fields.getByLabel('Proposed form answer', { exact: true });
+  const submit = fields.getByRole('button', { name: 'Suggest field correction', exact: true });
+  await field.selectOption({ label });
+  await expect(field.locator('option:checked')).toHaveText(label);
+  if (await reviewerName.inputValue() !== author) await replaceInputText(reviewerName, author);
+  await expect(reviewerName).toHaveValue(author);
+  await replaceInputText(proposed, value);
+  await expect(submit).toBeEnabled();
+  await submit.click();
   await expect(fields.locator('article').filter({ hasText: `Proposed: ${value}` })).toBeVisible();
-  await expect(fields.getByLabel('Proposed form answer', { exact: true })).toHaveValue('');
+  await expect(proposed).toHaveValue('');
+  await expect(field).toBeEnabled();
 }
 async function saveDecision(dialog: Locator) {
   const decisions = await reviewPanel(dialog, 'Decide captured form corrections');
@@ -177,6 +185,7 @@ for (const width of [1440, 320]) {
       await proposeField(reviewDialog, 'Requester', 'Returned Reviewer Name');
       await proposeField(reviewDialog, 'SSIC', '1600');
       const returned = await reviewFile(reviewer, reviewDialog, 'return');
+      await page.bringToFront();
       await openWorksheet(dialog); await proposeField(dialog, 'Requester', 'Newer Owner Name', 'Alex Example');
       let decisions = await reviewPanel(dialog, 'Decide captured form corrections');
       await decisions.getByRole('button', { name: 'Review acceptance for Requester', exact: true }).click(); await saveDecision(dialog);
