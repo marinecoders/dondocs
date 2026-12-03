@@ -3,7 +3,7 @@ import { collectProofreadFindings, type ProofreadFinding, type ProofreadSource }
 import { documentTextFields } from '@/lib/documentFields';
 import { detectDocumentTextPII } from '@/services/pii/detector';
 import { generateAllLatexFiles } from '@/services/latex/generator';
-import { generateFlatLatex } from '@/services/latex/flat-generator';
+import { cuiDesignationLines } from '@/services/docx/pageFurniture';
 
 function source(patch: Partial<ProofreadSource> = {}): ProofreadSource {
   return { documentCategory: 'correspondence', documentMode: 'compliant', docType: 'naval_letter',
@@ -81,7 +81,7 @@ describe('existing checks in one proofread inventory', () => {
   it('reviews active contact text still printed by Word even when PDF discards it', () => {
     const input = source({ formData: { classLevel: 'cui', pocEmail: 'https://contact@example.test' } });
     expect(generateAllLatexFiles(input).texFiles['classification.tex']).not.toContain('contact@example.test');
-    expect(generateFlatLatex(input)).toContain('https://contact@example.test');
+    expect(cuiDesignationLines(input.formData, 'cui')).toEqual(['POC: https://contact@example.test']);
     expect(collectProofreadFindings(input).filter(f => f.group === 'privacy').map(f => f.target.field)).toEqual(['pocEmail']);
   });
 

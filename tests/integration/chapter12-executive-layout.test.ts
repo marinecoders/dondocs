@@ -139,6 +139,28 @@ describe.skipIf(!toolsAvailable)('Chapter 12 executive layouts', () => {
     }
   });
 
+  it.each([
+    ['action_memorandum', 'compliant', true, true],
+    ['action_memorandum', 'custom', true, true],
+    ['information_memorandum', 'compliant', true, true],
+    ['information_memorandum', 'custom', true, true],
+    ['action_memorandum', 'compliant', true, false],
+    ['information_memorandum', 'compliant', false, true],
+  ] as const)('%s %s retains the elected recipient lists (%s/%s)', async (type, mode, copy, distribute) => {
+    const source = buildBaseline(type);
+    source.documentMode = mode;
+    source.copyTos = copy ? [{ text: 'NW02 Copy Alpha' }, { text: 'NW02 Copy Bravo' }] : [];
+    source.distributions = distribute ? [{ text: 'NW02 Action Alpha' }, { text: 'NW02 Action Bravo' }] : [];
+    const xml = await documentXml(await wordPackage(source));
+    for (const [enabled, label, first, second] of [
+      [copy, 'Copy to:', 'NW02 Copy Alpha', 'NW02 Copy Bravo'],
+      [distribute, 'Distribution:', 'NW02 Action Alpha', 'NW02 Action Bravo'],
+    ] as const) {
+      for (const value of [label, first, second]) expect(xml.split(value)).toHaveLength(enabled ? 2 : 1);
+      if (enabled) expect(xml).toMatch(new RegExp(`${label}.*${first}.*${second}`, 's'));
+    }
+  });
+
   it.each([16, 17])('preserves %i action recipients without counting copy recipients', async (count) => {
     const source = buildBaseline('standard_memorandum');
     const recipients = Array.from({ length: count }, (_, index) => 'TRAINING DIRECTOR ' + String(index + 1).padStart(2, '0'));

@@ -42,6 +42,54 @@ describe.skipIf(!hasPandoc)('companion Word classification banners', () => {
     }
     expect(xml).toContain('Training paragraph 25.');
   });
+
+  it.each(['cui', 'unclassified'] as const)('adds the designation to the first footer for %s correspondence with CUI portions', async level => {
+    const input: LetterInput = {
+      docType: 'naval_letter', subject: 'DESIGNATION INDICATOR PAGE EXERCISE',
+      classification: { level, pocEmail: 'training@example.com', cui: { controlledBy: 'Training & Records <Office>', category: 'PRVCY', dissemination: 'FEDCON' } },
+      paragraphs: Array.from({ length: 28 }, (_, index) => ({ text: `DESIG${index} Synthetic body paragraph with a portion marking.`, portionMarking: 'CUI' })),
+    };
+    const zip = await JSZip.loadAsync(await renderDocx(input));
+    const first = await zip.file('word/footer1.xml')!.async('string');
+    const continuation = await zip.file('word/footer2.xml')!.async('string');
+    const body = await zip.file('word/document.xml')!.async('string');
+    const lines = ['Controlled by: Training &amp; Records &lt;Office&gt;', 'CUI Category: PRVCY', 'Limited Dissemination Control: FEDCON', 'POC: training@example.com'];
+    for (const line of lines) {
+      expect(first).toContain(line);
+      expect(continuation).not.toContain(line);
+      expect(body).not.toContain(line);
+    }
+    for (const part of ['header1', 'header2', 'footer1', 'footer2']) {
+      expect(await zip.file(`word/${part}.xml`)!.async('string')).toContain('<w:t>CUI</w:t>');
+    }
+  });
+
+  it('retains the entire supplied distribution statement and contact in the issued first-page footer', async () => {
+    const statement = 'DISTRIBUTION STATEMENT F: Further distribution only as directed by Training & Records Office (6 November 2026) or higher DoD authority.';
+    const bytes = await renderDocx({ docType: 'naval_letter', subject: 'DISTRIBUTION VERIFICATION',
+      classification: { level: 'cui', pocEmail: 'training@example.test', cui: { controlledBy: 'Training Command', category: 'CTI', distStatement: statement } },
+      paragraphs: [{ text: 'Synthetic body for the distribution statement check.' }],
+    });
+    const zip = await JSZip.loadAsync(bytes);
+    const first = await zip.file('word/footer1.xml')!.async('string');
+    expect(first).toContain(`<w:t xml:space="preserve">${statement.replace('&', '&amp;')}</w:t>`);
+    expect(first).toContain('POC: training@example.test');
+    for (const part of ['document', 'footer2']) {
+      const xml = await zip.file(`word/${part}.xml`)!.async('string');
+      expect(xml).not.toMatch(/DISTRIBUTION STATEMENT F|training@example\.test/);
+    }
+  });
+
+  it('keeps issued Word footer XML valid when imported contact fields contain a control character', async () => {
+    const bytes = await renderDocx({ docType: 'naval_letter', subject: 'WORD FOOTER TEXT',
+      classification: { level: 'cui', cui: { controlledBy: 'Records\u000BOffice & Training \u{1F680}' } },
+      paragraphs: [{ text: 'Fictional training text.' }],
+    });
+    const zip = await JSZip.loadAsync(bytes);
+    const footer = await zip.file('word/footer1.xml')!.async('string');
+    expect(footer).toContain('Controlled by: Records\uFFFDOffice &amp; Training \u{1F680}');
+    expect(footer).not.toContain('\u000B');
+  });
 });
 
 it.each([renderPdf, renderDocx])('rejects unrecognized CUI controls before invoking the companion renderer', async render => {

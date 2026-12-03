@@ -1,4 +1,6 @@
 import JSZip from 'jszip';
+import { documentDistributionStatement } from '@/services/latex/distributionStatement';
+import type { DocumentData } from '@/types/document';
 
 /** Resolve classLevel to the classification marking text (e.g. "SECRET", "CUI"). */
 export function getClassificationMarking(classLevel?: string, customClassification?: string): string {
@@ -14,9 +16,15 @@ export function getClassificationMarking(classLevel?: string, customClassificati
   return map[classLevel] || '';
 }
 
-/** Escape text destined for an XML text node. */
+function isXmlCodePoint(point: number): boolean {
+  return point === 9 || point === 10 || point === 13
+    || point >= 0x20 && point <= 0xD7FF || point >= 0xE000 && point <= 0xFFFD
+    || point >= 0x10000 && point <= 0x10FFFF;
+}
+
+/** Prepare authored text for an XML 1.0 text node. */
 function escapeXmlText(text: string): string {
-  return text
+  return Array.from(text, character => isXmlCodePoint(character.codePointAt(0)!) ? character : '\uFFFD').join('')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
@@ -33,10 +41,7 @@ export function decodeXmlText(s: string): string {
     if (!reference.startsWith('#')) return XML_TEXT_ENTITIES[reference] ?? entity;
     const hexadecimal = reference.startsWith('#x');
     const point = Number.parseInt(reference.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
-    const valid = point === 9 || point === 10 || point === 13
-      || point >= 0x20 && point <= 0xD7FF || point >= 0xE000 && point <= 0xFFFD
-      || point >= 0x10000 && point <= 0x10FFFF;
-    return valid ? String.fromCodePoint(point) : entity;
+    return isXmlCodePoint(point) ? String.fromCodePoint(point) : entity;
   });
 }
 
@@ -78,6 +83,26 @@ const RELATIONSHIPS_NS = 'http://schemas.openxmlformats.org/package/2006/relatio
 function markingParagraph(marking: string): string {
   return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
     + `<w:r><w:rPr><w:b/></w:rPr><w:t>${escapeXmlText(marking)}</w:t></w:r></w:p>`;
+}
+
+export function cuiDesignationLines(data: Partial<DocumentData>, level: string): string[] {
+  if (level !== 'cui') return [];
+  return [
+    data.cuiControlledBy && `Controlled by: ${data.cuiControlledBy}`,
+    data.cuiCategory && `CUI Category: ${data.cuiCategory}`,
+    data.cuiDissemination && `Limited Dissemination Control: ${data.cuiDissemination}`,
+    documentDistributionStatement(data),
+    data.pocEmail && `POC: ${data.pocEmail}`,
+  ].filter((line): line is string => Boolean(line));
+}
+
+/** The first-page footer reserves room below the body as Word repaginates. */
+function firstPageDesignation(lines: readonly string[]): string {
+  const paragraphs = lines.map(line => `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>`
+    + '<w:jc w:val="left"/></w:pPr>'
+    + `<w:r><w:t xml:space="preserve">${escapeXmlText(line)}</w:t></w:r></w:p>`).join('');
+  return '<w:tbl><w:tblPr><w:tblW w:w="3000" w:type="pct"/><w:jc w:val="right"/></w:tblPr>'
+    + `<w:tblGrid><w:gridCol/></w:tblGrid><w:tr><w:tc>${paragraphs}</w:tc></w:tr></w:tbl>`;
 }
 
 /**
@@ -175,7 +200,10 @@ function planHeadersAndFooters(furniture: PageFurniture, firstOpening?: FirstPag
     // ¶7-17 leaves a letter's first page unnumbered, but an endorsement's
     // opening sheet continues someone else's sequence and Fig 9-2 numbers it.
     // Same split the PDF templates make between their `firstpage` styles.
-    firstFooter: [...marked, ...(numberFirstPage ? number : [])],
+    firstFooter: [
+      ...(furniture.cuiDesignation?.length ? [firstPageDesignation(furniture.cuiDesignation)] : []),
+      ...marked, ...(numberFirstPage ? number : []),
+    ],
     evenHeader: directive?.alternate ? [...marked, ...directive.lines.map(line => directiveParagraph(line, 'left'))] : undefined,
     defaultHeader: [
       ...marked,
@@ -246,6 +274,8 @@ export interface PageFurniture {
   headquartersFooter?: boolean;
   /** Classification marking, or '' for unclassified. Appears on every page. */
   marking: string;
+  /** CUI designation indicator, confined to the opening sheet. */
+  cuiDesignation?: readonly string[];
   /**
    * The subject line as it should appear on pages 2+, label included
    * ("Subj:  X" or "SUBJECT:  X"), or '' to omit. Whole line rather than just

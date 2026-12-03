@@ -1127,7 +1127,8 @@ ${trimLastRow(rows)}
 // the subsequent paragraphs after editing; the PDF's page labels depend on
 // its final layout, which is not available to the DOCX generator.
 function marginBlock(kind: 'CopyTo' | 'Distribution', label: string, entries: string[]): string {
-  const lines = entries.map(entry => `\\noindent ${escapeTabular(entry)}\\par`).join('\n');
+  // Delimit the command so Pandoc cannot consume a leading number as its argument.
+  const lines = entries.map(entry => `\\noindent{}${escapeTabular(entry)}\\par`).join('\n');
   return `\\vspace{12pt}
 \\noindent \\dondocsrecipientheading{${kind}}${label}\\par
 ${lines}
@@ -1630,6 +1631,7 @@ function buildMemoLayout(store: DocumentStore, config: DocTypeConfig): string {
 
   if (config.letterhead) content += buildLetterhead(data, config, store.docType);
   if (config.ssic) content += buildSSICBlock(store.docType === 'plain_paper_memorandum' ? { ...data, inReplyTo: false } : data);
+  else if (store.docType === 'decision_memorandum') content += buildSSICBlock({ date: data.date });
   if (config.memoHeader) {
     content += buildMemoHeader(config, data);
     // 12pt after memo title (matches PDF's \par\vspace{12pt} in letterhead_memorandum.tex)
@@ -1896,6 +1898,8 @@ function buildActionMemorandumLayout(store: DocumentStore, config: DocTypeConfig
     content += `\\vspace{24pt}\n\\noindent Prepared by: ${escapeFlat(data.preparedBy)}\n\n`;
   }
 
+  content += buildDistribution(store.distributions);
+  content += buildCopyTo(store.copyTos);
   return content;
 }
 
@@ -1952,6 +1956,8 @@ function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig):
     content += `\\vspace{24pt}\n\\noindent Prepared by: ${escapeFlat(data.preparedBy)}\n\n`;
   }
 
+  content += buildDistribution(store.distributions);
+  content += buildCopyTo(store.copyTos);
   return content;
 }
 
@@ -2030,7 +2036,7 @@ export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, 
       break;
   }
 
-  tex += buildCUIBlock(data);
+  if (target === 'tex') tex += buildCUIBlock(data);
   if (!isDirective(store.docType)) tex += buildClassifiedBlock(data);
 
   tex += '\n\\end{document}\n';

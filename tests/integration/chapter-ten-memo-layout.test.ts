@@ -65,6 +65,7 @@ describe('Chapter 10 memorandum layouts', () => {
     const source = memo('decision_memorandum');
     source.formData.to = single ? 'Training Officer' : 'Training Officer\nOperations Officer';
     for (const text of await rendered(source)) {
+      expect(text.match(/23 Nov 26/g)).toHaveLength(1);
       const signer = text.search(/Q\.\s*R\.\s*EXAMPLE/);
       expect(signer).toBeGreaterThanOrEqual(0);
       if (!single) {

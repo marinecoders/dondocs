@@ -7,6 +7,13 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.432]
+
+### Fixed
+
+- Keep memorandum recipients and written Decision Memorandum dates in Word exports.
+- Preserve numeric recipient names and place the CUI designation on the first Word page.
+
 ## [1.3.431]
 
 ### Fixed

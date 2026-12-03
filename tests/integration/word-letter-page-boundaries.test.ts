@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { DOMParser } from '@xmldom/xmldom';
 import { readWordDocument } from '@/services/docx/import/readWord';
 import { expect, it } from 'vitest';
 import { compileDocxFixture } from '../_helpers/compileDocx';
@@ -22,6 +23,19 @@ it('places the advisory before the Word break and retains the continuation capti
   const imported = await readWordDocument(bytes, 'continuation.docx');
   expect(imported.headerFields.copyTos).toEqual(['Training Office', 'Records Office']);
   expect(imported.blocks.map(block => block.plainText).join(' ')).not.toMatch(/see next page|Cont['’]d/);
+});
+
+it('preserves standalone and leading numeric recipients as literal paragraph text', async () => {
+  const source = buildBaseline('naval_letter');
+  const distribution = ['NW02 Dist Before', '42', '42 OFFICE', 'NW02 Dist After'];
+  const copyTo = ['NW02 Copy Before', '84', '84 OFFICE', 'NW02 Copy After'];
+  source.distributions = distribution.map(text => ({ text }));
+  source.copyTos = copyTo.map(text => ({ text }));
+  const { xml } = await wordBody(source);
+  const document = new DOMParser().parseFromString(xml, 'application/xml');
+  const text = Array.from(document.getElementsByTagName('w:p'), paragraph => paragraph.textContent);
+  const fromDistribution = text.slice(text.indexOf('Distribution:')).filter(Boolean);
+  expect(fromDistribution).toEqual(['Distribution:', ...distribution, 'Copy to:', ...copyTo]);
 });
 
 it('moves a short acknowledgement to a separately identified page on request', async () => {
