@@ -182,6 +182,11 @@ default to the selected format's date style. Technical publications require
 explicit dates and their structured metadata rather than only these fields.
 Use `formatsByDocType` from health for actual PDF/DOCX availability.
 
+Set `"fontSize": "11pt"` to use 11-point body text in PDF and Word for
+correspondence types that offer this size in the browser. The request accepts
+`10pt`, `11pt`, or `12pt` where the selected type permits them. Omit
+`fontSize` to keep the default.
+
 ### Technical-publication requests
 
 Use the [publication workflow and validated examples](TECHNICAL_PUBLICATIONS.md).

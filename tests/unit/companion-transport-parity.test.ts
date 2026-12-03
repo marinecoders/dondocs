@@ -44,6 +44,9 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ['a minimal letter', {
     docType: 'naval_letter', subject: 'MINIMAL', paragraphs: [{ text: 'Body.' }],
   }],
+  ['a letter with an explicit body size', {
+    docType: 'naval_letter', subject: 'BODY SIZE', paragraphs: [{ text: 'Body.' }], fontSize: '11pt',
+  }],
   ['a classified letter — the field that drifted', {
     docType: 'naval_letter', subject: 'MARKED', paragraphs: [{ text: 'Body.' }],
     classification: { level: 'secret' }, originatorCode: 'QA', serial: 'S20',

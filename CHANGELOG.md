@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.428]
+
+### Fixed
+
+- Honor a supported correspondence body size in Companion PDF and Word exports.
+
 ## [1.3.427]
 
 ### Fixed

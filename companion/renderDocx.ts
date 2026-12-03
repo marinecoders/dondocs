@@ -2,6 +2,9 @@ import { formatLetterheadStyles } from '@/services/docx/letterheadStyling';
 import { resolveLetterheadMode, supportsLetterheadModes } from '@/lib/letterheadMode';
 import { usesHeadquartersContinuationFooter } from '@/lib/headquartersMemo';
 import { DOC_TYPE_CONFIG } from '@/types/document';
+import { applyDocxBodyDefaults } from '@/services/docx/bodyTypography';
+import { getDocxFontName } from '@/services/docx/layout-config';
+import JSZip from 'jszip';
 import { businessLetterContinuation } from '@/services/latex/businessLetter';
 import { pageStartNumber } from '@/lib/endorsement';
 import { directiveContinuation } from '@/lib/directiveFormats';
@@ -106,6 +109,8 @@ export async function renderDocx(
   const media = await prepareDocxImages(store, async id => Buffer.from(attachment(input, id).dataBase64, 'base64'));
   const tex = generateFlatLatex(store as never);
   const config = DOC_TYPE_CONFIG[store.docType];
+  const fontSize = store.formData.fontSize || '12pt';
+  const fontSizePt = parseInt(fontSize, 10) || 12;
   const letterheadMode = resolveLetterheadMode(config, store.formData);
   const usesLetterhead = supportsLetterheadModes(config) && letterheadMode !== 'plain';
   const dir = await mkdtemp(join(tmpdir(), 'dondocs-companion-'));
@@ -129,6 +134,7 @@ export async function renderDocx(
         'in.tex', '-f', 'latex+raw_tex', '-o', 'out.docx',
         '--lua-filter', join(LIB, 'pandoc', 'dondocs.lua'),
         '--reference-doc', join(LIB, 'pandoc', 'reference.docx'),
+        ...(input.fontSize ? ['--metadata', `font-size-pt:${fontSizePt}`] : []),
       ], { cwd: dir });
 
       let stderr = '';
@@ -147,7 +153,13 @@ export async function renderDocx(
         : reject(new Error(`pandoc exited ${code}: ${stderr}`)))));
     });
 
-    const bytes = new Uint8Array(await readFile(join(dir, 'out.docx')));
+    let bytes: Uint8Array = new Uint8Array(await readFile(join(dir, 'out.docx')));
+    if (input.fontSize) {
+      const zip = await JSZip.loadAsync(bytes);
+      const styles = await zip.file('word/styles.xml')!.async('string');
+      zip.file('word/styles.xml', applyDocxBodyDefaults(styles, getDocxFontName(store.formData.fontFamily), fontSize));
+      bytes = await zip.generateAsync({ type: 'uint8array' });
+    }
     const styled = usesLetterhead && letterheadMode !== 'preprinted'
       ? await formatLetterheadStyles(bytes, store.formData.letterheadColor) : bytes;
     const indented = await formatParagraphIndents(styled);
@@ -168,7 +180,7 @@ export async function renderDocx(
       headquartersFooter: wantsPageNumbers && usesHeadquartersContinuationFooter(store.docType),
       numberFirstPage: pageNumbering === 'xofy' || store.docType === 'new_page_endorsement',
       startPage: pageStartNumber(store.docType, store.formData.startingPageNumber),
-      fontSizePt: parseInt(store.formData.fontSize || '12pt', 10) || 12,
+      fontSizePt,
     });
   } finally {
     // Every conversion used to leave its scratch directory behind. One is

@@ -66,6 +66,16 @@ export function validateLetter(body: Partial<LetterInput>, defaults: CompanionDe
   if (body.format !== undefined && !FORMATS.includes(body.format)) {
     problems.push(`unknown format ${JSON.stringify(body.format)}; expected pdf or docx`);
   }
+  if (body.fontSize !== undefined && body.docType && DOC_TYPES.includes(body.docType)) {
+    const docType = templateFor(body.docType);
+    const { regulations } = DOC_TYPE_CONFIG[docType];
+    const allowed = regulations.fontSizeOptions ?? [regulations.fontSize];
+    if (isTechnicalPublication(docType)) {
+      problems.push('fontSize is supported only for correspondence.');
+    } else if (!allowed.includes(body.fontSize)) {
+      problems.push(`fontSize for ${body.docType} must be one of: ${allowed.join(', ')}.`);
+    }
+  }
 
   // Shape-check the collections. Without this a string where an array belongs
   // reaches the generator and surfaces as a 500 — telling the caller it is our
