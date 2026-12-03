@@ -56,6 +56,28 @@ export function applyHeadquartersParagraphProperties(xml: string): string {
   });
 }
 
+/** Keep closing text, acknowledgements and recipient headings with the content they introduce. */
+export function applyWordPagination(xml: string): string {
+  let endorsementTail = false;
+  let closingTail = false;
+  return xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+    if (paragraph.includes('w:name="DonDocsClosingTail"')) closingTail = true;
+    if (paragraph.includes('w:name="DonDocsSignatureEnd"')) closingTail = false;
+    if (paragraph.includes('w:name="DonDocsAckStartFIRST') || paragraph.includes('w:name="DonDocsAckTail')) endorsementTail = true;
+    if (paragraph.includes('w:name="DonDocsAckSignature')) endorsementTail = false;
+    const recipientHeading = /w:name="DonDocsRecipientHeading(?:CopyTo|Distribution)"/.test(paragraph);
+    if (!endorsementTail && !closingTail && !recipientHeading) return paragraph;
+    // Word may split a group larger than a page. Widow control retains two
+    // body lines in that case, while the keep chain handles shorter groups.
+    const properties = '<w:keepNext/><w:widowControl/>';
+    if (paragraph.includes('<w:pPr>')) {
+      return paragraph.replace(/<w:pPr>(<w:pStyle\b[^>]*\/>)?([\s\S]*?)<\/w:pPr>/,
+        (_match, style = '', rest: string) => `<w:pPr>${style}${properties}${rest.replace(/<w:(?:keepNext|widowControl)\b[^>]*\/>/g, '')}</w:pPr>`);
+    }
+    return paragraph.replace(/(<w:p(?:\s[^>]*)?>)(?:<w:pPr\s*\/>)?/, `$1<w:pPr>${properties}</w:pPr>`);
+  });
+}
+
 export function applyIndentMarkers(xml: string): string {
   const kinds: { char: string; ind: (t: number) => string; per?: number }[] = [
     { char: '\u00A0', ind: (t: number) => `<w:ind w:left="${t}"/>` },
@@ -107,6 +129,7 @@ export function applyIndentMarkers(xml: string): string {
 export async function formatParagraphIndents(bytes: Uint8Array): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(bytes), document = zip.file('word/document.xml');
   if (!document) throw new Error('Word output is missing its document part.');
-  zip.file('word/document.xml', applyHeadquartersParagraphProperties(applyMemoAddressIndents(applyIndentMarkers(await document.async('string')))));
+  const indented = applyIndentMarkers(await document.async('string'));
+  zip.file('word/document.xml', applyWordPagination(applyHeadquartersParagraphProperties(applyMemoAddressIndents(indented))));
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

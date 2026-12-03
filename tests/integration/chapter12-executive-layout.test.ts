@@ -61,7 +61,7 @@ describe.skipIf(!toolsAvailable)('Chapter 12 executive layouts', () => {
       const row = rows.find(match => match[0].includes('DonDocsActionSignature'))?.[0];
       expect(row).toMatch(/<w:trPr><w:cantSplit\/>/);
       expect(row).toMatch(/Casey SIGNER[\s\S]*Colonel[\s\S]*Training Director/);
-      expect(row?.match(/<w:br\s*\/>/g)).toHaveLength(2);
+      expect(row).toMatch(/Casey SIGNER[\s\S]*?<\/w:p>[\s\S]*?Colonel[\s\S]*?<\/w:p>[\s\S]*?Training Director/);
     }
   });
 
