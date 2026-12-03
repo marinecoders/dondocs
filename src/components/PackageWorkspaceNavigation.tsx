@@ -77,7 +77,7 @@ export function PackageMemberNavigation({ revision, history, members, selectedId
   const sortable = !!onMove && members.length > 1;
   const rows = members.map((member, index) => {
     const row = <button type="button"
-      disabled={disabled} aria-current={selectedId === member.id ? 'true' : undefined}
+      disabled={disabled} aria-controls={`package-member-${member.id}`} aria-current={selectedId === member.id ? 'true' : undefined}
       className={`flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-2.5 text-left text-sm disabled:opacity-50 ${selectedId === member.id ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'}`}
       onClick={() => onSelect(member.id)}>
       {member.kind !== 'native' ? <Paperclip className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <FileText className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}

@@ -3,7 +3,7 @@ import { readSavedCurrentDocument } from '../_helpers/readSavedCurrentDocument';
 import { replaceInputText } from '../_helpers/replaceInputText';
 import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading } from './_helpers/packageWorkspace';
 
-test.use({ serviceWorkers: 'block' });
+test.use({ trace: 'retain-on-first-failure', serviceWorkers: 'block' });
 
 test('fills the official DD Form 368 inside a new conditional release package and restores it after reload', async ({ page }) => {
   test.setTimeout(90_000);

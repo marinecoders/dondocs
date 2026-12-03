@@ -239,13 +239,23 @@ export async function prepareReviewTransfer(dialog: Locator, mode: 'copy' | 'ret
 
 export async function inspectPackageMember(dialog: Locator, memberId: string) {
   await packageSection(dialog, 'Documents');
-  const picker = dialog.getByLabel('Document to inspect', { exact: true });
-  if (await picker.isVisible()) await picker.selectOption(memberId);
-  else {
-    const target = dialog.locator(`[id="package-member-${memberId}"]`);
-    const index = await target.evaluate(element => [...element.parentElement!.children].indexOf(element));
-    await dialog.getByRole('navigation', { name: 'Package documents', exact: true }).getByRole('button', { name: /^\d+[.]/ }).nth(index).click();
+  await selectPackageMember(dialog, memberId);
+}
+
+async function selectPackageMember(dialog: Locator, memberId: string) {
+  const navigation = dialog.getByRole('navigation', { name: 'Package documents', exact: true });
+  await expect(navigation).toBeVisible();
+  const picker = navigation.getByLabel('Document to inspect', { exact: true });
+  const cardId = `package-member-${memberId}`;
+  if (await picker.isVisible()) {
+    await picker.selectOption(memberId);
+    await expect(picker).toHaveValue(memberId);
+  } else {
+    const button = navigation.locator(`button[aria-controls="${cardId}"]`);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-current', 'true');
   }
+  await expect(dialog.locator(`[id="${cardId}"]`)).toBeVisible();
 }
 
 export async function packageHeading(root: Locator | Page, name: string) {
@@ -255,7 +265,7 @@ export async function packageHeading(root: Locator | Page, name: string) {
   const card = heading.locator('xpath=ancestor::li[1]');
   const id = await card.getAttribute('id');
   expect(id).toMatch(/^package-member-/);
-  await inspectPackageMember(dialog, id!.slice('package-member-'.length));
+  await selectPackageMember(dialog, id!.slice('package-member-'.length));
   await expandPackageTools(card);
   return dialog.page().getByRole('heading', { name, exact: true });
 }

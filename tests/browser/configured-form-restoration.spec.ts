@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { prepareOfflineApp } from '../_helpers/prepareOfflineApp';
 
-test.use({ serviceWorkers: 'block', actionTimeout: 15_000 });
+test.use({ trace: 'retain-on-first-failure', serviceWorkers: 'block', actionTimeout: 15_000 });
 test.setTimeout(150_000);
 
 async function appearance(context: BrowserContext, theme: string) {
@@ -18,9 +18,16 @@ async function workspace(page: Page, name: string) {
   const label = name.startsWith('Portable form ') ? new RegExp(`^${name}(?:\\s|$)`) : name;
   const exact = typeof label === 'string';
   const drawer = page.getByRole('dialog', { name: 'Documents', exact: true });
-  if (await drawer.isVisible()) { await drawer.getByRole('button', { name: label, exact }).click();return; }
-  await page.getByRole('button', { name: 'Open workspace', exact: true }).or(page.getByRole('button', { name: label, exact })).first().click();
-  if (await drawer.isVisible()) await drawer.getByRole('button', { name: label, exact }).click();
+  const launcher = page.getByRole('button', { name: 'Open workspace', exact: true });
+  const button = page.getByRole('button', { name: label, exact });
+  await expect(drawer.or(launcher).or(button).first()).toBeVisible();
+  if (!await drawer.isVisible() && !await launcher.isVisible()) {
+    await button.click();
+    return;
+  }
+  if (!await drawer.isVisible()) await launcher.click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole('button', { name: label, exact }).click();
 }
 async function actions(page: Page, name: string | RegExp) {
   await page.getByRole('button', { name: 'Document actions', exact: true }).click();
@@ -110,8 +117,15 @@ for (const theme of ['light', 'dark', 'classic']) for (const mode of ['draft', '
     expect(JSON.parse(backup.toString('utf8')).version).toBe(11);expect(JSON.parse(backup.toString('utf8')).portableResources.entries).toHaveLength(1);
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await workspace(page, `Actions for ${source.definition.label}`);await page.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Documents', exact: true });
+    if (await drawer.isVisible()) await expect(drawer.getByRole('button', { name: 'Trash', exact: true })).toBeFocused();
     await workspace(page, 'Trash');const trash = page.getByRole('dialog', { name: 'Trash', exact: true });
-    await trash.getByRole('button', { name: 'Delete permanently', exact: true }).click();
+    await expect(drawer).toBeHidden();
+    await expect.poll(() => trash.evaluate(root => root.contains(document.activeElement))).toBe(true);
+    await expect(trash.getByText('Loading packages…', { exact: true })).toBeHidden();
+    const deletion = trash.getByRole('button', { name: 'Delete permanently', exact: true });
+    if (info.project.use.hasTouch) await deletion.tap();
+    else await deletion.click();
     await page.getByRole('alertdialog', { name: 'Permanently delete this document?', exact: true }).getByRole('button', { name: 'Delete permanently', exact: true }).click();
     await expect(trash.getByText('Trash is empty.', { exact: true })).toBeVisible();
     const fresh = await browser.newContext({ viewport: page.viewportSize()!, userAgent: await page.evaluate(() => navigator.userAgent),
