@@ -10,7 +10,7 @@ import { useDocumentsStore } from '@/stores/documentsStore';
 import { useEditorOutlineStore } from '@/stores/editorOutlineStore';
 import { useUIStore } from '@/stores/uiStore';
 import { useFormStore } from '@/stores/formStore';
-import { DOC_TYPE_CONFIG } from '@/types/document';
+import { DOC_TYPE_CONFIG, FORM_TYPE_LABELS } from '@/types/document';
 import { getEditorSections } from '@/lib/editorSections';
 
 beforeEach(() => {
@@ -114,7 +114,7 @@ it('switches views without remounting content or losing edits and keeps the sele
 it.each(['navmc_10274', 'navmc_118_11'] as const)('keeps %s fields and category switching without a duplicate setup section', (formType) => {
   useDocumentStore.setState({ documentCategory: 'forms', formType });
   editor();
-  expect(screen.getAllByRole('button', { name: 'Form type' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: FORM_TYPE_LABELS[formType] })).toHaveLength(1);
   expect(screen.queryByRole('combobox', { name: 'Form Type' })).not.toBeInTheDocument();
   expect(document.getElementById('sec-type')).not.toBeInTheDocument();
   expect(document.getElementById('sec-content')).toBeVisible();

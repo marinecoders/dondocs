@@ -2,35 +2,48 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+const pendingPaints = vi.hoisted(() => new Map<string, () => void>());
+
 // Same react-pdf stub as PdfViewer.test — the panel lazy-loads the viewer.
 vi.mock('react-pdf', async () => {
   const React = await import('react');
+  const File = React.createContext('');
   const makeDoc = (numPages: number) => ({
     numPages,
     getPage: () =>
       Promise.resolve({ getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale }) }),
   });
-  type DocumentProps = { file: string; onLoadSuccess?: (doc: ReturnType<typeof makeDoc>) => void; children?: React.ReactNode };
-  function Document({ file, onLoadSuccess, children }: DocumentProps) {
+  type DocumentProps = { file: string; onLoadSuccess?: (doc: ReturnType<typeof makeDoc>) => void; onLoadError?: () => void; children?: React.ReactNode };
+  function Document({ file, onLoadSuccess, onLoadError, children }: DocumentProps) {
     React.useEffect(() => {
       let alive = true;
-      void Promise.resolve().then(() => alive && onLoadSuccess?.(makeDoc(1)));
+      void Promise.resolve().then(() => {
+        if (!alive) return;
+        if (file.endsWith('failed')) onLoadError?.();
+        else onLoadSuccess?.(makeDoc(1));
+      });
       return () => {
         alive = false;
       };
       // Keyed on file alone on purpose — see PdfViewer.test.tsx.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [file]);
-    return React.createElement('div', { 'data-testid': `doc:${file}` }, children);
+    return React.createElement(File.Provider, { value: file },
+      React.createElement('div', { 'data-testid': `doc:${file}` }, children));
   }
   type PageProps = { pageNumber: number; onRenderSuccess?: () => void };
   function Page({ pageNumber, onRenderSuccess }: PageProps) {
+    const file = React.useContext(File);
     React.useEffect(() => {
+      if (file.includes('manual-paint') && onRenderSuccess) {
+        pendingPaints.set(file, onRenderSuccess);
+        return () => { pendingPaints.delete(file); };
+      }
       const t = setTimeout(() => onRenderSuccess?.(), 0);
       return () => clearTimeout(t);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-    return React.createElement('div', { 'data-testid': `page:${pageNumber}` });
+    return React.createElement('canvas', { 'data-testid': `page:${pageNumber}` });
   }
   return { Document, Page, pdfjs: { GlobalWorkerOptions: {}, version: 'test' } };
 });
@@ -59,6 +72,7 @@ beforeAll(() => {
 beforeEach(() => {
   // Desktop panel path, preview open.
   useUIStore.setState({ isMobile: false, previewVisible: true });
+  pendingPaints.clear();
 });
 
 // The viewer is lazy-loaded (React.lazy), so the `doc:` node only mounts after
@@ -67,6 +81,74 @@ beforeEach(() => {
 // ceiling removes the race without slowing the happy path (waitFor still returns
 // the instant the node appears).
 const LAZY_TIMEOUT = { timeout: 5000 };
+const ready = 'Preview ready. Review the exported file before sending.';
+
+function panelFor(pdfUrl: string, documentId: string, isCompiling = false) {
+  return <TooltipProvider>
+    <PreviewPanel pdfUrl={pdfUrl} documentId={documentId} isCompiling={isCompiling} error={null} onDownloadPdf={() => {}} />
+  </TooltipProvider>;
+}
+
+it('announces the new preview only after its paint is promoted to the active layer', async () => {
+  const first = 'blob:manual-paint-first';
+  const second = 'blob:manual-paint-second';
+  const { container, rerender } = render(panelFor(first, 'draft'));
+  const active = () => container.querySelector('[data-pdf-layer="active"]');
+  await waitFor(() => expect(pendingPaints.has(first)).toBe(true), LAZY_TIMEOUT);
+  expect(screen.queryByText(ready)).not.toBeInTheDocument();
+  act(() => pendingPaints.get(first)!());
+  expect(await screen.findByText(ready)).toBeInTheDocument();
+  expect(active()).toHaveAttribute('data-preview-blob', first);
+
+  rerender(panelFor(first, 'draft', true));
+  expect(screen.getByText('Updating preview…')).toBeInTheDocument();
+  rerender(panelFor(second, 'draft'));
+  await waitFor(() => expect(pendingPaints.has(second)).toBe(true), LAZY_TIMEOUT);
+  expect(active()).toHaveAttribute('data-preview-blob', first);
+  expect(screen.queryByText(ready)).not.toBeInTheDocument();
+  const canvas = screen.getByTestId(`doc:${second}`).querySelector('canvas')!;
+  canvas.style.visibility = 'hidden';
+  act(() => pendingPaints.get(second)!());
+  expect(active()).toHaveAttribute('data-preview-blob', second);
+  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+  expect(screen.queryByText(ready)).not.toBeInTheDocument();
+  canvas.style.visibility = '';
+  act(() => pendingPaints.get(second)!());
+  expect(await screen.findByText(ready)).toBeInTheDocument();
+  expect(active()).toHaveAttribute('data-preview-blob', second);
+});
+
+it('waits for a page paint after a timeout promotion and after changing documents', async () => {
+  const second = 'blob:manual-paint-timeout';
+  const third = 'blob:manual-paint-different-draft';
+  const { container, rerender } = render(panelFor('blob:first', 'draft'));
+  await screen.findByText(ready, undefined, LAZY_TIMEOUT);
+  rerender(panelFor(second, 'draft'));
+  const active = () => container.querySelector('[data-pdf-layer="active"]');
+  await waitFor(() => expect(active()).toHaveAttribute('data-preview-blob', second), LAZY_TIMEOUT);
+  expect(screen.queryByText(ready)).not.toBeInTheDocument();
+  act(() => pendingPaints.get(second)!());
+  expect(await screen.findByText(ready)).toBeInTheDocument();
+
+  rerender(panelFor(third, 'another-draft'));
+  await waitFor(() => expect(pendingPaints.has(third)).toBe(true), LAZY_TIMEOUT);
+  expect(screen.queryByText(ready)).not.toBeInTheDocument();
+  act(() => pendingPaints.get(third)!());
+  expect(await screen.findByText(ready)).toBeInTheDocument();
+  expect(active()).toHaveAttribute('data-preview-blob', third);
+});
+
+it('reports a failed replacement without claiming that the retained preview is current', async () => {
+  const first = 'blob:shown';
+  const { container, rerender } = render(panelFor(first, 'draft'));
+  await screen.findByText(ready, undefined, LAZY_TIMEOUT);
+  rerender(panelFor('blob:failed', 'draft'));
+  expect(await screen.findByText('Preview could not be displayed.')).toBeInTheDocument();
+  expect(container.querySelector('[data-pdf-layer="active"]')).toHaveAttribute('data-preview-blob', first);
+  rerender(panelFor('blob:recovered', 'draft'));
+  expect(await screen.findByText(ready)).toBeInTheDocument();
+  expect(container.querySelector('[data-pdf-layer="active"]')).toHaveAttribute('data-preview-blob', 'blob:recovered');
+});
 
 describe('PreviewPanel — compile-error reporting', () => {
   it('does not announce a retained PDF as ready during engine recovery', () => {

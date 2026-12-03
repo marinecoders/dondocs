@@ -98,7 +98,7 @@ export function FormPicker({
           type="button"
           variant="outline"
           ref={triggerRef}
-          aria-label="Form type"
+          aria-description="Change form type"
           aria-expanded={open}
           className="w-full justify-between font-normal"
         >

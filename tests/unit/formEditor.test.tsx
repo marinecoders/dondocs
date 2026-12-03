@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, it, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { GenericFormSection } from '@/components/editor/GenericFormSection';
 import { useDocumentStore, loadSharedSession, getSerializedSessionForShare } from '@/stores/documentStore';
 import { useDocumentsStore } from '@/stores/documentsStore';
@@ -31,6 +32,36 @@ it('links required field errors to controls after an export attempt', () => {
   expect(name).toHaveAccessibleDescription('Name is required');
   fireEvent.change(name, { target: { value: '000123' } });
   expect(name).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+it('describes a required multiple-selection group and accepts a keyboard selection', async () => {
+  const instance = fixtureInstance();
+  const fields = instance.definition.fields;
+  fields.route = { kind: 'multipleChoice', label: 'Handling route', requiredAt: 'export',
+    options: [{ id: 'alpha', label: 'Alpha office' }, { id: 'beta', label: 'Beta office' }] };
+  fields.optional = { kind: 'multipleChoice', label: 'Optional destinations', options: [{ id: 'other', label: 'Other office' }] };
+  instance.definition.sections[0].fields.push('route', 'optional');
+  useDocumentStore.setState({ genericForm: instance });
+  render(<GenericFormSection formType="fixture" />);
+  const route = screen.getByRole('group', { name: 'Handling route' });
+  const alpha = within(route).getByRole('checkbox', { name: 'Alpha office' });
+  const beta = within(route).getByRole('checkbox', { name: 'Beta office' });
+  expect(route).not.toHaveAttribute('aria-required');
+  expect(route).toHaveAccessibleDescription('Select at least one option.');
+  expect(alpha).toHaveAccessibleDescription('Select at least one option.');
+  expect(beta).toHaveAccessibleDescription('Select at least one option.');
+  expect(alpha).not.toBeRequired();
+  expect(beta).not.toBeRequired();
+  expect(screen.getByRole('group', { name: 'Optional destinations' })).not.toHaveAccessibleDescription();
+  expect(screen.getByRole('checkbox', { name: 'Other office' })).not.toHaveAccessibleDescription();
+  act(() => useUIStore.setState({ validationVisible: true }));
+  expect(route).toHaveAccessibleDescription('Select at least one option. Handling route is required');
+  alpha.focus();
+  await userEvent.keyboard('[Space]');
+  expect(alpha).toBeChecked();
+  expect(beta).not.toBeChecked();
+  expect(route).toHaveAccessibleDescription('Select at least one option.');
+  expect(useDocumentStore.getState().genericForm?.answers.route).toEqual(['alpha']);
 });
 
 it('shows invalid imported keys that match inherited object properties', () => {

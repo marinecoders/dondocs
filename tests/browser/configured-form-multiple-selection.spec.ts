@@ -47,7 +47,6 @@ async function openFixture(page: Page, theme: string) {
   await page.getByLabel('Import draft file', { exact: true }).setInputFiles({ name: 'multiple-form.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(portable)) });
   await page.getByRole('dialog', { name: 'Review draft', exact: true }).getByRole('button', { name: 'Open as new document', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Fictional recipient', exact: true })).toHaveValue('SOURCE PERSON');
-  await page.getByRole('button', { name: 'Batch', exact: true }).click();
   return { sha256, bytes };
 }
 
@@ -74,10 +73,30 @@ async function inspectPdf(bytes: Buffer) {
   } finally { await document.destroy(); }
 }
 
+test('reads and completes a required multiple-selection group with the keyboard', async ({ page }) => {
+  await openFixture(page, 'light');
+  const selections = page.getByRole('group', { name: 'Selections', exact: true });
+  const choices = selections.getByRole('checkbox');
+  await expect(selections).not.toHaveAttribute('aria-required');
+  await expect(selections).toHaveAccessibleDescription('Select at least one option.');
+  for (const choice of await choices.all()) {
+    await expect(choice).toHaveAccessibleDescription('Select at least one option.');
+    await choice.press('Space');
+    await expect(choice).not.toBeChecked();
+  }
+  const alpha = selections.getByRole('checkbox', { name: 'Alpha', exact: true });
+  await alpha.press('Space');
+  await expect(alpha).toBeChecked();
+  const optional = page.getByRole('group', { name: 'Optional selections', exact: true });
+  await expect(optional).not.toHaveAttribute('aria-describedby');
+  await expect(optional.getByRole('checkbox', { name: 'Source-only' })).not.toHaveAttribute('aria-describedby');
+});
+
 for (const theme of ['light', 'dark', 'classic']) {
   test(`multiple selections generate independent real PDFs after reload in ${theme}`, async ({ page }, info) => {
     test.setTimeout(120_000);
     const source = await openFixture(page, theme);
+    await page.getByRole('button', { name: 'Batch', exact: true }).click();
     const batch = page.getByRole('dialog', { name: /^Batch generation \(Forms\)/ });
     await expect(batch.getByRole('region', { name: 'Configured form roster fields' })).toContainText('JSON array');
     const { utils, write } = await import('xlsx');

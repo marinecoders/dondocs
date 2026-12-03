@@ -68,7 +68,7 @@ describe('workspace category navigation', () => {
     useFormStore.getState().setNavmc10274Field('supplementalInfo', 'Keep this administrative action');
     const actionId = useDocumentsStore.getState().currentId;
 
-    await user.click(screen.getByRole('button', { name: 'Form type' }));
+    await user.click(screen.getByRole('button', { name: /Administrative Action/ }));
     await user.click(screen.getByRole('option', { name: /Administrative Remarks/ }));
     useFormStore.getState().setNavmc11811Field('remarksText', 'Keep these remarks');
     const remarksId = useDocumentsStore.getState().currentId;
@@ -79,10 +79,10 @@ describe('workspace category navigation', () => {
     expect(screen.getByRole('button', { name: /^Correspondence type:/ })).toHaveTextContent('Business Letter');
     await user.click(screen.getByRole('button', { name: 'Forms' }));
     expect(useDocumentsStore.getState().currentId).toBe(remarksId);
-    expect(screen.getByRole('button', { name: 'Form type' })).toHaveTextContent('Administrative Remarks');
+    expect(screen.getByRole('button', { name: /Administrative Remarks/ })).toHaveTextContent('Administrative Remarks');
     expect(useFormStore.getState().navmc11811.remarksText).toBe('Keep these remarks');
 
-    await user.click(screen.getByRole('button', { name: 'Form type' }));
+    await user.click(screen.getByRole('button', { name: /Administrative Remarks/ }));
     await user.click(screen.getByRole('option', { name: /Administrative Action/ }));
     expect(useDocumentsStore.getState().currentId).toBe(actionId);
     expect(useFormStore.getState().navmc10274.supplementalInfo).toBe('Keep this administrative action');
@@ -97,12 +97,12 @@ it('opens the visual catalog from the picker without leaving overlapping panels'
   useDocumentsStore.getState().newDocument('navmc_10274');
   render(<DocumentNavigation />);
   expect(screen.queryByRole('button', { name: 'Browse forms' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Form type' }));
+  await userEvent.click(screen.getByRole('button', { name: /Administrative Action/ }));
   await userEvent.click(screen.getByRole('button', { name: 'Browse all forms…' }));
   expect(screen.queryByRole('listbox', { name: 'Forms' })).not.toBeInTheDocument();
   expect(screen.getByRole('dialog', { name: 'Form catalog' })).toBeVisible();
   expect(screen.getByRole('dialog', { name: 'Form catalog' })).toContainElement(document.activeElement as HTMLElement);
   expect(screen.getByRole('textbox', { name: 'Search forms' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Form type' })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole('button', { name: /Administrative Action/ })).toHaveFocus());
 });

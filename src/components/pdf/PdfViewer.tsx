@@ -38,6 +38,7 @@ export interface PdfViewerProps {
   documentBoundary?: { previous?(): void; next?(): void };
   pageRequest?: { page: number };
   onPagePaint?: (success: boolean) => void;
+  onPageDisplay?: (url: string, success: boolean) => void;
   onDownloadPdf?: () => void;
   /** Optional workspace title/status, sharing the viewer's existing toolbar. */
   toolbarLabel?: React.ReactNode;
@@ -61,7 +62,7 @@ export interface PdfViewerProps {
  *   3. the old gen N layer sticks around ~180ms with a fade-out class (skipped
  *      under prefers-reduced-motion), then unmounts.
  */
-export default function PdfViewer({ fieldRegions, follow, starterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
+export default function PdfViewer({ fieldRegions, follow, starterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, onPageDisplay, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
   const setRoot = useCallback((node: HTMLDivElement | null) => {
@@ -158,7 +159,15 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
     []
   );
 
-  const handleActiveFailed = useCallback(() => { setLoadFailed(true); onPagePaint?.(false); }, [onPagePaint]);
+  const handleActiveFailed = (gen: number) => {
+    setLoadFailed(true);
+    onPagePaint?.(false);
+    if (state.active?.gen === gen && state.active.url === pdfUrl) onPageDisplay?.(pdfUrl, false);
+  };
+  const handleIncomingFailed = (gen: number) => {
+    onIncomingFailed(gen);
+    if (state.incoming?.gen === gen && state.incoming.url === pdfUrl) onPageDisplay?.(pdfUrl, false);
+  };
   const rememberPage = useCallback((page: number) => {
     // Ignore the first empty layer's provisional page-one notification.
     if (!docMeta) return;
@@ -275,7 +284,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
     // attach onto the freshly-mounted element.
   }, [zoomStep, loadFailed]);
 
-  if (loadFailed) {
+  if (loadFailed && !state.incoming) {
     return (
       <div className={cn('flex h-full flex-col items-center justify-center gap-3 p-6', className)}>
         <AlertCircle className="h-8 w-8 text-muted-foreground" />
@@ -397,6 +406,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
               onDocMeta={handleDocMeta}
               onPageInView={rememberPage}
               onPaint={onPagePaint}
+              onPageDisplay={currentPdf ? onPageDisplay : undefined}
               onFailed={handleActiveFailed}
             />
           ),
@@ -414,7 +424,8 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
               onDocMeta={handleDocMeta}
               onLoaded={onIncomingLoaded}
               onReady={handleIncomingReady}
-              onFailed={onIncomingFailed}
+              onFailed={handleIncomingFailed}
+              onPageDisplay={state.incoming.url === pdfUrl ? onPageDisplay : undefined}
             />
           ),
           showFading && (

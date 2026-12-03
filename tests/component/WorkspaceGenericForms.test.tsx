@@ -44,7 +44,7 @@ it('edits a pinned form in both workspace views without exposing a second type p
   act(() => useUIStore.getState().setFormEditorLayout('scroll'));
   expect(screen.getByRole('textbox', { name: 'Name' })).toBeVisible();
   expect(screen.getByRole('combobox', { name: 'Decision' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Form type' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Fixture form' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Add row (0/3)' }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Grade, row 1' }), { target: { value: 'e2' } });
   await flushDocumentWrites();

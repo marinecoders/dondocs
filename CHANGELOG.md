@@ -7,6 +7,13 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.436]
+
+### Fixed
+
+- Associate profile labels and required form controls with their accessible names and descriptions.
+- Announce preview readiness after the active document page becomes visible.
+
 ## [1.3.435]
 
 ### Fixed
