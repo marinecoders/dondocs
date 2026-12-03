@@ -35,6 +35,7 @@ import { publicationNavigation, navigationTex } from './publicationNavigation';
 import { escapeLatex, escapeLatexUrl, keepTypedSpaces, latexLineBreaks, processBodyText, processCorrespondenceBodyText, formatSubjectForLatex, formatAddressForLatex, formatPdfLine } from './escaper';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { withReplyContact } from '@/lib/replyContact';
+import { leavesDateForSigning } from '@/lib/letterSigningDate';
 import { composeSenderSymbol } from './senderSymbol';
 import { decisionMemoAddressee } from './decisionMemo';
 import { businessLetterClosing, businessLetterIdentification, businessLetterRank } from './businessLetter';
@@ -154,7 +155,8 @@ function previewHint(hints: PreviewHints | undefined, key: keyof PreviewHints, f
 }
 
 export function generateDocumentTex(store: DocumentStore, referenceDate = new Date(), hints?: PreviewHints): string {
-  const data = directiveFormatting(store.docType, store.documentMode, store.formData);
+  const fields = leavesDateForSigning(store.docType, store.formData) ? { ...store.formData, date: '' } : store.formData;
+  const data = directiveFormatting(store.docType, store.documentMode, fields);
   assertStationerySupport(store.docType, data, store.paragraphs, store.documentMode);
   const metadataText = store.docType === 'technical_volume' ? (value: string | undefined) => bodyTableLiteral(value ?? '') : escapeLatex;
   // config will be used for document-type specific variations

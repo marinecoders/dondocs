@@ -7,6 +7,7 @@ import { resolveLetterheadMode } from './letterheadMode';
 import { jointSignatories } from './signingAuthority';
 import { splitAddressForLetterhead } from './unitAddress';
 import { windowEnvelopeLayout } from './windowEnvelope';
+import { leavesDateForSigning } from './letterSigningDate';
 import type { CopyTo, Distribution, DocumentData, DocumentMode, Paragraph } from '@/types/document';
 
 export const PREVIEW_HINT_URL = 'https://dondocs.invalid/preview-hint/';
@@ -238,7 +239,7 @@ export function getPreviewHints({ docType, documentMode, formData, paragraphs, c
     const regularSubject = (!config.skipSubject || data.includeEndorsementSubject) && (config.uiMode !== 'business' || showExamples('addressing'))
       && !(docType === 'mfr' && data.mfrFileCopy);
     if (envelope === 'subject' || envelope === 'standard' || !envelope && regularSubject) subject();
-    add('date', dateExample, 'Date');
+    if (!leavesDateForSigning(docType, data)) add('date', dateExample, 'Date');
     if (docType === 'new_page_endorsement' || (docType === 'same_page_endorsement' && (data.includeEndorsementSubject || showExamples('basic')))) {
       const legacy = /^(.+?)\s+ENDORSEMENT(?:\s+on\s+(.+))?$/i.exec(data.subject ?? '');
       add('basicLetterId', 'Basic letter identifier', 'Basic letter identifier', 'basic', undefined, data.basicLetterId?.trim() || legacy?.[2]);

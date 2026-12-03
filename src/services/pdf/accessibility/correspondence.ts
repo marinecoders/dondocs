@@ -17,6 +17,7 @@ import { hasBodyCaption } from '@/lib/bodyCaption';
 import { formatViaLines } from '@/lib/viaLines';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
 import { withReplyContact } from '@/lib/replyContact';
+import { leavesDateForSigning } from '@/lib/letterSigningDate';
 import { composeSenderSymbol } from '@/services/latex/senderSymbol';
 import { signatureAuthorityLine, signaturePosition, supportsActingSignature } from '@/lib/signingAuthority';
 import { DOC_TYPE_CONFIG } from '@/types/document';
@@ -112,7 +113,7 @@ export function prepareTaggedCorrespondence(source: TaggedCorrespondenceSource, 
   }
   if (fields.ssic?.trim()) wrapMacro('DocumentSSIC', top('P').id);
   if (composeSenderSymbol(fields.officeCode, fields.serial).trim()) wrapMacro('DocumentSerial', top('P').id);
-  wrapMacro('DocumentDate', top('P').id);
+  if (!leavesDateForSigning(source.docType, fields)) wrapMacro('DocumentDate', top('P').id);
   if (plainPaperMemo || qualification === 'letterhead-memorandum') {
     format = replaceOnce(format, '\\noindent MEMORANDUM\n', `\\noindent ${wrap(top('P').id, 'MEMORANDUM')}\n`);
   }

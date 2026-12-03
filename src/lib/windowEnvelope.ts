@@ -6,6 +6,7 @@ import { normalizeDate } from '@/lib/dateFormatting';
 import { composeSenderSymbol } from '@/services/latex/senderSymbol';
 import { textWidthMilliEm } from '@/services/latex/subparagraphIndent';
 import { splitAddressForLetterhead } from '@/lib/unitAddress';
+import { leavesDateForSigning } from '@/lib/letterSigningDate';
 
 export type WindowEnvelopeLayout = 'standard' | 'salutation' | 'subject';
 export const WINDOW_ENVELOPE_PITCH = 12;
@@ -39,6 +40,7 @@ function senderSymbols(mode: WindowEnvelopeLayout, data: Partial<DocumentData>):
 export function windowEnvelopeProblems(docType: string, data: Partial<DocumentData>, paragraphs: Paragraph[], enclosures: Enclosure[]): string[] {
   const mode = windowEnvelopeLayout(docType, data);
   if (!mode) return [];
+  if (leavesDateForSigning(docType, data)) data = { ...data, date: '' };
   const address = windowEnvelopeAddress(data.to);
   const issues: string[] = [];
   const font = data.fontFamily === 'courier' ? 'courier' : 'times';

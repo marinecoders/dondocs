@@ -201,6 +201,7 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
       from: input.from ?? '',
       to: input.to ?? '',
       via: (input.via ?? []).join('\n'),
+      dateAtSigning: input.dateAtSigning,
       replyContactName: input.replyContact?.name,
       replyContactPhone: input.replyContact?.phone,
       replyContactEmail: input.replyContact?.email,
