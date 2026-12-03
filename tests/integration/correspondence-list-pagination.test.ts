@@ -87,7 +87,7 @@ describe('native correspondence list pagination', () => {
       const xml = await zip.file('word/document.xml')!.async('string');
       const styles = await zip.file('word/styles.xml')!.async('string');
       expect(styles.match(/<w:docDefaults>[^]*?<\/w:docDefaults>/)?.[0]).toContain(`<w:sz w:val="${size * 2}"/>`);
-      const caption = count === 1 ? 'Reference:' : 'Reference(s):';
+      const caption = count === 1 ? 'Reference:' : 'References:';
       const table = [...xml.matchAll(/<w:tbl>[^]*?<\/w:tbl>/g)].map(m => m[0]).find(t => t.includes(caption));
       expect(table).toBeDefined();
       const width = Number(table!.match(/<w:gridCol w:w="(\d+)"/)![1]) / 20;
