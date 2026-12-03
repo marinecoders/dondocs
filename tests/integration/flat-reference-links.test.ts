@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, PDFName, PDFDict, PDFString, PDFHexString } from 'pdf-lib';
@@ -36,7 +36,12 @@ describe.skipIf(!hasPdfLatex)('standalone flat LaTeX reference links', () => {
       compile: async () => { throw new Error('Flat export does not use the PDF engine'); },
       convertDocx: async () => { throw new Error('Flat export does not use the Word engine'); },
     }, new AbortController().signal);
-    await writeFile(join(workDir, 'flat.tex'), await artifact.blob.text());
+    const tex = await artifact.blob.text();
+    expect(tex).toContain('Place the referenced image files beside this source before compiling.');
+    await Promise.all([
+      writeFile(join(workDir, 'flat.tex'), tex),
+      copyFile(join(process.cwd(), 'public', 'attachments', 'dow-seal.png'), join(workDir, 'dow-seal.png')),
+    ]);
     const compiled = spawnSync('pdflatex', ['-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape', 'flat.tex'], {
       cwd: workDir, encoding: 'utf-8', timeout: 30_000,
     });
