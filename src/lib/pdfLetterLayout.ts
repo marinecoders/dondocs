@@ -12,26 +12,28 @@ type RoutingField = 'copyTos' | 'distributions';
 export function readPdfRecipientLists(pages: readonly PdfLetterPage[]): Record<RoutingField, string[]> {
   const recipients: Record<RoutingField, string[]> = { copyTos: [], distributions: [] };
   const started = new Set<RoutingField>();
-  let forward: { field: RoutingField; page: number } | undefined;
+  const forward = new Map<RoutingField, number>();
   for (const [pageIndex, page] of pages.entries()) {
     let active: RoutingField | undefined;
     let rows: PdfLetterLine[] = [];
     const flush = () => {
       if (!active || !rows.length) return;
       const separatedRows = rows.some((line, index) => index > 0 && rows[index - 1].baseline - line.baseline > line.height * 1.8);
+      let rowLeft = rows[0].left;
       for (const [index, line] of rows.entries()) {
         const previous = rows[index - 1];
         // Long first lines and close baselines support a soft wrap when this
         // segment also shows a wider gap between actual recipient rows.
         const compact = previous && previous.baseline - line.baseline <= line.height * 1.45;
         const extendsToMargin = previous && previous.right >= page.left + page.width * 0.75;
-        const indented = previous && line.left - previous.left > line.height / 2;
+        const indented = line.left - rowLeft > line.height / 2;
         const startsWithNumber = /^\d+(?:\s|$)/.test(line.text.trim());
         const target = recipients[active];
-        if (compact && !startsWithNumber && (indented || separatedRows && extendsToMargin)) {
+        if (compact && (indented || separatedRows && extendsToMargin && !startsWithNumber)) {
           target[target.length - 1] += ` ${line.text.trim()}`;
         } else {
           target.push(line.text.trim());
+          rowLeft = line.left;
         }
       }
       rows = [];
@@ -43,8 +45,9 @@ export function readPdfRecipientLists(pages: readonly PdfLetterPage[]): Record<R
         flush();
         const field: RoutingField = /^copy/i.test(label[1]) ? 'copyTos' : 'distributions';
         const heading = readRecipientListHeading(label[2]);
-        const resumed = forward?.field === field && forward.page + 1 === pageIndex;
-        forward = heading.continuation === 'forward' ? { field, page: pageIndex } : undefined;
+        const resumed = forward.get(field) === pageIndex - 1;
+        if (heading.continuation === 'forward') forward.set(field, pageIndex);
+        else forward.delete(field);
         active = heading.continuation === 'forward' || started.has(field) && !resumed && heading.continuation !== 'continued' ? undefined : field;
         if (active) {
           started.add(active);
@@ -112,20 +115,27 @@ export function readPdfAgreement(pages: readonly PdfLetterPage[]): PdfAgreement 
     if (!fields[`${party}SSIC`] && !fields[`${party}Serial`] && !fields[`${party}Date`]) unresolved.push(`The ${party} sender symbols could not be identified.`);
   }
 
-  const bodyLines = [...first.slice(subject), ...pages.slice(1).flatMap(page => page.lines)
-    .filter(line => line.text.trim() !== first[subject].text.trim())];
-  const lastPage = pages.at(-1)!;
-  const divider = lastPage.left + lastPage.width * 0.44;
-  const lastNumbered = bodyLines.reduce((last, line, index) => /^\s*\d+\.\s+/.test(line.text) ? index : last, -1);
-  const closing = bodyLines.findIndex((line, index) => index > lastNumbered && lastPage.lines.includes(line)
-    && columns(line, divider).every(value => typedName.test(value)));
-  if (closing === -1) {
-    unresolved.push('The two typed signatures could not be reliably separated. Check the final body paragraph against the source.',
-      ...bodyLines.slice(lastNumbered + 1).slice(-8).map(line => line.text));
-  } else {
-    const names = columns(bodyLines[closing], divider);
-    const trailing = bodyLines.findIndex((line, index) => index > closing && routingHeading.test(line.text.trim()));
-    const captions = bodyLines.slice(closing + 1, trailing < 0 ? undefined : trailing)
+  const numbered = /^\s*\d+\.\s+/;
+  const bodyLines: string[] = [];
+  let sawNumberedBody = false;
+  for (const [pageIndex, page] of pages.entries()) {
+    const lines = pageIndex === 0 ? first.slice(subject) : page.lines.filter(line => line.text.trim() !== first[subject].text.trim());
+    const divider = page.left + page.width * 0.44;
+    const lastNumbered = lines.reduce((last, line, index) => numbered.test(line.text) ? index : last, -1);
+    sawNumberedBody ||= lastNumbered >= 0;
+    // Attachments can follow the agreement. Identify a closing against the
+    // body on its own page, before interpreting any following PDF pages.
+    const closing = sawNumberedBody ? lines.findIndex((line, index) => index > lastNumbered
+      && (pageIndex === pages.length - 1 || index === 0 || lines[index - 1].baseline - line.baseline >= line.height * 2)
+      && columns(line, divider).every(value => typedName.test(value))) : -1;
+    for (let index = 0; index < (closing < 0 ? lines.length : closing); index++) bodyLines.push(lines[index].text);
+    if (closing === -1) {
+      continue;
+    }
+    const names = columns(lines[closing], divider);
+    const trailing = lines.findIndex((line, index) => index > closing && (routingHeading.test(line.text.trim())
+      || lines[index - 1].baseline - line.baseline > line.height * 2));
+    const captions = lines.slice(closing + 1, trailing < 0 ? undefined : trailing)
       .filter(line => !classificationBannerLevel(line.text.trim())).map(line => columns(line, divider));
     for (const [column, party] of (['junior', 'senior'] as const).entries()) {
       fields[`${party}SigName`] = names[column];
@@ -137,6 +147,10 @@ export function readPdfAgreement(pages: readonly PdfLetterPage[]): PdfAgreement 
         unresolved.push(`Check whether the ${party} signature caption is a rank or title.`, lines[0]);
       }
     }
+    return { fields, unresolved, body: bodyLines.join('\n') };
   }
-  return { fields, unresolved, body: bodyLines.slice(0, closing < 0 ? undefined : closing).map(line => line.text).join('\n') };
+  const lastNumbered = bodyLines.reduce((last, line, index) => numbered.test(line) ? index : last, -1);
+  unresolved.push('The two typed signatures could not be reliably separated. Check the final body paragraph against the source.',
+    ...bodyLines.slice(lastNumbered + 1).slice(-8));
+  return { fields, unresolved, body: bodyLines.join('\n') };
 }
