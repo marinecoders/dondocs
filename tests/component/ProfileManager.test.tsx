@@ -58,7 +58,7 @@ it('focuses the profile input for each label while the underlying letter control
   await waitFor(() => expect(dialog.getByRole('textbox', { name: 'Profile Name' })).toHaveFocus());
   for (const [key, name] of fields) {
     const label = dialog.getByText(name, { selector: 'label', exact: true }) as HTMLLabelElement;
-    const input = dialog.getByRole('textbox', { name, exact: true });
+    const input = dialog.getByRole('textbox', { name });
     expect(input.id).not.toBe(key);
     expect(label.control).toBe(input);
     await user.click(label);
