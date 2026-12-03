@@ -18,8 +18,7 @@ import { documentOutputConfig, jointMemoHeading } from '@/lib/documentOutputConf
 /**
  * Flat LaTeX Generator for Pandoc DOCX Conversion
  *
- * Produces a single, self-contained .tex file using ONLY standard LaTeX
- * constructs that pandoc understands. No custom macros, no \input{} calls.
+ * Produces one .tex file without template includes. Graphics use named files.
  *
  * Key pandoc-compatible patterns used throughout:
  * - tabularX{XcX} for centered content (pandoc ignores \begin{center})
@@ -1945,9 +1944,8 @@ function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig):
 // --- Main export ---
 
 /**
- * Generate a flat, self-contained LaTeX document using only standard LaTeX
- * constructs that pandoc can convert to DOCX. The default preserves Pandoc
- * URL escaping; standalone source exports request the native TeX target.
+ * Generate a flat LaTeX document that Pandoc can convert to DOCX.
+ * The default preserves Pandoc URL escaping. Source exports use native TeX escaping.
  */
 export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, target: 'docx' | 'tex' = 'docx',
   wordProofreadBookmarks?: ReadonlyMap<string, number>,
@@ -2022,5 +2020,9 @@ export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, 
 
   tex += '\n\\end{document}\n';
 
-  return target === 'tex' ? tex.replace(/\\dondocsbodytable\{\d+\}/g, '') : tex;
+  if (target !== 'tex') return tex;
+  const source = tex.replace(/\\dondocsbodytable\{\d+\}/g, '');
+  return source.includes('\\includegraphics[')
+    ? `% Place the referenced image files beside this source before compiling.\n${source}`
+    : source;
 }
