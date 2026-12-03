@@ -162,7 +162,7 @@ export function DocumentTypeSelector() {
           </Select>
           <p className="text-xs text-muted-foreground">
             {isCompliant && usesSecnavLetterNumbering(docType)
-              ? 'SECNAV numbering is automatic: the basic letter’s first page is unnumbered; later pages and new-page endorsements continue the sequence.'
+              ? 'SECNAV numbering is automatic. The first page is unnumbered. Later pages and new-page endorsements continue the sequence.'
               : 'Numbers appear at the bottom center. Page number leaves the basic letter’s first page unnumbered; endorsements continue its sequence.'}
           </p>
         </div>}

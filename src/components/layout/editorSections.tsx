@@ -102,7 +102,7 @@ interface SectionErrorInput extends Pick<Partial<DocumentData>, 'docType' | 'dir
   publicationSigningDate?: string;
   controllingOffice?: string;
   pocEmail?: string;
-  letterheadMode?: 'full' | 'title-only' | 'preprinted';
+  letterheadMode?: DocumentData['letterheadMode'];
   windowEnvelope?: import('@/lib/windowEnvelope').WindowEnvelopeLayout;
   salutation?: string;
   businessSubjectOnly?: boolean;
@@ -171,7 +171,7 @@ export function getSectionError(
     case 'letterhead':
       // Don't flag a missing letterhead when the doc type allows plain paper
       // (optionalLetterhead, e.g. MFR/MF per SECNAV Ch. 10).
-      return config.letterhead === true && !config.optionalLetterhead && resolveLetterheadMode(config, formData) !== 'preprinted' && unfilled(formData.unitLine1);
+      return config.letterhead === true && !config.optionalLetterhead && !['preprinted', 'plain'].includes(resolveLetterheadMode(config, formData)) && unfilled(formData.unitLine1);
     case 'addressing': {
       if (isDirective(formData.docType ?? '')) return directiveAddressIssues(formData).length > 0;
       // Only flag fields the doc type actually exposes. "From" renders only for

@@ -42,7 +42,7 @@ export const unit = z.object({
   seal: z.enum(['dow', 'dod']).optional(),
   letterheadColor: z.enum(['blue', 'black']).optional(),
   stationerySize: z.enum(['letter', '7x9', '5x7']).optional().describe('Executive correspondence only: smaller authorized preprinted or title-only stock. Uses 1-inch margins.'),
-  letterheadMode: z.enum(['full', 'title-only', 'preprinted']).optional(),
+  letterheadMode: z.enum(['full', 'title-only', 'preprinted', 'plain']).optional(),
 }).strict();
 
 export const signature = z.object({

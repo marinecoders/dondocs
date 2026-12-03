@@ -14,7 +14,7 @@
 % Key Characteristics:
 %   - Font: Times New Roman, 12-point (NOT Courier)
 %   - Margins: 2" top first page, 1" all other sides
-%   - "MEMORANDUM FOR [addressee]" - NO From:/To: lines
+%   - MEMORANDUM FOR addressing, including the distribution list when needed
 %   - NO salutation, NO complimentary close
 %   - Signature block: 4 blank lines below text, begin at center
 %   - First page NOT numbered
@@ -29,6 +29,7 @@
 % Note: \usepackage{times} is already loaded in main.tex preamble
 
 \renewcommand{\familydefault}{\rmdefault}
+\renewcommand{\printEnclosureList}{}
 
 
 %=============================================================================
@@ -40,33 +41,41 @@
 
 
 %=============================================================================
-%                    DISTRIBUTION LIST (for 16+ addressees)
-%=============================================================================
-
-\newcommand{\DistributionList}{}
-\newcommand{\setDistribution}[1]{\renewcommand{\DistributionList}{#1}}
-
-\newif\ifDistributionEnabled
-\DistributionEnabledfalse
-\newcommand{\enableDistribution}{\DistributionEnabledtrue}
-
-
-%=============================================================================
 %                    DATE AND MEMO TITLE
 %=============================================================================
 % Date at right, "MEMORANDUM FOR" double space below
 \newlength{\MemoAddressIndent}
+\newcommand{\MemoDistributionEntry}[1]{%
+    \noindent\hangindent=2\fontdimen2\font\hangafter=1 #1\par
+}
+\newsavebox{\MemoDistributionBox}
+
+% Count the lines from TeX's own paragraph breaking, using the same measure
+% and first-line indent as the final paragraph (Ch 12-4 paragraph 2d).
+\newcount\MemoMeasuredLines
+\newcommand{\MemoMeasureLineBreak}[1][]{%
+    \hfil\break\ifstrempty{#1}{}{\hbox{}\hfil\break}\ignorespaces
+}
+\newcommand{\printHeadquartersSingleParagraph}[1]{%
+    \setbox0=\vbox{\let\\\MemoMeasureLineBreak #1\par\global\MemoMeasuredLines=\prevgraf\relax}%
+    {\ifnum\MemoMeasuredLines<9\baselineskip=2\baselineskip\fi #1\par}%
+}
 
 \newcommand{\printDateAndTitle}{%
-    \vspace*{1in}%  % 2" top margin (1" from geometry + 1" here)
+    \ifthenelse{\equal{\LetterheadMode}{plain}}{}{\vspace*{\dimexpr.84in-\baselineskip\relax}}% Letterhead already reserves .16in.
     \hfill \DocumentDate\par
     \vspace{12pt}%
-    \ifDistributionEnabled
+    \ifMemoDistributionEnabled
         \noindent MEMORANDUM FOR: SEE DISTRIBUTION\par
         \vspace{12pt}%
     \else
-        \settowidth{\MemoAddressIndent}{MEMORANDUM FOR \MemoAddressLead}%
-        \noindent\hangindent=\MemoAddressIndent\hangafter=1 MEMORANDUM FOR \MemorandumForAddressee\par
+        \ifdefempty{\MemoMultipleRecipients}{%
+            \settowidth{\MemoAddressIndent}{MEMORANDUM FOR \MemoAddressLead}%
+            \noindent\hangindent=\MemoAddressIndent\hangafter=1 MEMORANDUM FOR \MemorandumForAddressee\par
+        }{%
+            \settowidth{\MemoAddressIndent}{MEMORANDUM FOR:\space}%
+            \noindent\hangindent=\MemoAddressIndent\hangafter=1 MEMORANDUM FOR: \MemoMultipleRecipients\par
+        }%
         \ifdefempty{\MemoAttention}{}{%
             {\leftskip=\MemoAddressIndent\noindent(ATTN: \MemoAttention)\par}%
         }%
@@ -129,13 +138,18 @@
         % Optional: By direction authority line
         \optionalField{\ByDirection}%
     \end{minipage}%
-    %
-    % Distribution list (if 16+ addressees)
-    \ifDistributionEnabled
-        \vspace{24pt}%
-
-        \noindent DISTRIBUTION:\\
-        \DistributionList
+}
+\newcommand{\printClosingNotations}{%
+    \printExecutiveAttachments{Attachment}%
+    % Distribution list (more than 16 addressees)
+    \ifMemoDistributionEnabled
+        \par\addvspace{12pt}%
+        \sbox{\MemoDistributionBox}{\begin{minipage}{\textwidth}\noindent DISTRIBUTION:\par\MemoDistributionList\end{minipage}}%
+        \ifdim\dimexpr\ht\MemoDistributionBox+\dp\MemoDistributionBox\relax>\textheight
+            \noindent DISTRIBUTION:\par\MemoDistributionList
+        \else
+            \noindent\usebox{\MemoDistributionBox}\par
+        \fi
     \fi
 }
 
@@ -145,7 +159,7 @@
 %=============================================================================
 % Executive memos may or may not use letterhead
 
-\renewcommand{\printLetterhead}{}
+\ifthenelse{\equal{\LetterheadMode}{plain}}{\renewcommand{\printLetterhead}{}}{}
 
 
 %=============================================================================
@@ -164,6 +178,7 @@
 % Executive formats label it SUBJECT:. Set at load, before the height
 % of the repeated line is measured.
 \setContinuationLabel{SUBJECT:}
+\reserveExecutiveContinuationFooter
 
 \fancypagestyle{documentpage}{%
     \fancyhf{}%

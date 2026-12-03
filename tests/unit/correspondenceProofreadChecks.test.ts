@@ -66,9 +66,11 @@ describe('additional correspondence proofreading', () => {
       enclosures: [{ title: 'Local enclosure' }], paragraphs: [{ level: 0, text: 'See enclosures (1), (5) and (6).' }] }));
     expect(findings.map(f => f.title)).toEqual(['Check enclosure (6)']);
   });
-  it('ignores an inactive formal enclosure list in compliant executive correspondence', () => {
-    expect(additionalProofreadFindings(draft({ docType: 'executive_correspondence', enclosures: [{ title: '' }],
-      paragraphs: [{ level: 0, text: 'enclosure (99)' }] }))).toEqual([]);
+  it('checks the active attachment list in compliant executive correspondence', () => {
+    const findings = additionalProofreadFindings(draft({ docType: 'executive_correspondence', enclosures: [{ title: '' }],
+      paragraphs: [{ level: 0, text: 'enclosure (99)' }] }));
+    expect(findings).toHaveLength(2);
+    expect(findings.map(f => f.title)).toContain('Check enclosure (99)');
   });
   it('explains when the multiline To list will print under Distribution', () => {
     const f = additionalProofreadFindings(draft({ docType: 'multiple_address_letter', formData: { date: '19 Nov 26', to: 'a\nb\nc\nd\ne' } }));

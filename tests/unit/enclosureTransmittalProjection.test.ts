@@ -10,28 +10,36 @@ const policy = resolveExportDeploymentPolicy({ hostname: 'example.test', environ
   maxLevel: 'cui', allowedLevels: ['unclassified', 'cui'],
 }, runtime: { status: 'absent' } });
 
-it('refuses a companion transmittal request on formats or levels that cannot print it', () => {
+it('accepts a Companion executive transmittal note at CUI and refuses it at an unclassified level', () => {
   const input = { docType: 'executive_correspondence', subject: 'Synthetic',
     classification: { level: 'cui', cui: { transmittalNote: true } }, enclosures: [{ title: 'Synthetic appendix' }] };
-  expect(validateLetter(input).join(' ')).toMatch(/requires classification.level cui and a document type with formal enclosures/);
-  expect(validateLetter({ ...input, docType: 'naval_letter', classification: { ...input.classification, level: 'unclassified' } }).join(' '))
+  expect(validateLetter(input)).toEqual([]);
+  expect(validateLetter({ ...input, classification: { ...input.classification, level: 'unclassified' } }).join(' '))
     .toMatch(/requires classification.level cui and a document type with formal enclosures/);
 });
 
-it.each(['compliant', 'custom'] as const)('uses the transmittal note only with active enclosures in %s output', documentMode => {
-  const original = createBlankSession();
+it.each([
+  { docType: 'executive_correspondence', documentMode: 'compliant', active: true },
+  { docType: 'executive_correspondence', documentMode: 'custom', active: true },
+  { docType: 'information_paper', documentMode: 'compliant', active: false },
+  { docType: 'information_paper', documentMode: 'custom', active: false },
+] as const)('projects enclosures and their transmittal note in $documentMode $docType', ({ docType, documentMode, active }) => {
+  const original = createBlankSession(undefined, docType);
   const captured = captureDocumentRevision({ documentId: 'source-synthetic', epoch: 1, editSequence: 0, capturedAt: 42 }, {
-    ...original, documentMode, docType: 'executive_correspondence', endItems: [], publicationTables: {},
-    formData: { ...original.formData, classLevel: 'cui', cuiTransmittalNote: true },
+    ...original, documentMode, endItems: [], publicationTables: {},
+    formData: { ...original.formData, classLevel: 'cui', cuiTransmittalNote: true,
+      officeCode: 'QA', subject: 'Synthetic', date: '18 Nov 26', preparedBy: 'Training Staff' },
     paragraphs: [{ text: 'Synthetic public letter body.', level: 0 }],
     enclosures: [{ title: 'Retained controlled appendix', marking: { classLevel: 'cui' } }],
   });
   const result = prepareExport({ id: 'synthetic-export', captured, target: 'pdf', filename: 'synthetic.pdf', policy });
   if (result.status !== 'ready') throw new Error(JSON.stringify(result));
   const output = copyPreparedDocument(result.job).document;
-  expect(output.formData.cuiTransmittalNote).toBe(documentMode === 'custom' ? true : undefined);
-  expect(output.enclosures).toHaveLength(documentMode === 'custom' ? 1 : 0);
-  expect(copyCapturedDocument(captured).document.formData.cuiTransmittalNote).toBe(true);
+  expect(output.formData.cuiTransmittalNote).toBe(active ? true : undefined);
+  expect(output.enclosures).toHaveLength(active ? 1 : 0);
+  const saved = copyCapturedDocument(captured).document;
+  expect(saved.formData.cuiTransmittalNote).toBe(true);
+  expect(saved.enclosures).toHaveLength(1);
 });
 
 it.each([false, true])('rejects the cover-only note when an active appended endorsement contains controlled portions (additional: %s)', additional => {

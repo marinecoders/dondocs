@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.423]
+
+### Fixed
+
+- Align Chapter 12 executive and HQDON stationery, dates, closing blocks, short-memo spacing, distribution, attachments, and continuation pages.
+
 ## [1.3.422]
 
 ### Fixed

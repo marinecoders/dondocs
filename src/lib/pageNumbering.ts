@@ -1,4 +1,5 @@
 import { isDirective } from './directiveFormats';
+import { usesExecutiveMemoNumbering } from './headquartersMemo';
 import type { DocumentMode } from '@/types/document';
 
 const BASIC_LETTERS = new Set([
@@ -13,7 +14,7 @@ export function usesBasicLetterContinuation(docType: string): boolean {
 }
 
 export function usesSecnavLetterNumbering(docType: string): boolean {
-  return usesBasicLetterContinuation(docType) || OTHER_NUMBERED_LETTERS.has(docType) || isDirective(docType);
+  return usesBasicLetterContinuation(docType) || OTHER_NUMBERED_LETTERS.has(docType) || isDirective(docType) || usesExecutiveMemoNumbering(docType);
 }
 
 /** Chapter 7 ¶17, Figure 9-2, and Chapter 11 ¶15: plain continuation numbers.

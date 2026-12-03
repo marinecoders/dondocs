@@ -8,17 +8,17 @@ import { additionalJointCommands, assertJointLetterCommandSupport } from '@/lib/
 import { resolveLetterheadMode } from '@/lib/letterheadMode';
 import { cuiTransmittalNote } from '@/lib/enclosureMarkings';
 import { windowEnvelopeLayout, windowEnvelopeRows, type WindowEnvelopeLayout } from '@/lib/windowEnvelope';
+import { headquartersDistributionTitle, headquartersRecipients } from '@/lib/headquartersMemo';
 import { toTitleCase } from '@/lib/titleCase';
 import { renderBodyTable } from './bodyTable';
 import { assertRichBlockShape } from '@/lib/bodyTable';
-import { closingTailStart, hasBottomSignature } from '@/lib/correspondenceClosing';
+import { closingTailStart, hasBottomSignature, printableCorrespondenceParagraphs } from '@/lib/correspondenceClosing';
 import { resolveParagraphLayout, paragraphHasLabel, paragraphHeading } from './paragraphLayout';
 import { documentOutputConfig, jointMemoHeading } from '@/lib/documentOutputConfig';
 /**
  * Flat LaTeX Generator for Pandoc DOCX Conversion
  *
- * Produces a single, self-contained .tex file using ONLY standard LaTeX
- * constructs that pandoc understands. No custom macros, no \input{} calls.
+ * Produces one .tex file without template includes. Graphics use named files.
  *
  * Key pandoc-compatible patterns used throughout:
  * - tabularX{XcX} for centered content (pandoc ignores \begin{center})
@@ -314,6 +314,8 @@ function buildPreamble(data: Partial<DocumentData>, docType: string): string {
 \\providecommand{\\dondocsfirstindent}[1]{}%
 \\providecommand{\\dondocsindent}[1]{}%
 \\providecommand{\\dondocsmemoindent}[2]{}%
+\\providecommand{\\dondocsmemodistribution}[1]{}%
+\\providecommand{\\dondocsmemodoublespace}{}%
 \\providecommand{\\dondocsclosingtail}{}%
 \\providecommand{\\dondocsrecipientheading}[1]{}%
 \\providecommand{\\dondocssignatureend}{}%
@@ -380,6 +382,7 @@ function buildPageNumbering(docType: string, data: Partial<DocumentData>): strin
 /** Centered letterhead using tabularX (pandoc renders center alignment in DOCX) */
 function buildLetterhead(data: Partial<DocumentData>, config: DocTypeConfig, docType: string, trailingSpace = true): string {
   const mode = resolveLetterheadMode(config, data);
+  if (mode === 'plain') return '';
   if (mode === 'preprinted') return '\\vspace{90pt}\n\n';
   if (mode === 'title-only') {
     const color = data.letterheadColor === 'black' ? 'black' : 'navyblue';
@@ -609,7 +612,7 @@ function buildReferences(references: Reference[], headquarters = false, target: 
   if (references.length === 0) return '';
 
   const rows: string[] = [];
-  const caption = headquarters ? (references.length > 1 ? 'Reference(s):' : 'Reference:') : 'Ref:';
+  const caption = headquarters ? (references.length > 1 ? 'References:' : 'Reference:') : 'Ref:';
   for (let i = 0; i < references.length; i++) {
     const ref = references[i];
     const label = headquarters && references.length === 1 ? '' : `(${escapeTabular(ref.letter)})~~`;
@@ -672,8 +675,9 @@ ${trimLastRow(rows)}
 
 /** Apply the same formal-list controls in every layout that can enable them. */
 function buildFormalLists(store: DocumentStore, config: DocTypeConfig): string {
+  const executive = config.uiMode === 'executive' || store.docType === 'executive_correspondence';
   return (config.compliance.allowReferences ? buildReferences(store.references, ['standard_memorandum', 'executive_memorandum'].includes(store.docType), store.referenceLinkTarget) : '')
-    + (config.compliance.allowEnclosures ? buildEnclosures(store.enclosures, enclosureStartNumber(store.docType, store.formData.startingEnclosureNumber)) : '');
+    + (config.compliance.allowEnclosures && !executive ? buildEnclosures(store.enclosures, enclosureStartNumber(store.docType, store.formData.startingEnclosureNumber)) : '');
 }
 
 /** Body paragraphs using \mbox{} to protect labels from pandoc list detection.
@@ -692,6 +696,37 @@ function bodyFont(data: Partial<DocumentData> | undefined): LabelFont {
 
 function bodySizePt(data: Partial<DocumentData> | undefined): number {
   return parseFloat(data?.fontSize || '12pt') || 12;
+}
+
+/** Word lays out editable paragraphs on open. Estimate the line count with
+ *  the document's nominal Times/Courier advances and real page measure. */
+function shortHeadquartersParagraph(text: string, font: LabelFont, fontSize: number, firstIndent: number, width: number): boolean {
+  const available = width * 72;
+  const space = textWidthMilliEm(' ', font) * fontSize / 1000;
+  const visible = text.trim().replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|__([^_]+)__/g, '$1$2$3');
+  let lines = 0;
+  for (const authoredLine of visible.split(/\r\n?|\n/)) {
+    let used = lines === 0 ? firstIndent * 72 : 0;
+    let hasWord = false;
+    lines++;
+    for (const word of authoredLine.trim().split(/\s+/)) {
+      let advance = textWidthMilliEm(word, font) * fontSize / 1000;
+      if (hasWord && used + space + advance > available) {
+        lines++;
+        used = 0;
+        hasWord = false;
+      }
+      if (hasWord) used += space;
+      while (used + advance > available) {
+        lines++;
+        advance -= available - used;
+        used = 0;
+      }
+      used += advance;
+      hasWord = true;
+    }
+  }
+  return lines <= 8;
 }
 
 function buildBody(store: DocumentStore, config: DocTypeConfig, paragraphs = store.paragraphs, mediaWidth = 6.5, mediaHeight = 5): string {
@@ -768,7 +803,14 @@ function buildBody(store: DocumentStore, config: DocTypeConfig, paragraphs = sto
     const indentCmd = indent > 0 ? `\\${macro}{${indent.toFixed(2)}in}` : '';
     const commentIndex = para.id ? store.wordProofreadBookmarks?.get(para.id) : undefined;
     const commentMarker = commentIndex === undefined ? '' : `\\dondocsproofread{${commentIndex}}`;
-    bodyParts.push(`${spacing}\n${indentCmd}${commentMarker}${i === tailStart ? '\\dondocsclosingtail{}' : ''}${label ? `${label}~~` : ''}${paraText}\n\n`);
+    if (docType === 'action_memorandum' || docType === 'information_memorandum') {
+      bodyParts.push(`\\vspace{12pt}\n\\begin{itemize}\n\\item ${commentMarker}${paraText}\n\\end{itemize}\n\n`);
+      continue;
+    }
+    const memoSpacing = config.headquartersMemo && paragraphs.length === 1 && para.level === 0
+      && shortHeadquartersParagraph(`${portionPrefix}${headerText ? headerText + '. ' : ''}${para.text}`, font, fontSizePt, layout.firstLineIndentIn, mediaWidth)
+      ? '\\dondocsmemodoublespace{}' : '';
+    bodyParts.push(`${spacing}\n${indentCmd}${memoSpacing}${commentMarker}${i === tailStart ? '\\dondocsclosingtail{}' : ''}${label ? `${label}~~` : ''}${paraText}\n\n`);
   }
 
   return bodyParts.join('');
@@ -1550,8 +1592,9 @@ function buildBusinessLayout(store: DocumentStore, config: DocTypeConfig): strin
     : buildFormalLists(store, config);
   content += buildTransmittalNote(store);
   content += buildBody(store, config, store.paragraphs, stock.textWidth, Math.min(5, stock.textHeight - 1));
-  content += buildBusinessSignature(data, isBusinessLetter || stock.small ? stock.textWidth : undefined, isBusinessLetter) + closingEnd(store.docType);
+  content += buildBusinessSignature(data, isBusinessLetter || store.docType === 'executive_correspondence' ? stock.textWidth : undefined, isBusinessLetter) + closingEnd(store.docType);
   if (isBusinessLetter) content += buildBusinessNotations(store);
+  else if (store.docType === 'executive_correspondence') content += buildExecutiveAttachments(store, 'Enclosure');
   content += buildDistribution(store.distributions);
   content += buildCopyTo(store.copyTos);
 
@@ -1702,15 +1745,23 @@ ${trimLastRow(rows)}
 
 // --- Executive memo layout builders ---
 
+function buildExecutiveAttachments(store: DocumentStore, label = 'Attachment'): string {
+  const entries = store.enclosures.map(({ title }) => escapeTabularWrapped(title || 'Untitled'));
+  return entries.length
+    ? `\\vspace{12pt}\n\\noindent ${label}${entries.length > 1 ? 's' : ''}:\\newline\n${entries.join('\\newline\n')}\n\n`
+    : '';
+}
+
 /** Standard Memorandum layout (HqDON/OSD)
  * Per SECNAV M-5216.5 Ch 12 ¶2: MEMORANDUM FOR addressing, Title Case subject,
- * 12pt Times New Roman, 2" top margin first page, no letterhead */
+ * 12pt Times New Roman and a two-inch first-page text origin with letterhead. */
 function buildStandardMemorandumLayout(store: DocumentStore, config: DocTypeConfig): string {
   const data = store.formData;
   let content = '';
 
-  // 2" top margin (1" geometry + 1" vspace)
-  content += '\\vspace*{1in}\n';
+  const mode = resolveLetterheadMode(config, data);
+  content += buildLetterhead(data, config, store.docType, false);
+  if (mode === 'full') content += '\\vspace{30pt}\n';
 
   // Date right-aligned
   if (data.date) {
@@ -1720,13 +1771,19 @@ function buildStandardMemorandumLayout(store: DocumentStore, config: DocTypeConf
   content += '\\vspace{12pt}\n';
 
   // MEMORANDUM FOR addressee
-  const addressTwips = Math.round(headquartersAddressIndentIn(data.memorandumFor ?? '', bodyFont(data), bodySizePt(data)) * 1440);
-  if (data.memorandumFor) {
-    content += `\\noindent\\dondocsmemoindent{${addressTwips}}{0}MEMORANDUM FOR ${escapeAddressWrapped(data.memorandumFor)}\n\n`;
+  const recipients = headquartersRecipients(data.memorandumFor);
+  const multiple = recipients.length > 1;
+  const distribute = recipients.length > 16;
+  const addressTwips = Math.round(headquartersAddressIndentIn(data.memorandumFor ?? '', bodyFont(data), bodySizePt(data), multiple) * 1440);
+  if (distribute) {
+    content += '\\noindent MEMORANDUM FOR: SEE DISTRIBUTION\n\n';
+  } else if (data.memorandumFor) {
+    const addressee = multiple ? recipients.flat().join('\n') : data.memorandumFor;
+    content += `\\noindent\\dondocsmemoindent{${addressTwips}}{0}MEMORANDUM FOR${multiple ? ':' : ''} ${escapeAddressWrapped(addressee)}\n\n`;
   }
 
   // Optional ATTN: line
-  if (data.attnLine?.trim()) {
+  if (!distribute && data.attnLine?.trim()) {
     content += `\\noindent\\dondocsmemoindent{${addressTwips}}{1}(ATTN: ${escapeAddressWrapped(data.attnLine)})\n\n`;
   }
 
@@ -1746,10 +1803,18 @@ function buildStandardMemorandumLayout(store: DocumentStore, config: DocTypeConf
 
   // Body paragraphs
   content += buildTransmittalNote(store);
-  content += buildBody(store, config);
+  content += buildBody(store, config, printableCorrespondenceParagraphs(store.paragraphs));
 
   // Signature block (executive style: right half, no close)
   content += buildSignature(data, config, store.docType) + closingEnd(store.docType);
+  content += buildExecutiveAttachments(store);
+  if (distribute) {
+    const entries = recipients.map((lines, index) => {
+      const position = index === recipients.length - 1 ? 'L' : 'K';
+      return `\\noindent\\dondocsmemodistribution{${position}}${escapeTabular(headquartersDistributionTitle(lines.join(' ')))}\n\n`;
+    });
+    content += `\\vspace{12pt}\n\\noindent\\dondocsmemodistribution{H}DISTRIBUTION:\n\n${entries.join('')}`;
+  }
   content += buildCopyTo(store.copyTos);
   content += buildDistribution(store.distributions);
 
@@ -1761,10 +1826,7 @@ function buildStandardMemorandumLayout(store: DocumentStore, config: DocTypeConf
  * FOR/FROM/SUBJECT, concise bullet statements */
 function buildActionMemorandumLayout(store: DocumentStore, config: DocTypeConfig): string {
   const data = store.formData;
-  let content = '';
-
-  // 2" top margin (1" geometry + 1" vspace)
-  content += '\\vspace*{1in}\n';
+  let content = buildLetterhead(data, config, store.docType);
 
   // "ACTION MEMO" centered header
   content += `\\noindent\n\\begin{tabularx}{\\textwidth}{@{}X@{}c@{}X@{}}\n & \\textbf{ACTION MEMO} & \\\\\n\\end{tabularx}\n\n`;
@@ -1778,9 +1840,8 @@ function buildActionMemorandumLayout(store: DocumentStore, config: DocTypeConfig
 
   content += '\\vspace{12pt}\n';
 
-  // MEMORANDUM FOR addressee
   if (data.memorandumFor) {
-    content += `\\noindent MEMORANDUM FOR ${escapeFlat(data.memorandumFor)}\n\n`;
+    content += `\\noindent FOR: ${escapeFlat(data.memorandumFor)}\n\n`;
   }
 
   content += '\\vspace{12pt}\n';
@@ -1804,12 +1865,13 @@ function buildActionMemorandumLayout(store: DocumentStore, config: DocTypeConfig
 
   // Coordination section
   if (data.coordination?.trim()) {
-    content += `\\vspace{24pt}\n\\noindent COORDINATION:\n\n${escapeFlat(data.coordination)}\n\n`;
+    content += `\\vspace{12pt}\n\\noindent COORDINATION: ${escapeAddressWrapped(data.coordination)}\n\n`;
   }
 
   // Signature block (executive style: right half, no close)
   content += buildSignature(data, config, store.docType) + closingEnd(store.docType);
 
+  content += buildExecutiveAttachments(store);
   // Prepared by
   if (data.preparedBy?.trim()) {
     content += `\\vspace{24pt}\n\\noindent Prepared by: ${escapeFlat(data.preparedBy)}\n\n`;
@@ -1823,10 +1885,7 @@ function buildActionMemorandumLayout(store: DocumentStore, config: DocTypeConfig
  * FOR/FROM/SUBJECT, no signature block (sender signs FROM line) */
 function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig): string {
   const data = store.formData;
-  let content = '';
-
-  // 2" top margin (1" geometry + 1" vspace)
-  content += '\\vspace*{1in}\n';
+  let content = buildLetterhead(data, config, store.docType);
 
   // "INFO MEMO" centered header
   content += `\\noindent\n\\begin{tabularx}{\\textwidth}{@{}X@{}c@{}X@{}}\n & \\textbf{INFO MEMO} & \\\\\n\\end{tabularx}\n\n`;
@@ -1863,10 +1922,11 @@ function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig):
 
   // Coordination section
   if (data.coordination?.trim()) {
-    content += `\\vspace{24pt}\n\\noindent COORDINATION:\n\n${escapeFlat(data.coordination)}\n\n`;
+    content += `\\vspace{12pt}\n\\noindent COORDINATION: ${escapeAddressWrapped(data.coordination)}\n\n`;
   }
 
-  // No signature block for info memos — sender signs on FROM line
+  // The sender signs on the FROM line.
+  content += buildExecutiveAttachments(store);
 
   // Prepared by
   if (data.preparedBy?.trim()) {
@@ -1879,9 +1939,8 @@ function buildInfoMemorandumLayout(store: DocumentStore, config: DocTypeConfig):
 // --- Main export ---
 
 /**
- * Generate a flat, self-contained LaTeX document using only standard LaTeX
- * constructs that pandoc can convert to DOCX. The default preserves Pandoc
- * URL escaping; standalone source exports request the native TeX target.
+ * Generate a flat LaTeX document that Pandoc can convert to DOCX.
+ * The default preserves Pandoc URL escaping. Source exports use native TeX escaping.
  */
 export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, target: 'docx' | 'tex' = 'docx',
   wordProofreadBookmarks?: ReadonlyMap<string, number>,
@@ -1956,5 +2015,9 @@ export function generateFlatLatex(store: DocumentStore, resolvedLevel?: string, 
 
   tex += '\n\\end{document}\n';
 
-  return target === 'tex' ? tex.replace(/\\dondocsbodytable\{\d+\}/g, '') : tex;
+  if (target !== 'tex') return tex;
+  const source = tex.replace(/\\dondocsbodytable\{\d+\}/g, '');
+  return source.includes('\\includegraphics[')
+    ? `% Place the referenced image files beside this source before compiling.\n${source}`
+    : source;
 }

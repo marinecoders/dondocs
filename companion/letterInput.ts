@@ -54,7 +54,7 @@ export interface UnitInput {
   seal?: string;
   letterheadColor?: 'blue' | 'black';
   stationerySize?: import('@/lib/stationery').StationerySize;
-  letterheadMode?: 'full' | 'title-only' | 'preprinted';
+  letterheadMode?: 'full' | 'title-only' | 'preprinted' | 'plain';
 }
 
 export interface SignatureInput {
@@ -168,7 +168,7 @@ export function toStore(input: LetterInput, defaults: CompanionDefaults = {}): G
   // 110-112) while agreements read seniorSSIC/seniorSerial/seniorDate, so the
   // party value has to land in both places to reach both.
   const senior = input.parties?.senior;
-  const date = senior?.date ?? input.date ?? today(docType);
+  const date = senior?.date ?? input.date ?? (docType === 'executive_correspondence' ? '' : today(docType));
   const ssic = docType === 'new_page_endorsement' ? input.ssic?.trim() ?? '' : senior?.ssic ?? input.ssic ?? defaults.ssic ?? '5216';
   const serial = senior?.serial ?? input.serial ?? '';
   const endorsement = isEndorsement(docType) ? input.endorsement : undefined;

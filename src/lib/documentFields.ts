@@ -123,8 +123,7 @@ function active(source: DocumentFieldSource, path: FieldPath, projection: FieldP
   if (source.docType === 'business_letter' && ['inReplyTo', 'inReplyToText'].includes(key)) return false;
   if (key === 'letterheadStandard') return hasDlaStationery(source.docType, source.formData);
   if (key === 'stationerySize') return source.docType === 'executive_correspondence';
-  if (key === 'cuiTransmittalNote') return source.formData.classLevel === 'cui'
-    && (source.documentMode === 'custom' || config.compliance.allowEnclosures);
+  if (key === 'cuiTransmittalNote') return source.formData.classLevel === 'cui' && active(source, ['enclosures'], 'output');
   if (key === 'wordSource') return ['draft', 'share', 'backup', 'search'].includes(projection);
   if (source.docType === 'mfr' && ['from', 'to', 'via'].includes(key)) return false;
   if (key === 'volume') return source.docType === 'technical_volume';
@@ -134,7 +133,7 @@ function active(source: DocumentFieldSource, path: FieldPath, projection: FieldP
   if (publicationFields.has(key)) return technical;
   if (letterheadFields.has(key)) {
     const mode = resolveLetterheadMode(config, source.formData);
-    if (mode === 'preprinted') return key === 'inReplyToText';
+    if (mode === 'preprinted' || mode === 'plain') return key === 'inReplyToText';
     if (mode === 'title-only') return ['unitLine1', 'letterheadColor', 'inReplyToText'].includes(key);
     return config.letterhead || technical;
   }

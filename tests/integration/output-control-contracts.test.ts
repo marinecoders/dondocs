@@ -47,19 +47,16 @@ describe('output control contracts', () => {
     for (const mode of ['compliant', 'custom'] as const) {
       it.skipIf(!hasPdfToolchain)(`${docType} preserves the ${mode} formal-list controls in PDF and Word`, async () => {
         const output = await outputs(fixture(docType, mode));
+        const isStandard = docType === 'standard_memorandum';
         for (const text of Object.values(output)) {
           expect(text).toContain('Numbered body');
-          if (mode === 'custom') {
-            expect(text).toContain('CUSTOM REFERENCE');
-            expect(text).toContain('CUSTOM ENCLOSURE');
-            expect(text).toMatch(/1\.\s*Numbered body/);
-          } else {
-            if (docType === 'standard_memorandum') expect(text).toContain('CUSTOM REFERENCE');
-            else expect(text).not.toContain('CUSTOM REFERENCE');
-            expect(text).not.toContain('CUSTOM ENCLOSURE');
-            expect(text).not.toMatch(/1\.\s*Numbered body/);
-          }
+          if (isStandard || mode === 'custom') expect(text).toContain('CUSTOM REFERENCE');
+          else expect(text).not.toContain('CUSTOM REFERENCE');
+          expect(text).toMatch(/Attachment:\s*CUSTOM ENCLOSURE/);
+          if (isStandard && mode === 'custom') expect(text).toMatch(/1\.\s*Numbered body/);
+          else expect(text).not.toMatch(/1\.\s*Numbered body/);
         }
+        if (!isStandard) expect(output.pdf).toMatch(/•\s+Numbered body/);
       }, 180_000);
     }
   }

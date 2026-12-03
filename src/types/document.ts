@@ -212,7 +212,7 @@ export interface DocumentData {
 
   // Letterhead
   stationerySize?: import('@/lib/stationery').StationerySize;
-  letterheadMode?: 'full' | 'title-only' | 'preprinted';
+  letterheadMode?: 'full' | 'title-only' | 'preprinted' | 'plain';
   windowEnvelope?: import('@/lib/windowEnvelope').WindowEnvelopeLayout;
   directiveNumber?: string;
   directiveCancellation?: string;
@@ -525,7 +525,7 @@ const DUAL_SIGNATURE_COMPLIANCE = {
 const EXECUTIVE_COMPLIANCE = {
   numberedParagraphs: false,     // Uses bullets per Ch 12 ¶4.3a(2)
   allowReferences: false,        // Avoided for principal signatures per Ch 12 ¶2m
-  allowEnclosures: false,        // Uses "Attachments:" not "Encl:" per Ch 12 ¶3
+  allowEnclosures: true,         // Chapter 12 uses attachment notation after the body
   requiresSalutation: false,
   requiresComplimentaryClose: false,
   dualSignature: false,
@@ -647,7 +647,7 @@ export const DOC_TYPE_CONFIG: Record<string, DocTypeConfig> = {
     compliance: DEFAULT_COMPLIANCE,
   },
   executive_memorandum: {
-    letterhead: false, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'full', uiMode: 'executive', headquartersMemo: true,
+    letterhead: true, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'full', uiMode: 'executive', headquartersMemo: true,
     topSpacing: '1in',
     regulations: { fontSize: '12pt', fontFamily: 'times', fontFamilyRequired: true, ref: 'Ch 12 ¶2' },
     compliance: { ...EXECUTIVE_COMPLIANCE, allowReferences: true },
@@ -682,23 +682,23 @@ export const DOC_TYPE_CONFIG: Record<string, DocTypeConfig> = {
     dateOnly: true, recipientAddress: true, topSpacing: '1in',
     subjectPrefix: 'SUBJECT: ',
     regulations: { fontSize: '12pt', fontFamily: 'times', fontFamilyRequired: true, ref: 'Ch 12' },
-    compliance: BUSINESS_COMPLIANCE,
+    compliance: { ...BUSINESS_COMPLIANCE, allowEnclosures: true },
   },
   standard_memorandum: {
     headquartersMemo: true,
-    letterhead: false, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'full', uiMode: 'executive',
+    letterhead: true, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'full', uiMode: 'executive',
     topSpacing: '1in', // Achieves 2" top margin (1" geometry + 1" extra) per Ch 12 ¶2b
     regulations: { fontSize: '12pt', fontFamily: 'times', fontFamilyRequired: true, ref: 'Ch 12 ¶2' },
     compliance: { ...EXECUTIVE_COMPLIANCE, allowReferences: true },
   },
   action_memorandum: {
-    letterhead: false, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'full', uiMode: 'executive',
+    letterhead: true, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'full', uiMode: 'executive',
     topSpacing: '1in',
     regulations: { fontSize: '12pt', fontFamily: 'times', fontFamilyRequired: true, ref: 'Ch 12 ¶3' },
     compliance: EXECUTIVE_COMPLIANCE,
   },
   information_memorandum: {
-    letterhead: false, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'abbrev', uiMode: 'executive',
+    letterhead: true, ssic: false, fromTo: false, via: false, memoHeader: false, signature: 'abbrev', uiMode: 'executive',
     topSpacing: '1in',
     regulations: { fontSize: '12pt', fontFamily: 'times', fontFamilyRequired: true, ref: 'Ch 12 ¶4' },
     compliance: EXECUTIVE_COMPLIANCE,

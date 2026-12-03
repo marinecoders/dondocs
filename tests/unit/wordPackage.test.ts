@@ -348,8 +348,12 @@ it('omits retained inactive figure originals from clean Word delivery', async ()
 
 it.each(['attached', 'missing'] as const)('omits %s inactive enclosure sidecars without blocking or disclosing them', async kind => {
   const original = await pdf();
-  const { record } = await fixture({ documentMode: 'compliant', docType: 'executive_correspondence', enclosures: [{ title: 'Inactive retained annex',
-    ...(kind === 'attached' ? { file: { name: 'SSN 123-45-6789.pdf', size: original.byteLength, data: original } } : {}) }] });
+  const { record } = await fixture({
+    documentMode: 'compliant', docType: 'information_paper',
+    formData: { subject: 'TRAINING INFORMATION', officeCode: 'S-3', date: '16 Nov 26', preparedBy: 'A. Example' },
+    enclosures: [{ title: 'Inactive retained annex',
+      ...(kind === 'attached' ? { file: { name: 'SSN 123-45-6789.pdf', size: original.byteLength, data: original } } : {}) }],
+  });
   const before = structuredClone(record), prepared = await prepareWordPackage(record, record.currentRevisionId, policy);
   expect(prepared.privacy.found).toBe(false);acknowledgeWordPackage(prepared);
   const result = await renderWordPackage(prepared, ports), zip = await JSZip.loadAsync(await result.blob.arrayBuffer());

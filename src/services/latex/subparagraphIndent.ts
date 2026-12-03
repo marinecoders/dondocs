@@ -84,8 +84,8 @@ export function textWidthMilliEm(text: string, font: LabelFont): number {
 }
 
 /** Chapter 12: address runovers/ATTN begin beneath the title's third character. */
-export function headquartersAddressIndentIn(addressee: string, font: LabelFont, size: number): number {
-  const prefix = 'MEMORANDUM FOR ' + Array.from(addressee.trim()).slice(0, 2).join('');
+export function headquartersAddressIndentIn(addressee: string, font: LabelFont, size: number, multiple = false): number {
+  const prefix = multiple ? 'MEMORANDUM FOR: ' : 'MEMORANDUM FOR ' + Array.from(addressee.trim()).slice(0, 2).join('');
   return labelWidthMilliEm(prefix, font) * size / 72_000;
 }
 

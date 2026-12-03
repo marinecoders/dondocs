@@ -4,7 +4,7 @@ export function headquartersFixture(type: 'standard_memorandum' | 'executive_mem
   const store = buildBaseline(type);
   Object.assign(store.formData, {
     fontFamily: 'times', fontSize: '12pt',
-    memorandumFor: 'DIRECTOR FOR EXPEDITIONARY TRAINING AND OPERATIONAL READINESS COORDINATION\nRUNOVERSTART TRAINING SUPPORT COMMAND RUNOVEREND',
+    memorandumFor: 'DIRECTOR FOR EXPEDITIONARY TRAINING AND OPERATIONAL READINESS COORDINATION\n  RUNOVERSTART TRAINING SUPPORT COMMAND RUNOVEREND',
     attnLine: 'ATTNSTART Senior Military Assistant for Expeditionary Training and Operational Readiness Coordination\nATTNTAIL Training Support Division',
     throughLine: 'CHIEF OF STAFF',
     sigTitle: 'Director, Training Support Division',

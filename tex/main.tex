@@ -451,6 +451,45 @@
 \newcommand{\setInfoMemoCoordination}[1]{\renewcommand{\InfoMemoCoordination}{#1}}
 \newcommand{\InfoMemoPreparedBy}{}
 \newcommand{\setInfoMemoPreparedBy}[1]{\renewcommand{\InfoMemoPreparedBy}{#1}}
+\newcommand{\MemoDistributionList}{}
+\newcommand{\setMemoDistribution}[1]{\renewcommand{\MemoDistributionList}{#1}}
+
+\newif\ifMemoDistributionEnabled
+\MemoDistributionEnabledfalse
+\newcommand{\enableMemoDistribution}{\MemoDistributionEnabledtrue}
+
+
+\newcommand{\MemoMultipleRecipients}{}
+\newcommand{\setMemoMultipleRecipients}[1]{\renewcommand{\MemoMultipleRecipients}{#1}}
+\newcommand{\reserveExecutiveContinuationFooter}{%
+    \ifthenelse{\equal{\PageNumberStyle}{none}}{}{%
+        % Move the centered number from half an inch to one inch above the
+        % bottom while leaving one blank line above the footer.
+        \addtolength{\textheight}{-28pt}%
+        \setlength{\footskip}{28pt}%
+    }%
+}
+\newcommand{\printExecutiveCoordination}{%
+    \ifdefempty{\InfoMemoCoordination}{}{%
+        \par\addvspace{12pt}\noindent COORDINATION: \InfoMemoCoordination\par
+    }%
+}
+\newcommand{\printExecutivePreparedBy}{%
+    \ifdefempty{\InfoMemoPreparedBy}{}{%
+        \par\addvspace{12pt}\noindent Prepared by: \InfoMemoPreparedBy\par
+    }%
+}
+\newcounter{executiveAttachment}
+\newcommand{\printExecutiveAttachments}[1]{%
+    \ifnum\value{enclmax}>0
+        \par\addvspace{12pt}\noindent #1\ifnum\value{enclmax}>1 s\fi:\par\nopagebreak
+        \setcounter{executiveAttachment}{0}%
+        \loop\ifnum\value{executiveAttachment}<\value{enclmax}%
+            \stepcounter{executiveAttachment}%
+            \noindent\csname encl@title@\arabic{executiveAttachment}\endcsname\par
+        \repeat
+    \fi
+}
 
 
 %=============================================================================

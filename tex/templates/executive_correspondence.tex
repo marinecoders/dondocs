@@ -87,11 +87,9 @@
 %   - Signature block centered, 4 lines below close
 
 \newcommand{\printSignature}{%
-    % Complimentary close - CENTERED, 2 lines below text
+    % The close begins at the middle of the page (Ch 12-3 paragraph 4).
     \par\vspace{24pt}%
-    \begin{center}
-        \BusinessClose
-    \end{center}
+    \noindent\hspace*{.5\textwidth}\BusinessClose\par
     %
     % Signature block - CENTERED, 4 lines below complimentary close
     \vspace{48pt}%
@@ -126,6 +124,9 @@
 %=============================================================================
 %                              PAGE STYLE
 %=============================================================================
+\renewcommand{\printEnclosureList}{}
+\newcommand{\printClosingNotations}{\printExecutiveAttachments{Enclosure}}
+
 % Ch 12 Para 2g: Page numbers either top right or bottom center
 
 \fancypagestyle{firstpage}{%

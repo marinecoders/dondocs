@@ -31,6 +31,7 @@
 % Note: \usepackage{times} is already loaded in main.tex preamble
 
 \renewcommand{\familydefault}{\rmdefault}
+\renewcommand{\printEnclosureList}{}
 
 
 %=============================================================================
@@ -48,7 +49,7 @@
 % "INFO MEMO" centered, bold, all caps
 
 \newcommand{\printDateAndTitle}{%
-    \vspace*{1in}%  % 2" top margin (1" from geometry + 1" here) per SECNAV Ch 12
+    \vspace{24pt}%
     \begin{center}
         \textbf{INFO MEMO}
     \end{center}
@@ -93,27 +94,13 @@
 % Instead: COORDINATION and Prepared by lines
 
 \newcommand{\printSignature}{%
-    % Coordination line (if provided)
-    \ifdefempty{\InfoMemoCoordination}{}{%
-        \par\vspace{24pt}%
-        \noindent COORDINATION:
-        \vspace{6pt}
-        \noindent\InfoMemoCoordination
-    }%
-    %
-    % Prepared by line
-    \ifdefempty{\InfoMemoPreparedBy}{}{%
-        \par\vspace{24pt}%
-        \noindent Prepared by: \InfoMemoPreparedBy
-    }%
+    \printExecutiveCoordination
 }
 
-
-%=============================================================================
-%                         LETTERHEAD OVERRIDE
-%=============================================================================
-
-\renewcommand{\printLetterhead}{}
+\newcommand{\printClosingNotations}{%
+    \printExecutiveAttachments{Attachment}%
+    \printExecutivePreparedBy
+}
 
 
 %=============================================================================
@@ -130,6 +117,7 @@
 % Executive formats label it SUBJECT:. Set at load, before the height
 % of the repeated line is measured.
 \setContinuationLabel{SUBJECT:}
+\reserveExecutiveContinuationFooter
 
 \fancypagestyle{documentpage}{%
     \fancyhf{}%

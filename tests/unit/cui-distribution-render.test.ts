@@ -40,9 +40,10 @@ async function verifyStatement(request: LetterInput, expected: string) {
   const { boxes } = await pdfTextLayout(await renderPdf(request));
   const start = boxes.findIndex(b => b.text.includes('DISTRIBUTION STATEMENT'));
   const body = boxes.findIndex(b => b.text.includes(bodyText));
-  // Compliant business/executive formats omit formal references. In those
-  // formats the body is the next block after the statement instead.
-  const next = boxes.findIndex(b => /Ref:|Reference(?:\(s\))?:/.test(b.text) || b.text.includes(bodyText));
+  // The first body bullet can be a separate PDF text item. Treat it as the
+  // start of the body block and measure the gap against the body text itself.
+  const startsBullet = (text: string) => /^•(?:\s|$)/.test(text);
+  const next = boxes.findIndex(b => /\b(?:Ref|References?):/.test(b.text) || startsBullet(b.text) || b.text.includes(bodyText));
   expect(start, 'the PDF must label the statement').toBeGreaterThanOrEqual(0);
   expect(body, 'the body must follow the statement').toBeGreaterThan(start);
   expect(next, 'the next document block must follow the statement').toBeGreaterThan(start);
@@ -53,12 +54,13 @@ async function verifyStatement(request: LetterInput, expected: string) {
   expect(previous, 'the statement must follow the CUI designation block').toBeDefined();
   expect(previous.page).toBe(statement[0].page);
   expect(previous.bottom - statement[0].top, 'the statement must start its own paragraph').toBeGreaterThan(6);
+  const nextBlock = startsBullet(boxes[next].text) ? boxes[body] : boxes[next];
   for (const line of statement) {
-    expect(line.page).toBe(boxes[next].page);
+    expect(line.page).toBe(nextBlock.page);
     expect(line.left).toBeGreaterThanOrEqual(71);
     expect(line.right).toBeLessThanOrEqual(541);
     // Ending the paragraph must put the next block below every line, with a blank line.
-    expect(line.bottom - boxes[next].top).toBeGreaterThan(6);
+    expect(line.bottom - nextBlock.top).toBeGreaterThan(6);
   }
   // Word consumes the flat generator. Its statement must match the PDF text.
   expect(generateFlatLatex(toStore(request, {}))).toContain(expected);

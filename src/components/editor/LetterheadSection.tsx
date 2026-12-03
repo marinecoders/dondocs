@@ -48,7 +48,7 @@ export function LetterheadSection() {
   const selectedMode = resolveLetterheadMode(config, formData);
   const mode = secnavLetterhead && selectedMode === 'title-only' ? 'full' : selectedMode;
   const dla = usesDlaLetterhead(docType, formData);
-  const unitNameRequired = config.letterhead === true && !config.optionalLetterhead && mode !== 'preprinted' && !secnavLetterhead;
+  const unitNameRequired = config.letterhead === true && !config.optionalLetterhead && mode !== 'preprinted' && mode !== 'plain' && !secnavLetterhead;
   const unitNameInvalid = validationVisible && unitNameRequired && unfilled(formData.unitLine1);
 
   // Structured address fields mirror formData.unitAddress (the persisted
@@ -154,10 +154,11 @@ export function LetterheadSection() {
                       <SelectItem value="full" disabled={docType === 'executive_correspondence' && !!formData.stationerySize && formData.stationerySize !== 'letter'}>Full letterhead</SelectItem>
                       {!secnavLetterhead && <SelectItem value="title-only">Title only</SelectItem>}
                       <SelectItem value="preprinted">Preprinted stationery</SelectItem>
+                      {config.headquartersMemo && <SelectItem value="plain">Plain paper for joint signatures or agreements</SelectItem>}
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {mode === 'preprinted' ? 'Leaves the letterhead area blank. Print on your authorized preprinted stock; the downloaded file contains no letterhead artwork.' : secnavLetterhead ? 'Prints the Department of the Navy, Office of the Secretary letterhead.' : mode === 'title-only' ? 'Prints only the unit title. Your full letterhead details remain saved.' : 'Prints the seal, department, unit and address.'}
+                    {mode === 'plain' ? 'Use when the memorandum qualifies for the Chapter 12 plain-paper exception.' : mode === 'preprinted' ? 'Leaves the letterhead area blank. Print on your authorized preprinted stock; the downloaded file contains no letterhead artwork.' : secnavLetterhead ? 'Prints the Department of the Navy, Office of the Secretary letterhead.' : mode === 'title-only' ? 'Prints only the unit title. Your full letterhead details remain saved.' : 'Prints the seal, department, unit and address.'}
                   </p>
                 </div>
               )}
