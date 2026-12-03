@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.432]
+
+### Added
+
+- Add Okinawa temporary lodging claim packages with multiple receipts and reviewed supporting records.
+
 ## [1.3.431]
 
 ### Added
