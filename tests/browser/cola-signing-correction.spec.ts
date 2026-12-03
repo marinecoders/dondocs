@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { expandPackageTools, newPackage, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
 
 test('takes the applicant to the missing dependent row and returns to the same signature', async ({ page }) => {
-  await page.addLocatorHandler(page.getByRole('button', { name: 'Download reviewed signing files' }), button => button.click());
   await page.goto('/');
   await page.getByRole('button', { name: 'Start writing' }).click();
   const workspace = await openPackageWorkspace(page);
@@ -25,9 +24,10 @@ test('takes the applicant to the missing dependent row and returns to the same s
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await workspace.getByRole('button', { name: 'Sign official form' }).click();
   const signing = page.getByRole('region', { name: 'Official form signatures' });
-  await signing.getByRole('button', { name: 'Review signature location' }).click();
-  const location = signing.getByLabel('PDF signature location');
+  const location = signing.getByRole('combobox', { name: 'Signature field', exact: true });
+  await expect(location).toHaveValue('');
   await location.selectOption({ label: 'Member signature' });
+  await expect(location).toHaveValue(/SigMem\[0\]$/);
   await signing.getByRole('button', { name: 'Fill Dependent name (row 2)', exact: true }).click();
   const name = page.getByRole('textbox', { name: 'Dependent name (row 2)', exact: true });
   await expect(name).toBeFocused();
