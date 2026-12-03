@@ -190,11 +190,19 @@ test('keeps a legacy editor intact until legacy tabs close, ignoring SKIP_WAITIN
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.waiting!.postMessage({ type: 'SKIP_WAITING' }));
   const modern = await context.newPage(); await modern.goto(`${server.origin}/releases/${firstId}/index.html`);
   await expect(modern.locator('meta[name="dondocs-release"]')).toHaveAttribute('content', firstId);
+  const replacement = await modern.evaluateHandle(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration?.waiting) throw new Error('Expected the managed worker to be waiting behind the legacy editor');
+    return registration.waiting;
+  });
   expect((await workerRequest(modern, { type: 'ACTIVATE_WORKER' }, true)).error).toContain('Legacy or inactive tabs');
   expect(await documentIdentity(page)).toBe(original);
   await expect(page.locator('#subject:visible, #body-subject:visible')).toHaveValue('LEGACY EDITOR');
   await page.close();
+  await modern.bringToFront();
   await modern.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // The outgoing legacy worker cannot answer managed release messages.
+  await expect.poll(() => replacement.evaluate(worker => worker.state), { timeout: 120000 }).toBe('activated');
   await ready(modern, firstId);
   await expect(modern.locator('#subject:visible, #body-subject:visible')).toHaveValue('LEGACY EDITOR');
 });
