@@ -7,6 +7,13 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.435]
+
+### Fixed
+
+- Preserve RGB illustrations in tagged PDF exports and clarify illustration label searchability in Word.
+- Exclude figures, standalone tables and callouts from I-Type paragraph-heading checks.
+
 ## [1.3.434]
 
 ### Fixed

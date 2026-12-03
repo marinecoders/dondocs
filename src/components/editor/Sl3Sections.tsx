@@ -881,7 +881,7 @@ export function Sl3IllustrationsSection({ publication = 'sl3' }: { publication?:
                 I confirm the artwork contains no lettering
               </option>
               <option value="labels">
-                I removed baked-in lettering; add all labels as searchable text
+                I removed lettering from the artwork and will enter all labels
               </option>
             </select>
           </label>
@@ -889,7 +889,7 @@ export function Sl3IllustrationsSection({ publication = 'sl3' }: { publication?:
             ?.lettering === 'labels' && (
             <div className="space-y-2 rounded border p-3">
               <p className="text-xs text-muted-foreground">
-                Labels print as visible, searchable text over the artwork.
+                PDF exports retain labels as searchable text. Word exports include them in the image.
                 Position each label by its horizontal center and baseline
                 height, in percent of the image. Supply artwork without baked-in
                 lettering and check all labels against the preview.
@@ -957,7 +957,7 @@ export function Sl3IllustrationsSection({ publication = 'sl3' }: { publication?:
               ))}
               <Button
                 variant="outline"
-                aria-label={`Add searchable label to ${figureLabel(data, p.referenceId, i)}`}
+                aria-label={`Add label to ${figureLabel(data, p.referenceId, i)}`}
                 onClick={() =>
                   setArtwork(p.referenceId!, {
                     labels: [
@@ -968,7 +968,7 @@ export function Sl3IllustrationsSection({ publication = 'sl3' }: { publication?:
                   })
                 }
               >
-                Add searchable label
+                Add label
               </Button>
             </div>
           )}

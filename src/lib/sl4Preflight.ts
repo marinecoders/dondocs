@@ -26,8 +26,8 @@ export function sl4ExportErrors(store: StockPublicationStore, referenceDate = ne
     const review = data.artwork.find((artwork) => artwork.figureId === id);
     if (!review) errors.push('Review the lettering in every illustration before export.');
     else if (review.lettering === 'labels' && (!review.labels.length || review.labels.some((label) => !label.text.trim() || /[\r\n]/.test(label.text))))
-      errors.push('Provide every illustration label as complete, single-line searchable text.');
-    else if (review.lettering === 'none' && review.labels.length) errors.push('Choose searchable labels for an illustration with labels.');
+      errors.push('Provide every illustration label as complete, single-line text.');
+    else if (review.lettering === 'none' && review.labels.length) errors.push('Select the lettering review option for an illustration with labels.');
     if (review && new Set(review.labels.map((label) => label.id)).size !== review.labels.length) errors.push('Illustration label IDs must be unique.');
   }
   if (new Set(data.artwork.map((artwork) => artwork.figureId)).size !== data.artwork.length) errors.push('Each illustration must have only one lettering review.');

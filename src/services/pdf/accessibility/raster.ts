@@ -125,8 +125,15 @@ function samples(stream: PDFRawStream, width: number, height: number, channels: 
   if (filter && filter !== '/FlateDecode') throw new Error('This PDF image filter is not qualified for tagged output.');
   const params = stream.dict.lookupMaybe(PDFName.of('DecodeParms'), PDFDict);
   const predictor = params ? number(params, 'Predictor', 1) : 1;
-  if (params && (number(params, 'Colors', channels) !== channels || number(params, 'Columns', width) !== width || number(params, 'BitsPerComponent', 8) !== 8)) throw new Error('PDF image predictor dimensions do not match the image.');
   if (predictor !== 1 && (predictor < 10 || predictor > 15)) throw new Error('This PDF image predictor is not qualified for tagged output.');
+  if (predictor !== 1 && params) {
+    if (filter !== '/FlateDecode') throw new Error('A PNG predictor requires a FlateDecode filter.');
+    // PDF predictor parameters default to one color and one column, independently
+    // of the image dictionary. Only decode layouts that agree with the image.
+    if (number(params, 'Colors', 1) !== channels || number(params, 'Columns', 1) !== width || number(params, 'BitsPerComponent', 8) !== 8) {
+      throw new Error('PDF image predictor dimensions do not match the image.');
+    }
+  }
   const expected = height * (rowBytes + (predictor === 1 ? 0 : 1));
   const decoded = filter ? inflateBounded(stream.contents, expected) : stream.contents;
   if (decoded.length !== expected) throw new Error('PDF image sample length does not match its dimensions.');
@@ -138,7 +145,9 @@ function samples(stream: PDFRawStream, width: number, height: number, channels: 
   };
   for (let row = 0; row < height; row++) {
     const type = decoded[row * (rowBytes + 1)];
-    if (type > 4 || (predictor < 15 && type !== predictor - 10)) throw new Error('Invalid PNG predictor row in PDF image.');
+    // PDF Reference §3.3.3: the PNG predictor parameter identifies the
+    // predictor family when decoding. Each row supplies its own filter byte.
+    if (type > 4) throw new Error('Invalid PNG predictor row in PDF image.');
     for (let column = 0; column < rowBytes; column++) {
       const index = row * rowBytes + column;
       const left = column >= channels ? result[index - channels] : 0;

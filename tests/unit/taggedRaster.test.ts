@@ -60,6 +60,40 @@ describe('owned tagged raster resources', () => {
     expect(await fingerprintPdfRaster(pdf.context, stream as PDFRawStream)).toEqual(await preparePdfRasterBinding(png, 'image/png'));
   });
 
+  it('reads row filters from the image stream for every PDF PNG predictor and rejects unknown filters', async () => {
+    const pdf = await PDFDocument.create();
+    const attrs = { Subtype: 'Image', Width: 2, Height: 2, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' };
+    const rgb = pdf.context.flateStream(new Uint8Array([10, 20, 30, 40, 50, 60, 15, 25, 35, 45, 55, 65]), attrs);
+    const expected = await fingerprintPdfRaster(pdf.context, rgb);
+    const image = (predictor: number, rowFilter: number) => pdf.context.flateStream(
+      new Uint8Array([1, 10, 20, 30, 30, 30, 30, rowFilter, 5, 5, 5, 5, 5, 5]),
+      { ...attrs, DecodeParms: { Predictor: predictor, Colors: 3, Columns: 2, BitsPerComponent: 8 } },
+    );
+    for (const predictor of [10, 11, 12, 13, 14, 15]) {
+      expect(await fingerprintPdfRaster(pdf.context, image(predictor, 2))).toEqual(expected);
+    }
+    for (const [filter, residual] of [[0, [15, 25, 35, 45, 55, 65]], [3, [10, 15, 20, 18, 18, 18]], [4, [5, 5, 5, 5, 5, 5]]] as const) {
+      const encoded = pdf.context.flateStream(new Uint8Array([1, 10, 20, 30, 30, 30, 30, filter, ...residual]),
+        { ...attrs, DecodeParms: { Predictor: 11, Colors: 3, Columns: 2 } });
+      expect(await fingerprintPdfRaster(pdf.context, encoded)).toEqual(expected);
+    }
+    await expect(fingerprintPdfRaster(pdf.context, image(10, 5))).rejects.toThrow('Invalid PNG predictor row');
+  });
+
+  it('qualifies PNG predictor dimensions using PDF filter defaults', async () => {
+    const pdf = await PDFDocument.create();
+    const attrs = { Subtype: 'Image', Width: 1, Height: 1, BitsPerComponent: 8, ColorSpace: 'DeviceGray' };
+    const predicted = { ...attrs, DecodeParms: { Predictor: 15 } };
+    const expected = await fingerprintPdfRaster(pdf.context, pdf.context.flateStream(Uint8Array.of(150), attrs));
+    expect(await fingerprintPdfRaster(pdf.context, pdf.context.flateStream(Uint8Array.of(0, 150), predicted))).toEqual(expected);
+    const wrongSize = pdf.context.flateStream(Uint8Array.of(0, 150, 170), { ...predicted, Width: 2 });
+    await expect(fingerprintPdfRaster(pdf.context, wrongSize)).rejects.toThrow('predictor dimensions');
+    const wrongColor = pdf.context.flateStream(Uint8Array.of(0, 10, 20, 30), { ...predicted, ColorSpace: 'DeviceRGB' });
+    await expect(fingerprintPdfRaster(pdf.context, wrongColor)).rejects.toThrow('predictor dimensions');
+    const unfiltered = pdf.context.stream(Uint8Array.of(0, 150), predicted);
+    await expect(fingerprintPdfRaster(pdf.context, unfiltered)).rejects.toThrow('requires a FlateDecode filter');
+  });
+
   it('rejects form XObjects, unsupported sample transforms and nested image masks', async () => {
     const pdf = await PDFDocument.create();
     const form = pdf.context.flateStream(new Uint8Array(), { Subtype: 'Form' });

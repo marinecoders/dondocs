@@ -220,7 +220,7 @@ describe('SL-3 export safeguards', () => {
     expect(sl3ExportErrors(s)).toEqual([]);
     s.formData.sl3!.artwork[0].lettering = 'labels';
     expect(sl3ExportErrors(s).join(' ')).toContain(
-      'single line of searchable text',
+      'single line of text',
     );
     s.formData.sl3!.artwork[0].labels = [
       { id: 'label', text: 'VALVE INLET', x: 50, y: 50 },

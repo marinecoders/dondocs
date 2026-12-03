@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName } from 'pdf-lib';
+import sharp from 'sharp';
 import { renderTaggedCorrespondence } from '@/services/pdf/accessibility/render';
 import { validateGeneratedTaggedPdf } from '@/services/pdf/accessibility/validate';
 import { generateAllLatexFiles } from '@/services/latex/generator';
@@ -11,6 +12,75 @@ import { compileGeneratedFixture } from '../_helpers/compileLatex';
 import { hasPdfToolchain } from '../_helpers/pdfToolchain';
 
 describe.skipIf(!hasPdfToolchain)('tagged correspondence layouts', () => {
+  it.each([
+    { letterheadMode: 'full', channels: 3, colorType: 2 },
+    { letterheadMode: 'title-only', channels: 3, colorType: 2 },
+    { letterheadMode: 'title-only', channels: 4, colorType: 6 },
+    { letterheadMode: 'title-only', channels: 1, colorType: 0 },
+  ] as const)('delivers figures with $channels channels and their alternate text on $letterheadMode stationery', async ({ letterheadMode, channels, colorType }) => {
+    const width = 60, height = 27;
+    const pixels = Buffer.from(Array.from({ length: width * height * channels }, (_, i) => Math.floor(i / channels) % width + (i % channels) * 64));
+    const encoder = sharp(pixels, { raw: { width, height, channels } });
+    if (channels === 1) encoder.toColourspace('b-w');
+    const data = new Uint8Array(await encoder.png({ adaptiveFiltering: true }).toBuffer());
+    expect(data[25]).toBe(colorType);
+    const type = 'image/png';
+    const fileRef = { id: 'att_diagram', name: 'diagram.png', size: data.length, type };
+    const altText = 'Alternating bands of color';
+    const source: Parameters<typeof renderTaggedCorrespondence>[0] = {
+      docType: 'naval_letter',
+      formData: { date: '21 Nov 26', subject: 'TRAINING ILLUSTRATION', from: 'Training Staff', to: 'Training Office',
+        unitLine1: 'SYNTHETIC TITLE', unitAddress: 'UNIT ADDRESS', letterheadMode, signatureType: 'none' },
+      paragraphs: [
+        { level: 0, text: 'Review the drawing below.' },
+        { level: 0, text: 'Training figure caption', figure: { placement: 'body', type, width, height, altText, fileRef } },
+      ],
+      references: [], enclosures: [], distributions: [], copyTos: [],
+    };
+    const date = new Date('2026-11-21T12:00:00Z');
+    const generated = generateAllLatexFiles(source, undefined, date);
+    const seal = letterheadMode === 'full' ? await readFile('public/attachments/dow-seal.png') : null;
+    const assets: Record<string, Uint8Array> = { [generated.figures[0].file]: data };
+    if (seal) assets['attachments/dow-seal.png'] = seal;
+    const normal = await compileGeneratedFixture(generated.texFiles, assets, source.docType);
+    expect(normal.ok, normal.logTail).toBe(true);
+    const tagged = await renderTaggedCorrespondence(source, {
+      referenceDate: date,
+      signal: new AbortController().signal,
+      read: id => {
+        expect(id).toBe(fileRef.id);
+        return { ...fileRef, data: data.buffer };
+      },
+      loadSeal: async () => {
+        if (!seal) throw new Error('Artless stationery must not load an image');
+        return seal;
+      },
+      async compile(files) {
+        const tex = Object.fromEntries(Object.entries(files).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+        const images = Object.fromEntries(Object.entries(files).filter((entry): entry is [string, Uint8Array] => entry[1] instanceof Uint8Array));
+        tex['main.tex'] = tex[TAGGED_MAIN_FILE];
+        const result = await compileGeneratedFixture(tex, images, source.docType);
+        expect(result.ok, result.logTail).toBe(true);
+        return result.pdfBytes!;
+      },
+    });
+    expect((await validateGeneratedTaggedPdf(tagged)).figures).toBe(1);
+    const pdf = await PDFDocument.load(tagged);
+    const figure = pdf.context.enumerateIndirectObjects().map(([, object]) => object).find(object =>
+      object instanceof PDFDict && object.get(PDFName.of('S')) === PDFName.of('Figure')) as PDFDict;
+    expect(figure.lookup(PDFName.of('Alt'), PDFHexString).decodeText()).toBe(altText);
+    const taggedPath = join(normal.workDir, 'tagged.pdf');
+    await writeFile(taggedPath, tagged);
+    const measured = spawnSync('pdftotext', [taggedPath, '-'], { encoding: 'utf8' });
+    expect(measured.status, measured.stderr).toBe(0);
+    expect(measured.stdout).toContain('Training figure caption');
+    for (const [file, prefix] of [['main.pdf', 'original'], ['tagged.pdf', 'tagged']]) {
+      const rendered = spawnSync('pdftoppm', ['-r', '72', '-png', '-singlefile', join(normal.workDir, file), join(normal.workDir, prefix)], { encoding: 'utf8' });
+      expect(rendered.status, rendered.stderr).toBe(0);
+    }
+    expect(await readFile(join(normal.workDir, 'tagged.png'))).toEqual(await readFile(join(normal.workDir, 'original.png')));
+  }, 60_000);
+
   it.each([
     { docType: 'naval_letter', letterheadMode: 'title-only', to: 'Training Office', distribute: false },
     { docType: 'naval_letter', letterheadMode: 'preprinted', to: 'Training Office', distribute: false },

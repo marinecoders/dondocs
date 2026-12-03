@@ -196,7 +196,7 @@ export function sl3ExportErrors(store: {
     const review = data.artwork.find((a) => a.figureId === id);
     if (!review)
       errors.push(
-        'Review the lettering in every illustration. Confirm text-free artwork or add all lettering as searchable labels.',
+        'Review the lettering in every illustration. Confirm text-free artwork or enter all labels.',
       );
     else if (
       review.lettering === 'labels' &&
@@ -206,10 +206,10 @@ export function sl3ExportErrors(store: {
         ))
     )
       errors.push(
-        'Provide every illustration label as a complete, single line of searchable text.',
+        'Provide every illustration label as a complete, single line of text.',
       );
     else if (review.lettering === 'none' && review.labels.length)
-      errors.push('Choose searchable labels for an illustration with labels.');
+      errors.push('Select the lettering review option for an illustration with labels.');
   }
   if (new Set(data.artwork.map((a) => a.figureId)).size !== data.artwork.length)
     errors.push('Each illustration must have only one lettering review.');
