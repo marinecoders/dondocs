@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { DOMParser } from '@xmldom/xmldom';
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { renderDocx } from '../../companion/renderDocx';
@@ -9,6 +10,7 @@ import { buildBaseline } from '../_helpers/compileMatrix';
 import { compileDocxFixture, formatDocxFailure } from '../_helpers/compileDocx';
 
 const hasPandoc = spawnSync('pandoc', ['--version']).status === 0;
+const wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const subject = 'COORDINATION AND TRAINING REQUIREMENTS FOR ALL PERSONNEL ON THE NEXT ROTATION';
 const paragraphs = Array.from({ length: 40 }, (_, index) => ({
   level: 0, text: `BODY${index} This synthetic paragraph tests multi-page correspondence.`,
@@ -62,7 +64,11 @@ describe.skipIf(!hasPandoc)('basic-letter Word continuation', () => {
       bytes = new Uint8Array(await blob.arrayBuffer());
     }
     const { body, first, later, firstFooter, laterFooter, firstRelationships } = await getParts(bytes);
-    expect(body).toMatch(/<w:pgMar[^>]*w:top="1440"[^>]*w:header="720"/);
+    const document = new DOMParser().parseFromString(body, 'text/xml');
+    const margins = document.getElementsByTagNameNS(wordNamespace, 'pgMar');
+    expect(margins).toHaveLength(1);
+    expect(margins.item(0)?.getAttributeNS(wordNamespace, 'top')).toBe('1440');
+    expect(margins.item(0)?.getAttributeNS(wordNamespace, 'header')).toBe('720');
     expect(body).toContain('BODY39');
     expect(body).not.toContain('<w:drawing>');
     const sealId = first.match(/\br:embed="([^"]+)"/)?.[1];
