@@ -35,8 +35,7 @@ export async function renderDocumentForPrint(captured: CapturedDocument, { compi
     const template = await loadNavmc11811Template(!!forms.officialPdfEdition);
     signal.throwIfAborted();
     const form = forms.navmc11811!;
-    return generateNavmc11811Pdf(applyPlaceholdersToNavmc11811(form, buildNavmc11811DefaultValues(form)), template,
-      forms.officialPdfEdition ? { officialEdition: true, rejectOverflow: true } : undefined);
+    return generateNavmc11811Pdf(applyPlaceholdersToNavmc11811(form, buildNavmc11811DefaultValues(form)), template);
   }
 
   const { document } = content;

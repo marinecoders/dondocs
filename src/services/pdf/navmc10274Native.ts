@@ -1,10 +1,12 @@
 import { officialEdition } from '@/services/forms/nativeCatalog';
 import { fillOfficialPdf, loadOfficialPdfSource, officialPdfProfile } from '@/services/forms/officialPdfProfiles';
 import type { FormSession } from '@/stores/formStore';
-import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
+import { PDFDocument, PDFName, StandardFonts, type PDFFont } from 'pdf-lib';
 import { writeNativeWidgetValues } from '@/services/forms/fillNativeAcroForm';
 import { resolveFormSignatures } from '@/lib/signatureAssets';
-import { administrativeBlockTwelve, paginateBlockTwelve, placeAdministrativeSignature, type Navmc10274Data } from './navmc10274Generator';
+import { administrativeBlockText, administrativeBlockTwelve, administrativeDetails, paginateBlockTwelve, placeAdministrativeSignature, type Navmc10274Data } from './navmc10274Generator';
+import { embedNavmcFormFont, embedNavmcUnicodeFont, missingNavmcGlyph } from './navmcFormFont';
+import { wrapTextForForm } from './textWrap';
 
 const fields = officialEdition('navmc_10274', '2020-07')!.fieldIds!;
 
@@ -23,16 +25,14 @@ export async function fillAdministrativeAction(input: Navmc10274Data, original: 
   };
   const main = layout(fields.supplementalInfo);
   const continuation = layout(fields.continuation);
-  const font = await metrics.embedFont(StandardFonts.TimesRoman);
+  const regular = await metrics.embedFont(StandardFonts.TimesRoman);
+  const font = await embedNavmcFormFont(metrics, administrativeBlockText(data), regular);
   const width = Math.min(main.width, continuation.width);
   const composed = administrativeBlockTwelve(data, font, width);
-  if (composed.lines.some(line => font.widthOfTextAtSize(line, 10) > width))
-    throw new Error('Block 12 contains a line that cannot fit. Split the long word or signer name.');
-  const block = paginateBlockTwelve(composed, main.capacity);
-  if (block.continuationLines.length > continuation.capacity)
-    throw new Error('Block 12 exceeds the continuation page. Shorten it or use an enclosure.');
+  const block = paginateBlockTwelve(composed, main.capacity, continuation.capacity);
   const values = { ...data, supplementalInfo: block.pageLines.join('\n'), continuation: block.continuationLines.join('\n') };
-  const widgets = Object.entries(fields).map(([id, name]) => ({ name, value: values[id as keyof typeof fields] }));
+  const widgets = Object.entries(fields).map(([id, name]) => ({ name, value: (values[id as keyof typeof fields] ?? '').normalize() }));
+  await assertAdministrativeDetailsFit(metrics, data, regular);
   const filled = await writeNativeWidgetValues(new Uint8Array(original.slice(0)), widgets.filter(widget => widget.value));
   if (!print && !block.fieldPlacements.length) return filled;
 
@@ -45,10 +45,21 @@ export async function fillAdministrativeAction(input: Navmc10274Data, original: 
   });
   if (print) {
     const form = pdf.getForm();
-    // Some Unicode values need the reader to draw the field with its own fonts.
-    // Flattening before that happens would discard the editable value.
+    let appearanceFont: PDFFont | undefined;
     for (const { name, value } of widgets) {
-      if (value && form.getTextField(name).acroField.getWidgets().some(widget => !widget.AP()?.has(PDFName.of('N')))) {
+      if (!value) continue;
+      const field = form.getTextField(name);
+      if (missingNavmcGlyph(regular, value)) {
+        appearanceFont ??= await embedNavmcUnicodeFont(pdf);
+        if (!missingNavmcGlyph(appearanceFont, value)) {
+          field.updateAppearances(appearanceFont);
+          continue;
+        }
+        // A reader may be able to show the original editable value using
+        // system fonts. Flattening here would discard that option.
+        throw new Error('The official form font cannot print this text. Download the editable PDF and print it from a PDF reader.');
+      }
+      if (field.acroField.getWidgets().some(widget => !widget.AP()?.has(PDFName.of('N')))) {
         throw new Error('The official form font cannot print this text. Download the editable PDF and print it from a PDF reader.');
       }
     }
@@ -64,6 +75,24 @@ export async function fillAdministrativeAction(input: Navmc10274Data, original: 
     await placeAdministrativeSignature(pdf, placement.style === 'digital' ? signatureNumber++ : 0, page, placement, box);
   }
   return new Uint8Array(await pdf.save({ updateFieldAppearances: false }));
+}
+
+async function assertAdministrativeDetailsFit(pdf: PDFDocument, data: Navmc10274Data, regular: PDFFont): Promise<void> {
+  let fallback: PDFFont | undefined;
+  for (const [key, label] of administrativeDetails) {
+    const text = data[key];
+    if (!text) continue;
+    const field = pdf.getForm().getTextField(fields[key]);
+    const { height, width } = field.acroField.getWidgets()[0].getRectangle();
+    const size = key === 'to' ? 10 : 9;
+    const capacity = Math.round((height - 2) / (size * 1.35));
+    const font = missingNavmcGlyph(regular, text) ? fallback ??= await embedNavmcUnicodeFont(pdf) : regular;
+    const lines = missingNavmcGlyph(font, text) ? text.split(/\r\n?|\n/) : wrapTextForForm(text, width - 4, font, size);
+    const lineTooWide = (line: string) => !missingNavmcGlyph(font, line) && font.widthOfTextAtSize(line, size) > width - 4;
+    if (lines.length > capacity || lines.some(lineTooWide)) {
+      throw new Error(`${label} does not fit its field. Shorten the text or use an enclosure for additional details.`);
+    }
+  }
 }
 
 export async function renderOfficialAdministrativePrint(forms: FormSession) {

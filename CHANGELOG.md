@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.415]
+
+### Fixed
+
+- Keep NAVMC text and signing fields within supported form layouts, preserve names with Vietnamese diacritics, and require the actual counseling date and signer details in the adverse example.
+
 ## [1.3.414]
 
 ### Fixed

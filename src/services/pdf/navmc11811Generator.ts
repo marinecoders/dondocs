@@ -5,7 +5,8 @@ import { PAGE11_PRINTABLE_SHA256 } from '@/services/forms/officialPdfProfiles';
 import { resolveFormSignatures } from '@/lib/signatureAssets';
 import { PDFDocument, PDFName, rgb } from 'pdf-lib';
 import { wrapTextForForm } from './textWrap';
-import { assertInstalledFontText, embedPdfFont } from './fonts';
+import { embedPdfFont } from './fonts';
+import { assertNavmcFontText, embedNavmcFormFont, embedNavmcUnicodeFont, missingNavmcGlyph } from './navmcFormFont';
 
 // NAVMC 118(11) - Administrative Remarks (Page 11 / 6105)
 // This generator loads the official form template and overlays text
@@ -26,7 +27,7 @@ function drawTextWithHighlights(
   font: Awaited<ReturnType<typeof PDFDocument.prototype.embedFont>>,
   fontSize: number
 ) {
-  assertInstalledFontText(font, text);
+  text = text.normalize();
   // Split text into segments (plain text and placeholders)
   const segments: { text: string; isPlaceholder: boolean }[] = [];
   let lastIndex = 0;
@@ -89,7 +90,7 @@ function drawTextCentered(
   font: Awaited<ReturnType<typeof PDFDocument.prototype.embedFont>>,
   fontSize: number
 ) {
-  const textWidth = font.widthOfTextAtSize(text, fontSize);
+  const textWidth = font.widthOfTextAtSize(text.normalize(), fontSize);
   const centeredX = boxLeft + (boxWidth - textWidth) / 2;
   drawTextWithHighlights(page, text, centeredX, y, font, fontSize);
 }
@@ -171,8 +172,7 @@ const FIELDS = {
   // 45-numbered-line probe showed lines 38+ printing over the NAME/EDIPI
   // identification strip at the bottom of the form (the old cap of 40 let the
   // last three lines corrupt the strip). 37 is the last line that stays above
-  // it. Content beyond the cap is truncated — computeNavmc11811Fit() reports
-  // that so the editor can warn instead of dropping text silently.
+  // it. The shared fit report prevents rendering content beyond that limit.
   remarks: {
     ...getFieldPosition('remarks'),
     lineHeight: 11,
@@ -304,17 +304,14 @@ async function appendSignatureBlocks(
 export async function generateNavmc11811Pdf(
   data: Navmc11811Data,
   templatePdfBytes: ArrayBuffer | Uint8Array,
-  options?: { officialEdition: true; rejectOverflow?: boolean },
 ): Promise<Uint8Array> {
   data = await resolveFormSignatures(data);
-  if (options?.rejectOverflow) await assertNavmc11811Fits(data, options.officialEdition);
   // Load the template PDF
   const pdfDoc = await PDFDocument.load(templatePdfBytes);
   const page = pdfDoc.getPage(0);
 
-  // Embed fonts - Use Times Roman to match official government forms
-  const font = await embedPdfFont(pdfDoc, 'times');
-  const FONT_SIZE = 10;
+  const font = await embedNavmcFormFont(pdfDoc, printableText(data));
+  assertPage11Fit(measurePage11Fit(data, font));
 
   // Fill in NAME field (left-aligned, with placeholder highlighting)
   const fullName = [data.lastName, data.firstName, data.middleName]
@@ -337,20 +334,20 @@ export async function generateNavmc11811Pdf(
 
   // Fill in left remarks area (with placeholder highlighting)
   const hasRight = !!data.remarksTextRight;
-  const dateOnRight = options?.officialEdition && hasRight && !data.remarksText;
+  const dateOnRight = hasRight && !data.remarksText;
   let leftEndY = FIELDS.remarks.y;
   if (data.remarksText) {
     const lines = wrapText(data.remarksText, FIELDS.remarks.maxWidth, font, FONT_SIZE);
     let y = FIELDS.remarks.y;
 
-    for (let i = 0; i < Math.min(lines.length, FIELDS.remarks.maxLines); i++) {
-      drawTextWithHighlights(page, lines[i], FIELDS.remarks.x, y, font, FONT_SIZE);
+    for (const line of lines) {
+      drawTextWithHighlights(page, line, FIELDS.remarks.x, y, font, FONT_SIZE);
       y -= FIELDS.remarks.lineHeight;
     }
 
     leftEndY = y;
   }
-  if (data.entryDate && !dateOnRight && (data.remarksText || options?.officialEdition)) {
+  if (data.entryDate && !dateOnRight) {
     if (data.remarksText) leftEndY -= FIELDS.remarks.lineHeight;
     drawTextWithHighlights(page, data.entryDate, FIELDS.remarks.x, leftEndY, font, FONT_SIZE);
     leftEndY -= FIELDS.remarks.lineHeight;
@@ -362,8 +359,8 @@ export async function generateNavmc11811Pdf(
     const lines = wrapText(data.remarksTextRight, FIELDS.remarksRight.maxWidth, font, FONT_SIZE);
     let y = FIELDS.remarksRight.y;
 
-    for (let i = 0; i < Math.min(lines.length, FIELDS.remarksRight.maxLines); i++) {
-      drawTextWithHighlights(page, lines[i], FIELDS.remarksRight.x, y, font, FONT_SIZE);
+    for (const line of lines) {
+      drawTextWithHighlights(page, line, FIELDS.remarksRight.x, y, font, FONT_SIZE);
       y -= FIELDS.remarksRight.lineHeight;
     }
     rightEndY = y;
@@ -417,12 +414,28 @@ export interface Navmc11811Fit {
 // form template or build a full document per keystroke. One throwaway
 // document's font is reused for every measurement.
 let measurementFontPromise: Promise<PDFFont> | null = null;
-function measurementFont(): Promise<PDFFont> {
+let measurementUnicodePromise: Promise<PDFFont> | null = null;
+
+async function measurementFont(text: string): Promise<PDFFont> {
   measurementFontPromise ??= PDFDocument.create().then(doc => embedPdfFont(doc, 'times')).catch(error => {
     measurementFontPromise = null;
     throw error;
   });
-  return measurementFontPromise;
+  const regular = await measurementFontPromise;
+  if (!missingNavmcGlyph(regular, text)) return regular;
+  measurementUnicodePromise ??= PDFDocument.create().then(embedNavmcUnicodeFont).catch(error => {
+    measurementUnicodePromise = null;
+    throw error;
+  });
+  const fallback = await measurementUnicodePromise;
+  assertNavmcFontText(fallback, text);
+  return fallback;
+}
+
+function printableText(data: Navmc11811Data): string {
+  return [data.lastName?.toUpperCase(), data.firstName?.toUpperCase(), data.middleName?.toUpperCase(),
+    data.edipi, data.box11?.toUpperCase(), data.remarksText, data.remarksTextRight, data.entryDate,
+    ...(data.signatureBlocks ?? []).flatMap(({ name, statement }) => [name, statement])].join('\n');
 }
 
 /**
@@ -432,11 +445,11 @@ function measurementFont(): Promise<PDFFont> {
  * columns are a single physical page — there is no continuation sheet; a
  * longer entry continues in the right column or on a second Page 11).
  */
-export async function computeNavmc11811Fit(data: Navmc11811Data, officialEdition = false): Promise<Navmc11811Fit> {
-  const font = await measurementFont();
-  assertInstalledFontText(font, data.remarksText ?? '');
-  assertInstalledFontText(font, data.remarksTextRight ?? '');
+export async function computeNavmc11811Fit(data: Navmc11811Data): Promise<Navmc11811Fit> {
+  return measurePage11Fit(data, await measurementFont(printableText(data)));
+}
 
+function measurePage11Fit(data: Navmc11811Data, font: PDFFont): Navmc11811Fit {
   const leftLines = data.remarksText
     ? wrapText(data.remarksText, FIELDS.remarks.maxWidth, font, FONT_SIZE).length
     : 0;
@@ -449,8 +462,8 @@ export async function computeNavmc11811Fit(data: Navmc11811Data, officialEdition
 
   // The entry date uses one line plus a gap when it follows remarks.
   const sigInRight = !!data.remarksTextRight;
-  const dateOnRight = officialEdition && sigInRight && !data.remarksText;
-  const leftDateLines = data.entryDate && !dateOnRight ? (data.remarksText ? 2 : Number(officialEdition)) : 0;
+  const dateOnRight = sigInRight && !data.remarksText;
+  const leftDateLines = data.entryDate && !dateOnRight ? (data.remarksText ? 2 : 1) : 0;
   const rightDateLines = data.entryDate && dateOnRight ? 2 : 0;
   const sigLines = signatureBlockLineCount(
     data.signatureBlocks ?? [],
@@ -478,11 +491,14 @@ export async function computeNavmc11811Fit(data: Navmc11811Data, officialEdition
   };
 }
 
-export async function assertNavmc11811Fits(data: Navmc11811Data, officialEdition = false): Promise<void> {
-  const fit = await computeNavmc11811Fit(data, officialEdition);
+function assertPage11Fit(fit: Navmc11811Fit): void {
   if (Object.values(fit).some(column => column.truncated > 0 || column.spillover > 0)) {
     throw new Error('Shorten the remarks or continue on another Page 11 before downloading.');
   }
+}
+
+export async function assertNavmc11811Fits(data: Navmc11811Data): Promise<void> {
+  assertPage11Fit(await computeNavmc11811Fit(data));
 }
 
 /**

@@ -99,6 +99,28 @@ it('preserves a Unicode addressee in the editable PDF and prevents an empty prin
   await expect(fillOfficialPdf(profile, forms, original, 'printable')).rejects.toThrow('editable PDF');
 });
 
+it('prints a Vietnamese name in an official field and keeps the editable value', async () => {
+  const forms = createBlankSession('navmc_10274').forms!;
+  forms.navmc10274!.from = 'Nguyễn'.normalize('NFD');
+  forms.navmc10274!.signatureBlocks = [{ name: 'H. Nguyễn', statement: 'Acknowledged.', style: 'digital' }];
+  const editable = await PDFDocument.load(await fillOfficialPdf(profile, forms, original));
+  expect(editable.getForm().getTextField(fieldName('NameFrom')).getText()).toBe('Nguyễn');
+  const printable = await fillOfficialPdf(profile, forms, original, 'printable');
+  const text = visibleText(printable).normalize();
+  expect(text).toContain('H. Nguyễn');
+  expect(text.split('Nguyễn')).toHaveLength(3);
+});
+
+it('rejects overflowing official fields before filling, without clipping the two-line control', async () => {
+  const forms = createBlankSession('navmc_10274').forms!;
+  forms.navmc10274!.from = 'First row\nSecond row';
+  expect(visibleText(await fillOfficialPdf(profile, forms, original, 'printable'))).toContain('Second row');
+  forms.navmc10274!.from += '\nThird row';
+  for (const mode of ['editable', 'printable'] as const) {
+    await expect(fillOfficialPdf(profile, forms, original, mode)).rejects.toThrow('From does not fit its field');
+  }
+});
+
 it('keeps a signature-only field inside block 12', async () => {
   const forms = createBlankSession('navmc_10274').forms!;
   forms.navmc10274!.signatureBlocks = [{ name: 'Training Signer', statement: '', style: 'digital' }];

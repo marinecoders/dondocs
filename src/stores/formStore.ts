@@ -303,23 +303,20 @@ On 15 Jan 25, failed to meet PFT standards per MCO 6100.13A. Scores: Pull-ups: 2
 
 Prior counseling: 15 Jul 24, 01 Sep 24, 01 Nov 24. Assigned to Remedial PT Program. Must achieve passing score within 90 days or face admin sep processing.
 
-Acknowledged receipt of NAVMC 10274 dtd 15 Jan 25.
-
-//S//
-J. A. SMITH, SSgt, USMC`,
+Acknowledged receipt of NAVMC 10274 dtd 15 Jan 25.`,
   remarksTextRight: '',
-  entryDate: formatMilitaryDate(new Date()),
+  entryDate: '{{COUNSELING_DATE}}',
   box11: '01',
   // This synthetic adverse entry uses the acknowledgment-based wording from
   // the IRAM §4006.2e sample and records the example Marine's election.
   signatureBlocks: [
-    { statement: '', name: 'J. A. SMITH', style: 'typed' },
+    { statement: '', name: '{{UNIT_COMMANDER_NAME}}', style: 'typed' },
     {
       statement: 'I have been counseled this date and understand this entry. '
         + 'I was advised that I may submit a written rebuttal within 5 working days after acknowledging this entry. '
         + 'Any rebuttal I submit will be filed on the document side of my service record. '
         + 'I choose not to submit a rebuttal.',
-      name: 'J. M. DOE',
+      name: '{{COUNSELED_MARINE_NAME}}',
       style: 'typed',
     },
   ],
