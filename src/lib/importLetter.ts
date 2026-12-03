@@ -1,6 +1,6 @@
 import { createBlankSession, referenceLetterAt } from '@/stores/documentStore';
 import { readFileAsArrayBuffer, arrayBufferToUint8Array } from '@/lib/encoding';
-import { extractPdfLetterText } from '@/lib/pdfText';
+import { extractPdfLetterText, type PdfLetterPage } from '@/lib/pdfText';
 import { parseNavalLetter, type ParsedLetter } from '@/lib/parseNavalLetter';
 import { detectDocumentType, type DocTypeDetection } from '@/lib/detectDocumentType';
 import { detectClassification, type ClassificationDetection } from '@/lib/detectClassification';
@@ -12,6 +12,7 @@ import type { DocumentData } from '@/types/document';
 import { freshParagraphs } from './paragraphIdentity';
 import { isEndorsement } from './endorsement';
 import { referenceLetterIndex } from './referenceLetters';
+import { readPdfAgreement, readPdfRecipientLists, type PdfAgreement } from './pdfLetterLayout';
 
 export { isDocxFile, isLegacyDocFile, detectImportFormat, type ImportFormat } from '@/lib/importFormat';
 
@@ -21,6 +22,7 @@ export interface ParsedImport {
   detection: DocTypeDetection;
   classification: ClassificationDetection;
   word?: WordImport;
+  pdfAgreement?: Pick<PdfAgreement, 'fields' | 'unresolved'>;
 }
 
 /**
@@ -30,7 +32,7 @@ export interface ParsedImport {
  * header/footer, which the body-only DOCX read can't see, so it is pulled
  * separately. PDF import separates recognized page footers for the same reason.
  */
-async function extractLetterText(file: File, signal?: AbortSignal): Promise<{ body: string; markings: string; word?: WordImport }> {
+async function extractLetterText(file: File, signal?: AbortSignal): Promise<{ body: string; markings: string; word?: WordImport; pages?: PdfLetterPage[] }> {
   if (isDocxFile(file) && file.size > WORD_IMPORT_LIMITS.compressedBytes) throw new Error('Word files must be smaller than 20 MB.');
   signal?.throwIfAborted();
   const buffer = await readFileAsArrayBuffer(file);
@@ -54,11 +56,25 @@ async function extractLetterText(file: File, signal?: AbortSignal): Promise<{ bo
  * header/footer markings (where the DOCX banner lives).
  */
 export async function parseLetterFile(file: File, signal?: AbortSignal): Promise<ParsedImport> {
-  const { body, markings, word } = await extractLetterText(file, signal);
+  const { body, markings, word, pages } = await extractLetterText(file, signal);
   const result = parseLetterText(body, markings);
   if (word) {
     result.word = word;
     result.parsed = parsedWordFields(word);
+  } else if (pages) {
+    if (result.detection.docType === 'moa' || result.detection.docType === 'mou') {
+      const { body: agreementBody, fields, unresolved } = readPdfAgreement(pages);
+      result.pdfAgreement = { fields, unresolved };
+      if (agreementBody !== undefined) result.parsed = parseNavalLetter(agreementBody);
+      result.parsed.agreementFields = fields;
+      delete result.parsed.ssic;
+      delete result.parsed.serial;
+      delete result.parsed.date;
+      delete result.parsed.signature;
+    }
+    const { copyTos, distributions } = readPdfRecipientLists(pages);
+    if (copyTos.length) result.parsed.copyTos = copyTos;
+    if (distributions.length) result.parsed.distributions = distributions;
   }
   return result;
 }
@@ -108,6 +124,9 @@ export function parsedLetterSession(
   if (parsed.to) formData.to = parsed.to;
   if (parsed.via) formData.via = parsed.via;
   if (parsed.subject) formData.subject = parsed.subject;
+  if (parsed.agreementFields && (docType === 'moa' || docType === 'mou')) {
+    Object.assign(formData, parsed.agreementFields, { moaSubject: parsed.subject ?? '', officeCode: '' });
+  }
   const firstReference = parsed.referenceLabels?.[0];
   if (isEndorsement(docType) && firstReference && referenceLetterIndex(firstReference) !== undefined) {
     formData.startingReferenceLetter = firstReference;

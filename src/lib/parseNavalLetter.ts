@@ -13,6 +13,7 @@
 import type { PortionMarking } from '@/types/document';
 import { referenceLetterAt, referenceLetterIndex } from './referenceLetters';
 import { readRecipientListHeading } from './recipientListHeading';
+import type { PdfAgreement } from './pdfLetterLayout';
 
 export interface ParsedLetter {
   /** Action addressees in the trailing Distribution list. */
@@ -39,6 +40,7 @@ export interface ParsedLetter {
   copyTos: string[];
   paragraphs: { text: string; level: number; portionMarking?: PortionMarking }[];
   signature?: { first: string; middle: string; last: string };
+  agreementFields?: PdfAgreement['fields'];
 }
 
 // The labels that open a header field. Longer/aliased spellings first so
