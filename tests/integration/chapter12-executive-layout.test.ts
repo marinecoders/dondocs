@@ -45,6 +45,26 @@ async function printWord(zip: JSZip) {
 }
 
 describe.skipIf(!toolsAvailable)('Chapter 12 executive layouts', () => {
+  it('keeps the complete Action Memo signer in a single non-splitting Word row in both exporters', async () => {
+    const input = {
+      docType: 'action_memorandum', subject: 'SIGNER BLOCK', to: 'Training Office', from: 'Review Office',
+      paragraphs: [{ text: 'Synthetic training memo.' }],
+      signature: { first: 'Casey', last: 'Signer', rank: 'Colonel', title: 'Training Director' },
+    };
+    const [browser, companion] = await Promise.all([
+      wordPackage(toStore(input)),
+      renderDocx(input).then(bytes => JSZip.loadAsync(bytes)),
+    ]);
+    for (const zip of [browser, companion]) {
+      const xml = await documentXml(zip);
+      const rows = [...xml.matchAll(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g)];
+      const row = rows.find(match => match[0].includes('DonDocsActionSignature'))?.[0];
+      expect(row).toMatch(/<w:trPr><w:cantSplit\/>/);
+      expect(row).toMatch(/Casey SIGNER[\s\S]*Colonel[\s\S]*Training Director/);
+      expect(row?.match(/<w:br\s*\/>/g)).toHaveLength(2);
+    }
+  });
+
   it('keeps an unsigned Companion letter undated and starts the close at the center', async () => {
     const input = {
       docType: 'executive_correspondence',

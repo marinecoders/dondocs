@@ -35,7 +35,7 @@ export function applyMemoAddressIndents(xml: string): string {
 }
 
 export function applyHeadquartersParagraphProperties(xml: string): string {
-  return xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+  const adjusted = xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
     const distribution = paragraph.match(/w:name="DonDocsMemoDistribution([HKL])\d+"/)?.[1];
     const doubleSpace = paragraph.includes('w:name="DonDocsMemoDoubleSpace"');
     if (!distribution && !doubleSpace) return paragraph;
@@ -47,6 +47,12 @@ export function applyHeadquartersParagraphProperties(xml: string): string {
         `<w:pPr>${keep}${props.replace(distribution ? /<w:(?:keepNext|keepLines|spacing|ind)\b[^>]*\/>/g : /<w:spacing\b[^>]*\/>/g, '')}${spacing}${indent}</w:pPr>`);
     }
     return paragraph.replace(/(<w:p(?:\s[^>]*)?>)(?:<w:pPr\s*\/>)?/, `$1<w:pPr>${keep}${spacing}${indent}</w:pPr>`);
+  });
+  return adjusted.replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, row => {
+    if (!row.includes('w:name="DonDocsActionSignature"')) return row;
+    if (/<w:cantSplit\b/.test(row)) return row.replace(/<w:cantSplit\b[^>]*\/>/, '<w:cantSplit/>');
+    if (row.includes('<w:trPr>')) return row.replace('<w:trPr>', '<w:trPr><w:cantSplit/>');
+    return row.replace(/(<w:tr(?:\s[^>]*)?>)(?:<w:trPr\s*\/>)?/, '$1<w:trPr><w:cantSplit/></w:trPr>');
   });
 }
 

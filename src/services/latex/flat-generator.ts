@@ -312,6 +312,7 @@ function buildPreamble(data: Partial<DocumentData>, docType: string): string {
 \\AtBeginDocument{%
 \\providecommand{\\dondocstitleletterhead}{}%
 \\providecommand{\\dondocsaddressbreak}{\\newline}%
+\\providecommand{\\dondocsactionsignature}{}%
 \\providecommand{\\dondocssenderwidth}[1]{}%
 \\providecommand{\\dondocsreplycaption}[1]{{\\fontsize{5pt}{6pt}\\selectfont IN REPLY REFER TO}}%
 \\providecommand{\\dondocshangindent}[1]{}%
@@ -925,13 +926,18 @@ function buildSignature(data: Partial<DocumentData>, config: DocTypeConfig, docT
   const authority = signatureAuthorityLine(data, supportsActingSignature(docType));
   if (authority) sigRows.push(escapeTabular(authority));
 
-  const rows = sigRows.map(r => ` & ${r} \\\\`).join('\n');
+  // Keep all of an Action Memo signer’s lines in one movable Word row.
+  const actionMemo = docType === 'action_memorandum';
+  const rows = actionMemo
+    ? ` & \\dondocsactionsignature{}${sigRows.filter(Boolean).join('\\dondocsaddressbreak{}')} \\\\`
+    : sigRows.map(row => ` & ${row} \\\\`).join('\n');
+  const columns = actionMemo ? '@{}X@{}X@{}' : '@{}X@{}l@{}';
 
   const sigSpacing = config.signatureSpacing || '48pt';
 
   return `\\vspace{${sigSpacing}}
 \\noindent
-\\begin{tabularx}{\\textwidth}{@{}X@{}l@{}}
+\\begin{tabularx}{\\textwidth}{${columns}}
 ${rows}
 \\end{tabularx}
 
