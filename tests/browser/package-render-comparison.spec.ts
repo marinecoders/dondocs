@@ -1,4 +1,4 @@
-import { openPackagePreparation, packageSection, choosePackageById, preparePackageExport, packageTool, downloadPackageExport, importPackage as importWorkspacePackage } from './_helpers/packageWorkspace';
+import { openPackageWorkspace, openPackageDisclosure, packageSection, choosePackageById, preparePackageExport, downloadPackageExport, importPackage as importWorkspacePackage } from './_helpers/packageWorkspace';
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -16,13 +16,10 @@ async function appearance(context: BrowserContext, theme: string) {
     localStorage.setItem("dondocs_ui", JSON.stringify({ version: 1, state: { theme: value, editorLayout: "focused" } }));
   }, theme);
 }
-async function packages(page: Page) {
-  return openPackagePreparation(page);
-}
 async function importPackage(page: Page, bytes: Buffer) {
-  const modal = await packages(page);
+  const modal = await openPackageWorkspace(page);
   await importWorkspacePackage(modal, { name: "synthetic.dondocs-package.json", mimeType: "application/json", buffer: bytes });
-  await packageSection(modal, 'Delivery', true);
+  await packageSection(modal, 'Delivery');
   await expect(modal).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
   await expect(modal.getByRole("button", { name: "Prepare PDF", exact: true })).toBeVisible();
   return modal;
@@ -33,15 +30,20 @@ async function approve(page: Page, button: string) {
   await modal.getByRole("button", { name: button, exact: true }).click();
 }
 async function download(page: Page, prepare: string, deliver: string) {
-  return downloadPackageExport(page, page.getByRole('dialog', { name: 'Action packages', exact: true }), prepare, deliver);
+  return downloadPackageExport(page, page.getByRole('dialog', { name: 'Action packages', exact: true }), prepare, deliver, false);
+}
+async function comparisonOptions(modal: Locator) {
+  await packageSection(modal, 'Delivery');
+  return openPackageDisclosure(modal, 'Other export options');
 }
 async function compare(page: Page) {
   const modal = page.getByRole("dialog", { name: "Action packages", exact: true });
-  await modal.getByRole("button", { name: "Review PDF comparison", exact: true }).click();
+  const options = await comparisonOptions(modal);
+  await options.getByRole("button", { name: "Review PDF comparison", exact: true }).click();
   await expect(modal).toHaveAttribute("aria-busy", "false", { timeout: 90_000 });
   await expect(modal.getByRole('button', { name: 'Compare reviewed retained PDFs', exact: true })).toBeEnabled();
   await approve(page, "Compare reviewed retained PDFs");
-  const result = await packageTool(modal, "Retained PDF comparison");
+  const result = modal.getByRole("region", { name: "Retained PDF comparison", exact: true });
   await expect(result).toBeVisible({ timeout: 60_000 });
   return result;
 }
@@ -52,7 +54,7 @@ async function comparisonMetrics(result: Locator, layout: 'Match' | 'Different')
   }
 }
 async function assemble(page: Page, modal: Locator) {
-  await preparePackageExport(modal, 'pdf');
+  await preparePackageExport(modal, 'pdf', false);
   await expect(modal.getByRole('button', { name: 'Download PDF', exact: true })).toBeEnabled();
   await approve(page, 'Download PDF');
   await expect(modal.getByRole('status').filter({ hasText: /^PDF downloaded\./ }))
@@ -75,6 +77,7 @@ for (const theme of ["light", "dark", "classic"]) test(`v1.3.98 saved inputs re-
   await assemble(page, modal);
   const result = await compare(page);
   await expect(result.getByText("Unavailable for a legacy output", { exact: true })).toBeVisible();
+  // The current letter places the From block one line above the v1.3.98 position.
   await comparisonMetrics(result, 'Different');
   await expect(result).toContainText("do not establish visual equivalence");
   const observedComparison = await result.innerText();
@@ -89,7 +92,7 @@ for (const theme of ["light", "dark", "classic"]) test(`v1.3.98 saved inputs re-
   expect(revision.outputs[1].provenance.applicationVersion).not.toBe("1.3.98");
   await info.attach("cross-release-receipt", { body: JSON.stringify({ baseline: receipt.sourceHead, currentVersion: revision.outputs[1].provenance.applicationVersion, beforeSha: oldOutput.asset.sha256, afterSha: revision.outputs[1].asset.sha256, observed: observedComparison }, null, 2), contentType: "application/json" });
   await page.reload();
-  modal = await packages(page);
+  modal = await openPackageWorkspace(page);
   await choosePackageById(modal, packet.package.id);
   await compare(page);
   const fresh = await browser.newContext({ baseURL, serviceWorkers: "block" });
@@ -104,8 +107,9 @@ for (const theme of ["light", "dark", "classic"]) test(`v1.3.98 saved inputs re-
     expect(sha(resource(restored, originalAsset.id))).toBe(receipt.originalSha256);
     expect(sha(await download(other, "Download retained PDF", "Download reviewed retained PDF"))).toBe(revision.outputs[1].asset.sha256);
     await assemble(other, imported);
-    await imported.getByLabel('Earlier retained PDF').selectOption({ index: 1 });
-    await imported.getByLabel('Later retained PDF').selectOption({ index: 2 });
+    const options = await comparisonOptions(imported);
+    await options.getByLabel('Earlier retained PDF').selectOption({ index: 1 });
+    await options.getByLabel('Later retained PDF').selectOption({ index: 2 });
     await comparisonMetrics(await compare(other), 'Match');
     await info.attach("restored-comparison", { body: await other.screenshot({ fullPage: true }), contentType: "image/png" });
   } finally { await fresh.close(); }
