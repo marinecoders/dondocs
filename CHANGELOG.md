@@ -7,6 +7,13 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.431]
+
+### Fixed
+
+- Recover continued and wrapped recipient lists and accented text from imported PDFs.
+- Restore party identifiers and signers when importing agreements and flag ambiguous fields for review.
+
 ## [1.3.430]
 
 ### Fixed

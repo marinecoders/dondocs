@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { itemsToLines, type PositionedItem } from '@/lib/pdfText';
+import { itemsToLines, joinPdfLetterFragments, type PositionedItem } from '@/lib/pdfText';
 
 // pdf.js hands back positioned fragments; itemsToLines regroups them into
 // lines. Model fragments as {str, x, y, height}; PDF Y grows upward, so a
@@ -9,6 +9,14 @@ const item = (str: string, x: number, y: number, height = 10): PositionedItem =>
   x,
   y,
   height,
+});
+
+it('composes overlapping spacing accents only when their PDF position supports it', () => {
+  const fragment = (str: string, x: number, width: number) => ({ ...item(str, x, 700), width });
+  expect(joinPdfLetterFragments([
+    fragment('Ren´', 72, 22), fragment('ee and Z¨', 89, 46), fragment('urich', 130, 23),
+  ])).toBe('Renée and Zürich');
+  expect(joinPdfLetterFragments([fragment('caf´', 72, 22), fragment('e – Café', 94, 42)])).toBe('caf´e – Café');
 });
 
 describe('itemsToLines', () => {

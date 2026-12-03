@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import { Fragment, lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
 import { ClipboardPaste, FileUp, Loader2, AlertTriangle, FileText, Info, ShieldAlert } from 'lucide-react';
 import {
   Dialog,
@@ -339,6 +339,15 @@ function ReviewBody({
         <Row label="Native text proposals" value={tracked?.detected ? String(tracked.proposals) : undefined} />
         <Row label="Body images" value={result.word?.blocks.filter(block => block.paragraph.figure).length} />
         <Row label="Signature" value={sig} />
+        {result.pdfAgreement && (['senior', 'junior'] as const).map(party => {
+          const fields = result.pdfAgreement!.fields;
+          const label = party === 'senior' ? 'Senior' : 'Junior';
+          return <Fragment key={party}>
+            <Row label={`${label} party`} value={fields[`${party}CommandName`]} />
+            <Row label={`${label} sender symbols`} value={[fields[`${party}SSIC`], fields[`${party}Serial`], fields[`${party}Date`]].filter(Boolean).join(' · ')} />
+            <Row label={`${label} signer`} value={[fields[`${party}SigName`], fields[`${party}SigRank`], fields[`${party}SigTitle`]].filter(Boolean).join(' · ')} />
+          </Fragment>;
+        })}
         <Row
           label="Classification"
           value={classification.found ? CLASSIFICATION_LABELS[classification.classLevel] : undefined}
@@ -350,6 +359,13 @@ function ReviewBody({
       {result.word && <div className="space-y-2 text-sm"><p>The original Word file is retained with this draft. Supported text, rectangular tables and embedded PNG/JPEG images become editable native content. Review the layout before sending.</p>
         {wordNotices.length > 0 && <ul className="list-disc space-y-1 pl-5" aria-label="Word import notices">{wordNotices.map(notice => <li key={notice}>{notice}</li>)}</ul>}
       </div>}
+
+      {!!result.pdfAgreement?.unresolved.length && (
+        <div role="alert" className="space-y-1 text-sm text-warning">
+          <p>Check these agreement fields against the source before importing.</p>
+          <ul className="list-disc pl-5">{result.pdfAgreement.unresolved.map((line, index) => <li key={index}>{line}</li>)}</ul>
+        </div>
+      )}
 
       {parsed.paragraphs.length === 0 && !result.word?.blocks.length && (
         <p role="alert" className="flex items-start gap-1.5 text-sm text-warning">
