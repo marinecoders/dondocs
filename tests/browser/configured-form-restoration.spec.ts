@@ -1,3 +1,4 @@
+import { permanentlyDeleteTrashedDocument } from '../_helpers/permanentlyDeleteTrashedDocument';
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { createHash } from 'node:crypto';
@@ -120,13 +121,7 @@ for (const theme of ['light', 'dark', 'classic']) for (const mode of ['draft', '
     const drawer = page.getByRole('dialog', { name: 'Documents', exact: true });
     if (await drawer.isVisible()) await expect(drawer.getByRole('button', { name: 'Trash', exact: true })).toBeFocused();
     await workspace(page, 'Trash');const trash = page.getByRole('dialog', { name: 'Trash', exact: true });
-    await expect(drawer).toBeHidden();
-    await expect.poll(() => trash.evaluate(root => root.contains(document.activeElement))).toBe(true);
-    await expect(trash.getByText('Loading packages…', { exact: true })).toBeHidden();
-    const deletion = trash.getByRole('button', { name: 'Delete permanently', exact: true });
-    if (info.project.use.hasTouch) await deletion.tap();
-    else await deletion.click();
-    await page.getByRole('alertdialog', { name: 'Permanently delete this document?', exact: true }).getByRole('button', { name: 'Delete permanently', exact: true }).click();
+    await permanentlyDeleteTrashedDocument(trash);
     await expect(trash.getByText('Trash is empty.', { exact: true })).toBeVisible();
     const fresh = await browser.newContext({ viewport: page.viewportSize()!, userAgent: await page.evaluate(() => navigator.userAgent),
       isMobile: !!info.project.use.isMobile, hasTouch: !!info.project.use.hasTouch, serviceWorkers: 'allow' });

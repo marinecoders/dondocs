@@ -263,6 +263,13 @@ test(`a real DonDocs ${department} Word export round trips without duplicating l
   });
   const archive = await JSZip.loadAsync(word, { checkCRC32: true });
   const document = new DOMParser().parseFromString(await archive.file('word/document.xml')!.async('string'), 'text/xml');
+  const layoutTables = Array.from(document.getElementsByTagNameNS(WORD_NS, 'tbl'), table => table.textContent);
+  expect(layoutTables).toEqual([
+    expect.stringContaining('Ser S-3/0123'),
+    expect.stringContaining('From:'),
+    expect.stringContaining('REFERENCE0'),
+    expect.stringContaining('J. A. DOE'),
+  ]);
   const relationshipNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const headerReference = Array.from(document.getElementsByTagNameNS(WORD_NS, 'headerReference'))
     .find(reference => reference.getAttributeNS(WORD_NS, 'type') === 'first');
@@ -274,13 +281,15 @@ test(`a real DonDocs ${department} Word export round trips without duplicating l
   const headerPath = new URL(headerTarget!.getAttribute('Target')!, 'https://docx.invalid/word/').pathname.slice(1);
   const header = new DOMParser().parseFromString(await archive.file(headerPath)!.async('string'), 'text/xml');
   // The five native layout tables remain; no second set of gridded body copies.
-  expect(document.getElementsByTagNameNS(WORD_NS, 'tbl').length).toBe(4);
   expect(header.getElementsByTagNameNS(WORD_NS, 'tbl').length).toBe(1);
   const text = Array.from(document.getElementsByTagNameNS(WORD_NS, 't')).map(node => node.textContent ?? '').join(' ');
   expect(text.match(/WORD LAYOUT QUALIFICATION/g)).toHaveLength(1);
   expect(text.match(/REFERENCE0\b/g)).toHaveLength(1);
   expect(text.match(/J\. A\. DOE/g)).toHaveLength(1);
-  expect(header.documentElement?.textContent).toContain(department === 'navy' ? 'DEPARTMENT OF THE NAVY' : 'UNITED STATES MARINE CORPS');
+  const departmentTitle = department === 'navy' ? 'DEPARTMENT OF THE NAVY' : 'UNITED STATES MARINE CORPS';
+  const headerText = Array.from(header.getElementsByTagNameNS(WORD_NS, 't'), node => node.textContent ?? '').join(' ');
+  expect(headerText).toContain(departmentTitle);
+  expect(text).not.toContain(departmentTitle);
   if (department === 'navy') {
     expect(text.match(/COPYTO-TRAINING-RECIPIENT/g)).toHaveLength(1);
     expect(text.match(/DISTRIBUTION-TRAINING-RECIPIENT/g)).toHaveLength(1);
@@ -293,7 +302,7 @@ test(`a real DonDocs ${department} Word export round trips without duplicating l
   expect(delivered.match(/J\.\s*A\.\s*DOE/g)).toHaveLength(1);
   for (const value of ['DEPTH0', 'DEPTH4', 'DEPTH5', 'BODY13', 'Commanding Officer, 1st Battalion', '15 Jan 26']) expect(delivered).toContain(value);
   expect(delivered).not.toContain('__1__');
-  expect(delivered).toContain(department === 'navy' ? 'DEPARTMENT OF THE NAVY' : 'UNITED STATES MARINE CORPS');
+  expect(delivered).toContain(departmentTitle);
   if (department === 'navy') {
     expect(delivered.match(/COPYTO-TRAINING-RECIPIENT/g)).toHaveLength(1);
     expect(delivered.match(/DISTRIBUTION-TRAINING-RECIPIENT/g)).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { permanentlyDeleteTrashedDocument } from '../_helpers/permanentlyDeleteTrashedDocument';
 import { prepareOfflineApp } from '../_helpers/prepareOfflineApp';
 import { test, expect, type Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -236,8 +237,7 @@ test('configured batches preserve exact templates through interruption, source d
   await page.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();
   await workspaceAction(page, 'Trash');
   const trash = page.getByRole('dialog', { name: 'Trash', exact: true });
-  await trash.getByRole('button', { name: 'Delete permanently', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Permanently delete this document?', exact: true }).getByRole('button', { name: 'Delete permanently', exact: true }).click();
+  await permanentlyDeleteTrashedDocument(trash);
   await expect(trash.getByText('Trash is empty.', { exact: true })).toBeVisible();
   await trash.getByRole('button', { name: 'Close', exact: true }).click();
   // Warm the ordinary correspondence preview created after source deletion.
