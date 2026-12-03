@@ -79,6 +79,11 @@ export function AppendedEndorsementsEditor() {
     {formData.appendEndorsement && <div className="space-y-4 ml-6">
       <section aria-label="First endorsement" className="space-y-3">
         <h4 className="text-sm font-medium">FIRST ENDORSEMENT</h4>
+        <div className="flex items-center gap-2">
+          <Checkbox id="appendEndorsementOnNewPage" checked={!!formData.appendEndorsementOnNewPage}
+            onCheckedChange={checked => setField('appendEndorsementOnNewPage', checked === true)} />
+          <Label htmlFor="appendEndorsementOnNewPage">Start the first endorsement on a new page</Label>
+        </div>
         <EndorsementFields id={FIRST_ENDORSEMENT_EDITOR_ID} label="First endorsement" value={formData} update={setField}
           from={formData.from} to={formData.to} />
       </section>

@@ -657,6 +657,7 @@ ${byDirectionTex}
 ${nameOnlyTitleTex}
 
 ${appendedEndorsementTex ? `\\setAppendedEndorsementBasicLetter{${escapeLatex(composeBasicLetterId(store))}}` : ''}
+${appendedEndorsementTex && data.appendEndorsementOnNewPage ? '\\def\\AckFirstOnNewPage{}' : ''}
 ${appendedEndorsementTex}
 
 ${signatureConfigTex}

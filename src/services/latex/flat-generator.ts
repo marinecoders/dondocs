@@ -46,6 +46,7 @@ import { assertAppendedEndorsementsAddressed, resolveAppendedEndorsements } from
 import { splitAddressForLetterhead } from '@/lib/unitAddress';
 import { formatViaLines } from '@/lib/viaLines';
 import { actionAddresseeLines, routeActionAddressees } from '@/lib/actionAddressees';
+import { wordCopyToPageTypes } from '@/lib/correspondencePageBreaks';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
 import { documentDistributionStatement } from './distributionStatement';
 import { safeUrl } from '@/lib/url-safety';
@@ -833,6 +834,7 @@ function buildAppendedEndorsement(store: DocumentStore): string {
     .join('');
 
   const signer = ack.signer;
+  const onNewPage = ack.ordinal !== 'FIRST' || store.formData.appendEndorsementOnNewPage;
 
   // Ch 9 para 2.1a: the endorsement line sits below the date line, which the
   // same-page omission list does not cover (Fig 9-1 shows it). Serial is
@@ -850,11 +852,11 @@ function buildAppendedEndorsement(store: DocumentStore): string {
     .map((row) => ` & ${escapeTabular(row)} \\\\`)
     .join('\n');
 
-  return `${ack.ordinal !== 'FIRST' ? `\\newpage\n\n${buildLetterhead(store.formData, documentOutputConfig(store.docType, store.documentMode), store.docType)}\n` : '\\vspace{24pt}\n\n\\dondocsackstart\n'}
-\\noindent
+  return `${onNewPage ? `\\newpage\n\n${buildLetterhead(store.formData, documentOutputConfig(store.docType, store.documentMode), store.docType)}\n` : '\\vspace{24pt}\n\n\\dondocsackstart\n'}
+${onNewPage ? '' : `\\noindent
 \\rule{\\textwidth}{0.5pt}
 
-\\vspace{12pt}
+`}\\vspace{12pt}
 \\noindent
 \\begin{tabularx}{\\textwidth}{@{}Xr@{}}
 ${dateRows}
@@ -1119,9 +1121,12 @@ ${lines}
 `;
 }
 
-function buildCopyTo(copyTos: CopyTo[]): string {
+function buildCopyTo(copyTos: CopyTo[], newPage = false): string {
   if (copyTos.length === 0) return '';
-  return marginBlock('CopyTo', 'Copy to:', copyTos.map(row => row.text));
+  const recipients = copyTos.map(row => row.text);
+  if (!newPage || !recipients.some(text => text.trim())) return marginBlock('CopyTo', 'Copy to:', recipients);
+  return '\\vspace{12pt}\n\\noindent Copy to: (see next page)\\par\n\n\\newpage\n\n'
+    + marginBlock('CopyTo', "Copy to: (Cont'd)", recipients.filter(text => text.trim()));
 }
 
 function buildDistribution(distributions: Distribution[]): string {
@@ -1502,7 +1507,7 @@ function buildStandardLayout(store: DocumentStore, config: DocTypeConfig): strin
   // "Copy to:" block last on the sheet, below the endorsement.
   content += buildAppendedEndorsement(store);
   content += buildDistribution(store.distributions);
-  content += buildCopyTo(store.copyTos);
+  content += buildCopyTo(store.copyTos, store.referenceLinkTarget === 'docx' && wordCopyToPageTypes.has(store.docType) && data.wordCopyToNewPage);
 
   return content;
 }

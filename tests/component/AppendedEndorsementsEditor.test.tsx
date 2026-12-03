@@ -46,9 +46,9 @@ describe('attached endorsements', () => {
     const user = userEvent.setup();
     render(<AppendedEndorsementsEditor />);
     await user.click(screen.getByRole('button', { name: 'Add another endorsement' }));
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('checkbox', { name: 'Add an acknowledgement endorsement' }));
     expect(screen.queryByRole('region', { name: 'New endorsement' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('checkbox', { name: 'Add an acknowledgement endorsement' }));
     expect(screen.getByRole('region', { name: 'New endorsement' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'First endorsement' })).getByLabelText('Endorsement text')).toHaveValue('Original acknowledgement.');
   });

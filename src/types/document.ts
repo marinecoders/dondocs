@@ -323,6 +323,8 @@ export interface DocumentData {
   // signer rather than reusing the letter's. Addressees default to inverting
   // the letter. See src/lib/appendedEndorsement.ts.
   appendEndorsement?: boolean;
+  appendEndorsementOnNewPage?: boolean;
+  wordCopyToNewPage?: boolean;
   additionalEndorsements?: AdditionalEndorsement[];
   endorsementFrom?: string;
   endorsementTo?: string;
