@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.430]
+
+### Added
+
+- Add the developmental counseling worksheet and optional prior record and acknowledgment.
+
 ## [1.3.429]
 
 ### Fixed

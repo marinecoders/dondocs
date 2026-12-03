@@ -13,6 +13,9 @@ interface ActionListing {
 }
 
 const actions = [
+  { id: 'developmental-counseling', build: async () => (await import('./recipes/developmentalCounseling')).developmentalCounseling(),
+    name: 'Developmental counseling', startLabel: 'Start developmental counseling', startWithDocuments: true, kind: 'Forms-led',
+    description: 'Record the discussion, agreed targets and next session, with an optional prior record or signed acknowledgment.' },
   { id: 'conditional-release', build: async () => (await import('./recipes/conditionalRelease')).conditionalRelease(),
     name: 'Conditional release', startLabel: 'Start conditional release', startWithDocuments: true, kind: 'Letter-led',
     description: 'Prepare an active-duty Marine transfer request for MMSR-2 with DD Form 368, a naval letter and a command endorsement. Keep the decision and final return with the request.' },
