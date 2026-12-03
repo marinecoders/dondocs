@@ -422,6 +422,7 @@ export interface DocumentData {
   businessSeparateMailing?: string;
   businessAttention?: string;
   businessSubjectOnly?: boolean;
+  mfrFileCopy?: boolean;
   /** Ch 9 lets a same-page endorsement omit the subject when the whole page is
    *  photocopied. Omitting is the norm, so this is opt-in. */
   includeEndorsementSubject: boolean;
@@ -628,7 +629,7 @@ export const DOC_TYPE_CONFIG: Record<string, DocTypeConfig> = {
     compliance: DEFAULT_COMPLIANCE,
   },
   plain_paper_memorandum: {
-    letterhead: false, ssic: true, optionalSSIC: true, fromTo: true, via: false, memoHeader: true, signature: 'abbrev', uiMode: 'memo',
+    letterhead: false, ssic: true, optionalSSIC: true, fromTo: true, via: true, memoHeader: true, signature: 'abbrev', uiMode: 'memo',
     showSignatureRankTitle: false, signatureSpacing: '36pt', memoTitle: 'MEMORANDUM', topSpacing: '1in',
     regulations: { fontSize: '12pt', fontSizeOptions: ['10pt', '11pt', '12pt'], fontFamily: 'times', ref: 'Ch 10 ¶3' },
     compliance: DEFAULT_COMPLIANCE,

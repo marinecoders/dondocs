@@ -235,7 +235,8 @@ export function getPreviewHints({ docType, documentMode, formData, paragraphs, c
     if ((!isDirective(docType) && config.fromTo && !usesDistributionInsteadOfTo) || config.recipientAddress || docType === 'mf') {
       add('to', previewExamples.to, envelope ? 'Mailing address' : config.recipientAddress ? 'Recipient address' : 'To');
     }
-    const regularSubject = (!config.skipSubject || data.includeEndorsementSubject) && (config.uiMode !== 'business' || showExamples('addressing'));
+    const regularSubject = (!config.skipSubject || data.includeEndorsementSubject) && (config.uiMode !== 'business' || showExamples('addressing'))
+      && !(docType === 'mfr' && data.mfrFileCopy);
     if (envelope === 'subject' || envelope === 'standard' || !envelope && regularSubject) subject();
     add('date', dateExample, 'Date');
     if (docType === 'new_page_endorsement' || (docType === 'same_page_endorsement' && (data.includeEndorsementSubject || showExamples('basic')))) {

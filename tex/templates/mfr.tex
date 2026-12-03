@@ -36,10 +36,12 @@
 %=============================================================================
 
 \newcommand{\printAddressBlock}{%
-    \noindent
-    \begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
-        Subj:\hspace{3\fontdimen2\font} & \SubjectLine%
-    \end{tabular}%
+    \ifdefempty{\SubjectLine}{}{%
+        \noindent
+        \begin{tabular}[t]{@{}l@{}p{5.75in}@{}}%
+            Subj:\hspace{3\fontdimen2\font} & \SubjectLine%
+        \end{tabular}%
+    }%
     %
     % CUI block
     \ifCUIEnabled
