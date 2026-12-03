@@ -1,6 +1,6 @@
 /**
- * The Word export applies the same heading rule as the PDF: a period only when
- * text follows the heading.
+ * The Word export preserves authored heading punctuation and supplies a
+ * period where a run-in heading needs one before the following text.
  *
  * SECNAV M-5216.5 Ch 7 ¶13d covers the underline and the capitalization; the
  * manual's own 75 standalone headings supply the rest, 69 of them bare. The
@@ -38,7 +38,7 @@ function paragraphWith(texts: string[], needle: string): string {
 }
 
 describe.skipIf(!pandocAvailable)('DOCX paragraph heading punctuation', () => {
-  it('leaves a heading bare when it has no text, and keeps the period when it does', async () => {
+  it('preserves explicit punctuation and supplies a period for run-in headings', async () => {
     const store = buildBaseline('naval_letter');
     store.paragraphs = [
       { text: '', header: 'Format', level: 0 },
@@ -67,9 +67,8 @@ describe.skipIf(!pandocAvailable)('DOCX paragraph heading punctuation', () => {
       'a heading that introduces a sentence still keeps its period',
     ).toBe('2. General Rules. Body text follows this heading on the same line.');
 
-    // Authors type the period themselves; the generator supplies its own.
-    expect(paragraphWith(texts, 'Scope'), 'a period the author typed is not kept either').toBe(
-      '3. Scope',
+    expect(paragraphWith(texts, 'Scope'), 'the standalone heading retains its authored period').toBe(
+      '3. Scope.',
     );
     expect(paragraphWith(texts, 'Purpose'), 'and it never doubles up').toBe(
       '4. Purpose. The author typed the period.',
