@@ -63,6 +63,22 @@ describe.skipIf(!hasPandoc)('companion Word classification banners', () => {
       expect(await zip.file(`word/${part}.xml`)!.async('string')).toContain('<w:t>CUI</w:t>');
     }
   });
+
+  it('retains the entire supplied distribution statement and contact in the issued first-page footer', async () => {
+    const statement = 'DISTRIBUTION STATEMENT F: Further distribution only as directed by Training & Records Office (6 November 2026) or higher DoD authority.';
+    const bytes = await renderDocx({ docType: 'naval_letter', subject: 'DISTRIBUTION VERIFICATION',
+      classification: { level: 'cui', pocEmail: 'training@example.test', cui: { controlledBy: 'Training Command', category: 'CTI', distStatement: statement } },
+      paragraphs: [{ text: 'Synthetic body for the distribution statement check.' }],
+    });
+    const zip = await JSZip.loadAsync(bytes);
+    const first = await zip.file('word/footer1.xml')!.async('string');
+    expect(first).toContain(`<w:t xml:space="preserve">${statement.replace('&', '&amp;')}</w:t>`);
+    expect(first).toContain('POC: training@example.test');
+    for (const part of ['document', 'footer2']) {
+      const xml = await zip.file(`word/${part}.xml`)!.async('string');
+      expect(xml).not.toMatch(/DISTRIBUTION STATEMENT F|training@example\.test/);
+    }
+  });
 });
 
 it.each([renderPdf, renderDocx])('rejects unrecognized CUI controls before invoking the companion renderer', async render => {
