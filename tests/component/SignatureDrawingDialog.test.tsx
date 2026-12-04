@@ -61,18 +61,33 @@ it('ignores a secondary pointer without disturbing the current stroke', () => {
   expect(screen.getByRole('button', { name: 'Use signature' })).toBeEnabled();
 });
 
-it('shows the keyboard pen position before starting a stroke and hides it on blur', () => {
+it('keeps the focused pad blank until a drawing key is pressed and hides the cursor on blur', () => {
   render(<SignatureDrawingDialog open onOpenChange={vi.fn()} onUse={vi.fn()} />);
   const area = screen.getByRole('application', { name: 'Signature drawing area' });
   fireEvent.focus(area);
-  expect(area.querySelector('circle[stroke="#2563eb"]')).toHaveAttribute('cx', '400');
-  expect(area.querySelector('circle[stroke="#2563eb"]')).toHaveAttribute('fill', 'none');
+  expect(area.querySelector('circle')).toBeNull();
   fireEvent.keyDown(area, { key: 'ArrowRight' });
   expect(area.querySelector('circle[stroke="#2563eb"]')).toHaveAttribute('cx', '408');
+  expect(area.querySelector('circle[stroke="#2563eb"]')).toHaveAttribute('fill', 'none');
   fireEvent.keyDown(area, { key: ' ' });
   expect(area.querySelector('circle[stroke="#2563eb"]')).toHaveAttribute('fill', '#2563eb');
   fireEvent.blur(area);
   expect(area.querySelector('circle[stroke="#2563eb"]')).toBeNull();
+});
+
+it('hides the keyboard cursor when pointer drawing begins and reopens with a blank pad', () => {
+  const props = { onOpenChange: vi.fn(), onUse: vi.fn() };
+  const { rerender } = render(<SignatureDrawingDialog {...props} open />);
+  const area = screen.getByRole('application', { name: 'Signature drawing area' });
+  vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 800, height: 400 } as DOMRect);
+  Object.assign(area, { setPointerCapture: vi.fn() });
+  fireEvent.keyDown(area, { key: 'ArrowRight' });
+  expect(area.querySelector('circle[stroke="#2563eb"]')).toBeInTheDocument();
+  fireEvent.pointerDown(area, { pointerId: 1, button: 0, clientX: 40, clientY: 60 });
+  expect(area.querySelector('circle[stroke="#2563eb"]')).toBeNull();
+  rerender(<SignatureDrawingDialog {...props} open={false} />);
+  rerender(<SignatureDrawingDialog {...props} open />);
+  expect(screen.getByRole('application', { name: 'Signature drawing area' }).querySelector('circle')).toBeNull();
 });
 
 it('previews an isolated pen dot that is retained beside a valid signature', () => {
@@ -92,6 +107,20 @@ it('previews an isolated pen dot that is retained beside a valid signature', () 
   expect(area.querySelector('circle[fill="#000"]')).toBeInTheDocument();
   expect(area.querySelectorAll('polyline')).toHaveLength(1);
   expect(screen.getByRole('button', { name: 'Use signature' })).toBeEnabled();
+});
+
+it('restores focus for keyboard drawing after the user starts a pointer stroke', async () => {
+  render(<SignatureDrawingDialog open onOpenChange={vi.fn()} onUse={vi.fn()} />);
+  const area = screen.getByRole('application', { name: 'Signature drawing area' });
+  vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 800, height: 400 } as DOMRect);
+  Object.assign(area, { setPointerCapture: vi.fn() });
+  screen.getByRole('button', { name: 'Cancel' }).focus();
+  fireEvent.pointerDown(area, { pointerId: 1, button: 0, clientX: 40, clientY: 60 });
+  fireEvent.pointerUp(area, { pointerId: 1, button: 0, clientX: 140, clientY: 60 });
+  expect(area).toHaveFocus();
+  expect(area.querySelector('circle[stroke="#2563eb"]')).toBeNull();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(area.querySelector('circle[stroke="#2563eb"]')).toBeInTheDocument();
 });
 
 it('retains a final movement delivered with pointer release', () => {
