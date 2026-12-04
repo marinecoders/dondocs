@@ -1,6 +1,6 @@
 import { newPackageId, type PackageRevision, type NativePackageMember } from './actionPackages';
 import { resolvePackageFieldBinding, type PackageFieldBinding } from './packageFieldBindings';
-import { patchPackageBindingDraftFields, type PackageBindingPatch } from './packageBindingTargets';
+import { packageBindingFieldLabel, patchPackageBindingDraftFields, type PackageBindingPatch } from './packageBindingTargets';
 import { readPackageMemberDraft } from './actionPackageAssets';
 import { sameReviewStoredValue, type StoredAttachment } from './documentsDb';
 import { portableResourceDigest } from './portableResources';
@@ -14,6 +14,13 @@ import type { PackageUpdateChoices, PackageUpdatePreview } from './packageUpdate
 function sameTarget(left: PackageFieldBinding, right: PackageFieldBinding): boolean {
  return left.factId === right.factId && left.memberId === right.memberId
   && sameReviewStoredValue(left.target,right.target) && left.format === right.format;
+}
+function detachedField(binding: PackageFieldBinding, revision: PackageRevision): PackageUpdatePreview {
+  const member = revision.members.find(item => item.id === binding.memberId);
+  const label = member?.kind === 'native' ? packageBindingFieldLabel(member.session, binding.target) :
+    binding.target.kind === 'configured-form' ? binding.target.fieldId : binding.target.field;
+  return { bindingId: binding.id, memberId: binding.memberId, memberLabel: member?.label, label, state: 'detach',
+    message: 'The document value is preserved without a shared link.' };
 }
 function informationReviews(revision: PackageRevision, policy: PolicyResolution): ExportReview[] {
  return [...(revision.information ? [reviewPackageInformation(revision.information,policy)] : []),
@@ -60,7 +67,7 @@ export async function captureLinkedPackageChanges(
       throw new Error('A link identity cannot change its field or shared value. Detach it and create a new link.');
     const choice = retainedChoices[binding.id];
     if (choice === 'detach') {
-      changes.push({ bindingId: binding.id, memberId: binding.memberId, label: binding.id, state: 'detach', message: 'The document value is preserved without a shared link.' });
+      changes.push(detachedField(binding, current));
       continue;
     }
     const previousFact = current.information?.facts.find(fact => fact.id === binding.factId);
@@ -110,7 +117,7 @@ export async function captureLinkedPackageChanges(
     } else changes.push({ ...preview, state: 'unchanged', message: 'This field already matches the package value.' });
   }
   for (const prior of current.bindings?.items ?? []) if (!(bindings?.items.some(binding => binding.id === prior.id)))
-    changes.push({ bindingId: prior.id, memberId: prior.memberId, label: prior.id, state: 'detach', message: 'The document value is preserved without a shared link.' });
+    changes.push(detachedField(prior, current));
   if (bindings) revision.bindings = { version: 1, items: kept };
   const attachments: StoredAttachment[] = [], reviews = [...informationReviews(current, policy), ...informationReviews(revision, policy)];
   let endorsementsChanged = false;
