@@ -1154,7 +1154,7 @@ function PackageDialog({
           <img src={`${import.meta.env.BASE_URL}attachments/marine-coders-logo.svg`} alt="Marine Coders" className="h-7 w-9 object-contain brightness-0 dark:invert" />
           <span className="package-workspace-brand text-sm font-semibold">DonDocs</span><span className="text-muted-foreground">/</span>
           {library ? <span className="text-sm">Packages</span> : <Button variant="ghost" size="sm" aria-label="Back to packages" disabled={busy} onClick={showLibrary}><ArrowLeft aria-hidden="true" className="size-4" />Packages</Button>}
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={close}>Close<X aria-hidden="true" className="size-4" /></Button>
+          <Button variant="ghost" className="ml-auto" onClick={close}>Close<X aria-hidden="true" /></Button>
         </div>
         {busy && <div className="package-workspace-progress flex flex-wrap items-center gap-3 rounded-md border bg-background px-3 py-2 shadow-md">
           <span role="status" className="text-sm">Preparing package content…</span>

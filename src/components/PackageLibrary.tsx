@@ -108,7 +108,7 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
   return <section aria-labelledby="package-library-title" className="space-y-7">
     <div className="flex items-center justify-between gap-4">
       <h1 id="package-library-title" className="text-2xl font-semibold tracking-tight">Packages</h1>
-      <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}><Plus />New package</Button>
+      <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}><Plus aria-hidden="true" />New package</Button>
     </div>
     {onImport && <Button variant="link" className="h-auto p-0" disabled={!loaded || disabled} onClick={onImport}>Import package</Button>}
     {recent && lastWorkspace && onContinue && !search && status === 'All packages' && <div className="space-y-1">
