@@ -82,7 +82,9 @@ it('returns from the library to the exact unfinished action and closes without l
   await user.click(within(dialog).getByRole('button', { name: 'Back to packages' }));
   expect(within(dialog).getByRole('button', { name: 'New package' })).toBeDisabled();
   expect(within(dialog).getByText('Finish your edits before opening another package.')).toBeVisible();
-  await user.click(within(dialog).getByRole('button', { name: 'Continue editing' }));
+  const continueEditing = within(dialog).getByRole('button', { name: 'Continue editing' });
+  expect(continueEditing).toHaveAttribute('data-variant', 'ghost');
+  await user.click(continueEditing);
   await waitFor(() => expect(within(dialog).getByRole('region', { name: 'Action intake' })).toHaveFocus());
   expect(course).toBeVisible(); expect(course).toHaveValue('Preserve the unfinished action');
   await user.click(within(dialog).getByRole('button', { name: 'Close' }));
@@ -121,7 +123,9 @@ it('returns to the actual settings editor when continuing unfinished assembly wo
   const profile = await within(dialog).findByRole('combobox', { name: 'Assembly profile' });
   await user.selectOptions(profile, 'letter-led');
   await workspaceSection(dialog, 'Overview', user);
-  await user.click(within(dialog).getByRole('button', { name: 'Continue editing' }));
+  const continueEditing = within(dialog).getByRole('button', { name: 'Continue editing' });
+  expect(continueEditing).toHaveAttribute('data-variant', 'ghost');
+  await user.click(continueEditing);
   await waitFor(() => expect(dialog.querySelector('[data-package-panel="assembly"]')).toHaveFocus());
   expect(profile).toBeVisible(); expect(profile).toHaveValue('letter-led');
   expect((await listActionPackages()).find(item => item.id === record.id)).toEqual(record);
