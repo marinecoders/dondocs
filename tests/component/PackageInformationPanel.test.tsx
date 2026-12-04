@@ -173,6 +173,13 @@ it('reviews desktop details separately and returns to the same draft and trigger
   const apply = within(preview).getByRole('button', { name: 'Apply package changes' });
   await user.selectOptions(within(preview).getByLabelText('Preview decision subject-link'), 'keep-local');
   expect(apply).toBeDisabled();
+  currentPolicy.value = { status: 'error', message: 'Could not refresh deployment policy.' };
+  await user.click(within(preview).getByRole('button', { name: 'Review changes' }));
+  expect(await within(preview).findByRole('alert')).toHaveTextContent('Could not refresh deployment policy.');
+  expect(field).not.toBeVisible();
+  expect(apply).toBeDisabled();
+  expect(within(preview).getByLabelText('Preview decision subject-link')).toHaveValue('keep-local');
+  currentPolicy.value = policy;
   await user.click(within(preview).getByRole('button', { name: 'Review changes' }));
   await waitFor(() => expect(apply).toBeEnabled());
   await user.click(within(preview).getByRole('button', { name: 'Back to details' }));

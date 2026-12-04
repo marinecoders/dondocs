@@ -239,7 +239,11 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
       await run(async () => {
         try { await action(current); }
         catch (cause) {
-          if (current()) { setPreview(null); setFresh(false); setReviewed(false); setError(cause instanceof Error ? cause.message : 'The package information operation failed.'); }
+          if (current()) {
+            if (!showingReview) setPreview(null);
+            setFresh(false); setReviewed(false);
+            setError(cause instanceof Error ? cause.message : 'The package information operation failed.');
+          }
         }
       });
     } finally { running.current = false; if (mounted.current) setPending(false); }
@@ -469,7 +473,8 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
       }}>Back to details</Button>}
       <h4 ref={reviewHeading} tabIndex={-1} className="font-medium">Review package changes</h4>
       <p className="break-all text-xs text-muted-foreground">Based on saved revision {preview.revisionId}. Previous revisions and source documents are preserved.</p>
-      {!fresh && <p role="status" className="text-sm">Decisions changed. Preview again before applying.</p>}
+      {showingReview && error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
+      {!fresh && !error && <p role="status" className="text-sm">Decisions changed. Preview again before applying.</p>}
       {preview.impact && <PackageChangeImpactSummary impact={preview.impact} disabled={locked} compact={workspace} />}
       {!preview.impact && !preview.ready && <p className="text-xs text-muted-foreground">Resolve the field decisions and preview again to see complete package impact.</p>}
       {preview.changes.length === 0 && <p className="text-sm">Package information changes only; no linked document fields change.</p>}
