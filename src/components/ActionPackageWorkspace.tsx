@@ -1134,6 +1134,10 @@ function PackageDialog({
           {library ? <span className="text-sm">Packages</span> : <Button variant="ghost" size="sm" aria-label="Back to packages" disabled={busy} onClick={showLibrary}><ArrowLeft aria-hidden="true" className="size-4" />Packages</Button>}
           <Button variant="ghost" size="sm" className="ml-auto" onClick={close}>Close<X aria-hidden="true" className="size-4" /></Button>
         </div>
+        {busy && <div className="package-workspace-progress flex flex-wrap items-center gap-3 rounded-md border bg-background px-3 py-2 shadow-md">
+          <span role="status" className="text-sm">Preparing package content…</span>
+          <Button variant="outline" size="sm" onClick={() => operation.current?.abort()}>Cancel operation</Button>
+        </div>}
         <div className="package-workspace-layout" style={library || creating ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
           <aside hidden={library || creating} className="package-workspace-sidebar">
             <PackageWorkspaceNavigation active={workspaceSection} hasPackage={!!record && !library && !creating} disabled={busy || library || creating} onNavigate={navigate} />
@@ -1162,7 +1166,6 @@ function PackageDialog({
                   })}>Restore from Trash</Button>
                   <Button size="sm" variant="ghost" onClick={() => setImportedPackageInTrash(undefined)}>Dismiss</Button>
                 </div>}
-                {busy && <div className="flex items-center justify-between gap-4"><span role="status" className="text-sm">Preparing package content…</span><Button variant="outline" size="sm" onClick={() => operation.current?.abort()}>Cancel operation</Button></div>}
               </div>
               <div hidden={!library} className="package-workspace-page">
                 {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="outline" size="sm" onClick={continueEditing}>Continue editing</Button></div>}

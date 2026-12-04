@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.438]
+
+### Fixed
+
+- Keep the package workspace steady while preparing content.
+
 ## [1.3.437]
 
 ### Fixed
