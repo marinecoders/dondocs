@@ -396,12 +396,17 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
           {links.some(binding => choices[binding.id] !== 'detach') && <p className="text-xs text-muted-foreground">Detach this value’s document fields before removing it.</p>}
         </fieldset>;
       })}
-      <div className="flex flex-wrap gap-2">
+      <div>
         <Button variant="outline" disabled={draft.facts.length >= 200} onClick={() => edit({ ...draft, facts: [...draft.facts, { id: newPackageId('fact'), label: '', kind: 'text', value: '', source: { kind: 'entered' } }] })}>Add shared value</Button>
-        <label className="min-w-0 flex-1 text-sm">Document for field links<select aria-label="Document for field links" className={inputClass} value={fieldMemberId} onChange={event => { setFieldMemberId(event.target.value); setFields([]); setFieldErrors([]); setTargetSelections({}); }}>
-          {!revision.members.some(member => member.kind === 'native') && <option value="">No editable package documents</option>}
-          {revision.members.filter(member => member.kind === 'native').map(member => <option key={member.id} value={member.id}>{member.label}</option>)}
-        </select></label>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid min-w-0 grow basis-48 gap-1 text-sm">
+          <span>Document for field links</span>
+          <select aria-label="Document for field links" className={inputClass} value={fieldMemberId} onChange={event => { setFieldMemberId(event.target.value); setFields([]); setFieldErrors([]); setTargetSelections({}); }}>
+            {!revision.members.some(member => member.kind === 'native') && <option value="">No editable package documents</option>}
+            {revision.members.filter(member => member.kind === 'native').map(member => <option key={member.id} value={member.id}>{member.label}</option>)}
+          </select>
+        </label>
         <Button variant="outline" disabled={!fieldMemberId} onClick={() => void perform(async current => {
           const member = revision.members.find(member => member.id === fieldMemberId); if (!member) return;
           try {
