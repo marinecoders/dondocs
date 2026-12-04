@@ -203,17 +203,20 @@ for (const width of [1440, 320]) test(`package preparation leaves the new packag
   await start.scrollIntoViewIfNeeded();
   const before = await heading.boundingBox();
   try {
-    await start.click();
+    await start.focus();
+    await start.press('Enter');
     await expect(status).toBeVisible();
     await expect(cancel).toBeInViewport();
     expect(before).not.toBeNull();
     expect(await heading.boundingBox()).toEqual(before);
-    await cancel.click();
+    await cancel.focus();
+    await cancel.press('Enter');
   } finally {
     releaseRecipe();
   }
   await expect(status).toBeHidden();
   await expect(start).toBeEnabled();
+  await expect(start).toBeFocused();
 });
 
 for (const width of [1440, 320]) test(`document preview reserves its final height while rendering at ${width}px`, async ({ page }) => {
