@@ -155,6 +155,40 @@ async function conflictFixture() {
   record = (await applyPreparedPackageUpdate(plan, policy, true)).record;
   return reviseActionPackage(record, [await member('Document 1', 'LOCAL SUBJECT', native)]);
 }
+it('reviews desktop details separately and returns to the same draft and trigger', async () => {
+  const initial = await conflictFixture(), user = userEvent.setup();
+  render(<Harness initial={initial} workspace />);
+  const edit = screen.getByRole('button', { name: 'Edit details' });
+  await waitFor(() => expect(edit).toBeEnabled());
+  await user.click(edit);
+  const [fact] = getPackageRevision(initial).information!.facts;
+  const field = screen.getByRole('textbox', { name: fact.label });
+  await user.clear(field);
+  await user.type(field, 'NEW PACKAGE SUBJECT');
+  const review = screen.getByRole('button', { name: 'Review changes' });
+  await user.click(review);
+  const preview = await screen.findByRole('region', { name: 'Package changes preview' });
+  expect(field).not.toBeVisible();
+  expect(within(preview).getByRole('heading', { name: 'Review package changes' })).toHaveFocus();
+  const apply = within(preview).getByRole('button', { name: 'Apply package changes' });
+  await user.selectOptions(within(preview).getByLabelText('Preview decision subject-link'), 'keep-local');
+  expect(apply).toBeDisabled();
+  currentPolicy.value = { status: 'error', message: 'Could not refresh deployment policy.' };
+  await user.click(within(preview).getByRole('button', { name: 'Review changes' }));
+  expect(await within(preview).findByRole('alert')).toHaveTextContent('Could not refresh deployment policy.');
+  expect(field).not.toBeVisible();
+  expect(apply).toBeDisabled();
+  expect(within(preview).getByLabelText('Preview decision subject-link')).toHaveValue('keep-local');
+  currentPolicy.value = policy;
+  await user.click(within(preview).getByRole('button', { name: 'Review changes' }));
+  await waitFor(() => expect(apply).toBeEnabled());
+  await user.click(within(preview).getByRole('button', { name: 'Back to details' }));
+  expect(screen.queryByRole('region', { name: 'Package changes preview' })).toBeNull();
+  expect(review).toHaveFocus();
+  expect(field).toBeVisible();
+  expect(field).toHaveValue('NEW PACKAGE SUBJECT');
+  expect(await saved(initial.id)).toEqual(initial);
+});
 it('surfaces an independent local edit, preserves an explicit override, reconnects and detaches without changing the document value', async () => {
   const initial = await conflictFixture(), user = userEvent.setup(); render(<Harness initial={initial} />);
   await user.clear(screen.getByLabelText('Value 1')); await user.type(screen.getByLabelText('Value 1'), 'NEW PACKAGE SUBJECT');

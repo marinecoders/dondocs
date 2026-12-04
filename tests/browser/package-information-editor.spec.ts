@@ -37,6 +37,8 @@ for (const theme of ['light', 'dark', 'classic']) test(`edits, links, reviews an
   await panel.getByRole('button', { name: 'Link value 1', exact: true }).click();
   await panel.getByRole('button', { name: /^(Review changes|Preview package changes)$/ }).click();
   const changes = panel.getByRole('region', { name: 'Package changes preview', exact: true });
+  await expect(changes.getByRole('heading', { name: 'Review package changes', exact: true })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'Add shared value', exact: true })).toBeHidden();
   await expect(changes).toContainText('Package value: SYNTHETIC SHARED PACKAGE SUBJECT');
   await expect(changes.getByRole('button', { name: 'Apply package changes', exact: true })).toBeEnabled();
   await changes.getByRole('button', { name: 'Apply package changes', exact: true }).click();
