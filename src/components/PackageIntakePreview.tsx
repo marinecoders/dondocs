@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from './ui/button';
 import { PackageChangeImpactSummary } from './PackageChangeImpactSummary';
 import { ArrowLeft } from 'lucide-react';
@@ -21,6 +21,7 @@ function needsFieldReview(change: PackageUpdatePreview): boolean {
 }
 interface Props {
   onBack?(): void;
+  refreshAction?: ReactNode;
   preview: PreparedConditionalPackage;
   fresh: boolean;
   disabled: boolean;
@@ -38,14 +39,13 @@ interface Props {
 }
 
 export function PackageIntakePreview({ preview, fresh, disabled, reviewed, memberChoices, answerChoices, fieldChoices,
-  onMemberChoice, onAnswerChoice, onFieldChoice, onReviewed, onApply, onBack, applyLabel = 'Apply action changes', directApply = false }: Props) {
+  onMemberChoice, onAnswerChoice, onFieldChoice, onReviewed, onApply, onBack, refreshAction, applyLabel = 'Apply action changes', directApply = false }: Props) {
   const [memberCount, setMemberCount] = useState(25), [fieldCount, setFieldCount] = useState(25), [reviewCount, setReviewCount] = useState(25);
   const [answerCount, setAnswerCount] = useState(25), [issueCount, setIssueCount] = useState(25);
   const [showOptions, setShowOptions] = useState(false);
-  const result = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
-    if (!directApply) return;
-    result.current?.scrollIntoView?.({ block: 'start' }); result.current?.focus({ preventScroll: true });
+    if (directApply) heading.current?.focus();
   }, [preview, directApply]);
   const members = directApply ? preview.changes.filter(change => change.state !== 'keep' || !!memberChoices[change.key]) : preview.changes;
   const removedMembers = new Set(preview.changes.filter(change => change.state === 'remove').map(change => change.memberId));
@@ -76,10 +76,10 @@ export function PackageIntakePreview({ preview, fresh, disabled, reviewed, membe
           {(change.choices ?? allFieldChoices).map(choice => <option key={choice} value={choice}>{fieldChoiceLabels[choice]}</option>)}
         </select></label>
       </article>;
-  return <section ref={result} tabIndex={-1} aria-label="Action changes preview" className="min-w-0 space-y-4 rounded border p-3 outline-none">
+  return <section aria-label="Action changes preview" className="min-w-0 space-y-4 rounded border p-3 outline-none">
     {onBack && <Button variant="ghost" className="h-auto p-0 text-sm" disabled={disabled} onClick={onBack}><ArrowLeft aria-hidden="true" className="size-4" />Back to details</Button>}
     <div className="space-y-1">
-      <h4 className="break-words font-medium">Review changes to {preview.packageName}</h4>
+      <h4 ref={heading} tabIndex={-1} className="break-words font-medium">Review changes to {preview.packageName}</h4>
       {directApply && fresh && preview.ready && preview.changed && <p className="text-sm text-muted-foreground">These are proposed updates. Apply them to save a package version.</p>}
       {!directApply && <p className="text-sm text-muted-foreground">Documents change only when you apply this preview. Saved revisions and independent work remain available.</p>}
       {!fresh && <p role="status" className="text-sm">Answers or decisions changed. Preview again before applying.</p>}
@@ -139,6 +139,9 @@ export function PackageIntakePreview({ preview, fresh, disabled, reviewed, membe
     {!preview.changed && <p className="text-sm text-muted-foreground">No document or intake changes need applying.</p>}
     {!directApply && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} disabled={disabled || !fresh || !preview.ready || !preview.changed}
       onChange={event => onReviewed(event.target.checked)} />I reviewed the intake, document changes, local decisions and privacy findings.</label>}
-    <Button className={buttonClass} disabled={disabled || !fresh || !preview.ready || !preview.changed || !directApply && !reviewed} onClick={onApply}>{applyLabel}</Button>
+    <div className="flex flex-wrap gap-2">
+      {refreshAction}
+      <Button className={buttonClass} disabled={disabled || !fresh || !preview.ready || !preview.changed || !directApply && !reviewed} onClick={onApply}>{applyLabel}</Button>
+    </div>
   </section>;
 }

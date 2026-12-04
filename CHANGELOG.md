@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.438]
+
+### Fixed
+
+- Give package change reviews a dedicated step and restore focus to the draft on return.
+
 ## [1.3.437]
 
 ### Fixed
