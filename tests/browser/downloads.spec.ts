@@ -393,7 +393,8 @@ test('additional endorsements and bottom page numbers reach both downloaded form
     const second = await (await pdf.getPage(2)).getTextContent();
     expect(first.items.map(item => 'str' in item ? item.str : '').join(' ')).toContain('FIRST ENDORSEMENT');
     expect(second.items.map(item => 'str' in item ? item.str : '').join(' ')).toContain('SECOND ENDORSEMENT');
-    expect(second.items.some(item => 'str' in item && item.str.trim() === '2' && item.transform[5] < 60)).toBe(true);
+    const secondPageNumberBaselines = second.items.flatMap(item => 'str' in item && item.str.trim() === '2' ? [item.transform[5]] : []);
+    expect(secondPageNumberBaselines).toContainEqual(expect.closeTo(36, 0));
     expect(first.items.some(item => 'str' in item && item.str.trim() === '1' && item.transform[5] < 60)).toBe(false);
   } finally {
     await pdf.destroy();

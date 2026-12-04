@@ -1,3 +1,4 @@
+import { permanentlyDeleteTrashedDocument } from '../_helpers/permanentlyDeleteTrashedDocument';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -312,8 +313,7 @@ test('accepted paragraph decisions survive workspace transfer and permanent sour
     await workspace(restored, 'Actions for ARCHIVE REVIEW SOURCE');
     await restored.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();
     await workspace(restored, 'Trash');const trash = restored.getByRole('dialog', { name: 'Trash', exact: true });
-    await trash.getByRole('button', { name: 'Delete permanently', exact: true }).click();
-    await restored.getByRole('alertdialog', { name: 'Permanently delete this document?', exact: true }).getByRole('button', { name: 'Delete permanently', exact: true }).click();
+    await permanentlyDeleteTrashedDocument(trash);
     await expect(trash.getByText('Trash is empty.', { exact: true })).toBeVisible();await trash.getByRole('button', { name: 'Close', exact: true }).click();await restored.reload();
     modal = await reviews(restored);await expect(modal.getByText('Source unavailable; the saved baseline is retained.', { exact: false })).toBeVisible();
     await modal.getByRole('button', { name: 'Prepare reviewer copy', exact: true }).click();

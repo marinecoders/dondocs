@@ -10,7 +10,9 @@ export async function openPackageWorkspace(page: Page) {
   const drawer = page.getByRole('dialog', { name: 'Documents', exact: true });
   const launcher = page.getByRole('button', { name: 'Open workspace', exact: true })
     .or(page.getByRole('button', { name: /^Packages(?:\s|$)/ })).first();
-  await expect(dialog.or(drawer).or(launcher).first()).toBeVisible();
+  // A cold workspace restores browser storage before it mounts any package entry point.
+  await expect(dialog.or(drawer).or(launcher).first(), 'Package entry is available after workspace startup')
+    .toBeVisible({ timeout: 30_000 });
   if (!await dialog.isVisible() && !await drawer.isVisible()) await launcher.click();
   // Wait for the launcher transition before choosing the mobile or desktop path.
   await expect(drawer.or(dialog)).toBeVisible();
@@ -36,6 +38,19 @@ export async function newPackage(dialog: Locator) {
   await dialog.getByRole('button', { name: 'New package', exact: true }).click();
 }
 
+export async function openPackageDisclosure(root: Locator, name: string) {
+  const label = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const summary = root.locator('summary:visible').filter({ hasText: new RegExp(`^${label}(?:$| · )`) });
+  await expect(summary).toBeVisible();
+  const disclosure = summary.locator('..');
+  if (!await disclosure.evaluate((node: HTMLDetailsElement) => node.open)) {
+    // Activate the native summary by focus, even while lazy panels shift its page position.
+    await summary.press('Enter');
+  }
+  await expect(disclosure).toHaveJSProperty('open', true);
+  return disclosure;
+}
+
 export async function expandPackageTools(root: Locator) {
   for (let opened = 0; opened < 100; opened++) {
     const summary = root.locator('details:not([open]) > summary:visible').first();
@@ -57,7 +72,10 @@ export async function openPackagePreparation(page: Page) {
 }
 
 export async function packageSection(dialog: Locator, section: 'Overview' | 'Documents' | 'Review' | 'Delivery', advanced = false) {
-  await dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).getByRole('button', { name: section, exact: true }).click();
+  const button = dialog.getByRole('navigation', { name: 'Package workspace', exact: true }).getByRole('button', { name: section, exact: true });
+  await expect(button).toBeEnabled({ timeout: 90_000 });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-current', 'location');
   if (advanced) await expandPackageTools(dialog);
 }
 
@@ -226,13 +244,23 @@ export async function prepareReviewTransfer(dialog: Locator, mode: 'copy' | 'ret
 
 export async function inspectPackageMember(dialog: Locator, memberId: string) {
   await packageSection(dialog, 'Documents');
-  const picker = dialog.getByLabel('Document to inspect', { exact: true });
-  if (await picker.isVisible()) await picker.selectOption(memberId);
-  else {
-    const target = dialog.locator(`[id="package-member-${memberId}"]`);
-    const index = await target.evaluate(element => [...element.parentElement!.children].indexOf(element));
-    await dialog.getByRole('navigation', { name: 'Package documents', exact: true }).getByRole('button', { name: /^\d+[.]/ }).nth(index).click();
+  await selectPackageMember(dialog, memberId);
+}
+
+async function selectPackageMember(dialog: Locator, memberId: string) {
+  const navigation = dialog.getByRole('navigation', { name: 'Package documents', exact: true });
+  await expect(navigation).toBeVisible();
+  const picker = navigation.getByLabel('Document to inspect', { exact: true });
+  const cardId = `package-member-${memberId}`;
+  if (await picker.isVisible()) {
+    await picker.selectOption(memberId);
+    await expect(picker).toHaveValue(memberId);
+  } else {
+    const button = navigation.locator(`button[aria-controls="${cardId}"]`);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-current', 'true');
   }
+  await expect(dialog.locator(`[id="${cardId}"]`)).toBeVisible();
 }
 
 export async function packageHeading(root: Locator | Page, name: string) {
@@ -242,7 +270,7 @@ export async function packageHeading(root: Locator | Page, name: string) {
   const card = heading.locator('xpath=ancestor::li[1]');
   const id = await card.getAttribute('id');
   expect(id).toMatch(/^package-member-/);
-  await inspectPackageMember(dialog, id!.slice('package-member-'.length));
+  await selectPackageMember(dialog, id!.slice('package-member-'.length));
   await expandPackageTools(card);
   return dialog.page().getByRole('heading', { name, exact: true });
 }
@@ -269,6 +297,7 @@ export async function expectSelectedPackageMemberKind(dialog: Locator, kind: str
 
 export async function openAddDocuments(workspace: Locator) {
   await expect(workspace).toHaveAttribute('aria-busy', 'false');
-  const closed = workspace.locator('details[data-add-package-document]:not([open]) > summary');
-  if (await closed.isVisible()) await closed.click();
+  const picker = workspace.locator('details[data-add-package-document]');
+  await openPackageDisclosure(picker, 'Add documents');
+  await expect(picker.getByRole('group', { name: 'Document source' })).toBeVisible();
 }

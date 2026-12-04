@@ -25,15 +25,15 @@ test.afterAll(async () => { await server?.close(); });
 test.beforeEach(() => { root = resolve(first!); workerRevision = ''; server.faults.clear(); server.requests.length = 0; });
 
 async function ready(page: Page, id: string) {
-  await expect.poll(() => page.evaluate(async id => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (!registration?.active) return false;
-    return new Promise<boolean>(resolve => {
-      const channel = new MessageChannel(), timer = setTimeout(() => { channel.port1.close(); resolve(false); }, 2000);
-      channel.port1.onmessage = event => { clearTimeout(timer); channel.port1.close(); resolve(event.data?.ready === true); };
-      registration.active!.postMessage({ type: 'IS_RELEASE_READY', id }, [channel.port2]);
-    });
-  }, id), { timeout: 120000 }).toBe(true);
+  await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.active)),
+    { timeout: 120000 }).toBe(true);
+  // A readiness reply verifies the release assets. Keep its port open until
+  // that scan finishes before asking the worker to start another one.
+  await expect.poll(async () => {
+    const reply = await workerRequest(page, { type: 'IS_RELEASE_READY', id });
+    if (reply.error) throw new Error(reply.error);
+    return reply.ready;
+  }, { timeout: 120000 }).toBe(true);
 }
 async function start(page: Page) {
   await page.addInitScript(() => localStorage.setItem('dondocs-welcome-shown', '3.0'));
@@ -190,11 +190,19 @@ test('keeps a legacy editor intact until legacy tabs close, ignoring SKIP_WAITIN
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.waiting!.postMessage({ type: 'SKIP_WAITING' }));
   const modern = await context.newPage(); await modern.goto(`${server.origin}/releases/${firstId}/index.html`);
   await expect(modern.locator('meta[name="dondocs-release"]')).toHaveAttribute('content', firstId);
+  const replacement = await modern.evaluateHandle(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration?.waiting) throw new Error('Expected the managed worker to be waiting behind the legacy editor');
+    return registration.waiting;
+  });
   expect((await workerRequest(modern, { type: 'ACTIVATE_WORKER' }, true)).error).toContain('Legacy or inactive tabs');
   expect(await documentIdentity(page)).toBe(original);
   await expect(page.locator('#subject:visible, #body-subject:visible')).toHaveValue('LEGACY EDITOR');
   await page.close();
+  await modern.bringToFront();
   await modern.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // The outgoing legacy worker cannot answer managed release messages.
+  await expect.poll(() => replacement.evaluate(worker => worker.state), { timeout: 120000 }).toBe('activated');
   await ready(modern, firstId);
   await expect(modern.locator('#subject:visible, #body-subject:visible')).toHaveValue('LEGACY EDITOR');
 });

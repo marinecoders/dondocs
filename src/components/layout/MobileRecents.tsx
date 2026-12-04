@@ -36,6 +36,8 @@ export function MobileRecents({ onUpdate }: { onUpdate?: () => void }) {
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const trashButton = useRef<HTMLButtonElement>(null);
+  const removingFromMenu = useRef<string | null>(null);
   const pendingRename = useRef<{ id: string; name: string } | null>(null);
   const actionButtons = useRef(new Map<string, HTMLButtonElement>());
   const pendingTool = useRef<(() => void) | null>(null);
@@ -112,7 +114,7 @@ export function MobileRecents({ onUpdate }: { onUpdate?: () => void }) {
               { label: 'Templates', icon: FileDown, run: () => useUIStore.getState().setTemplateLoaderOpen(true) },
               PACKAGES_DESTINATION,
               ...WORKSPACE_DESTINATIONS,
-            ].map(({ label, icon: Icon, run }) => <button key={label} data-tour={label === 'Templates' ? 'templates' : undefined} type="button" className="inline-flex min-h-11 items-center gap-2 rounded px-2 text-sm hover:bg-muted" onClick={() => openTool(run)}><Icon className="h-4 w-4" />{label}</button>)}
+            ].map(({ label, icon: Icon, run }) => <button key={label} ref={label === 'Trash' ? trashButton : undefined} data-tour={label === 'Templates' ? 'templates' : undefined} type="button" className="inline-flex min-h-11 items-center gap-2 rounded px-2 text-sm hover:bg-muted" onClick={() => openTool(run)}><Icon className="h-4 w-4" />{label}</button>)}
           </div>
           {pendingDelete && (
             <div className="mx-2 mt-2 flex items-center justify-between gap-2 rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-xs">
@@ -193,6 +195,12 @@ export function MobileRecents({ onUpdate }: { onUpdate?: () => void }) {
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-64 [&_[role=menuitem]]:min-h-11" onCloseAutoFocus={(event) => {
+                        if (removingFromMenu.current === m.id) {
+                          removingFromMenu.current = null;
+                          event.preventDefault();
+                          trashButton.current?.focus({ preventScroll: true });
+                          return;
+                        }
                         const pending = pendingRename.current;
                         if (pending) {
                           event.preventDefault();
@@ -208,7 +216,7 @@ export function MobileRecents({ onUpdate }: { onUpdate?: () => void }) {
                         <DropdownMenuItem onSelect={() => { useDocumentsStore.getState().duplicateDocument(m.id); setOpen(false); }}><Copy />Duplicate</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => { switchTo(m.id); openTool(() => useUIStore.getState().setHistoryDocId(m.id)); }}><History />Version history</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => remove(m.id)}><Trash2 />Move to Trash</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => { removingFromMenu.current = m.id; remove(m.id); }}><Trash2 />Move to Trash</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </li>

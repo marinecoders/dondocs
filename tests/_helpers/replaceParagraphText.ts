@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
 
 export async function replaceParagraphText(paragraph: Locator, text: string): Promise<void> {
-  await paragraph.focus();
+  await paragraph.click();
   await expect(paragraph).toBeFocused();
   await paragraph.evaluate(element => {
     // Select the whole editor, including text split across multiple lines or marks.

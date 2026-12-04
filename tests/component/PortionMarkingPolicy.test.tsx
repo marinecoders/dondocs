@@ -54,8 +54,8 @@ it('shares a refreshed deployment allowlist while preserving imported and unmark
   await user.click(screen.getByText('Classification', { exact: true }));
   expect(await screen.findByText(/Paragraph or graphic markings outside.*\(C\), \(FOUO\)/)).toBeVisible();
   await user.click(screen.getByRole('combobox', { name: 'Classification Level' }));
-  expect(screen.getByRole('option', { name: 'SECRET', exact: true })).toBeVisible();
-  expect(screen.queryByRole('option', { name: 'CONFIDENTIAL', exact: true })).toBeNull();
+  expect(screen.getByRole('option', { name: 'SECRET' })).toBeVisible();
+  expect(screen.queryByRole('option', { name: 'CONFIDENTIAL' })).toBeNull();
   await user.keyboard('{Escape}');
 
   fetchPolicy.mockResolvedValue(new Response(JSON.stringify({
@@ -65,6 +65,6 @@ it('shares a refreshed deployment allowlist while preserving imported and unmark
   expect(screen.getByRole('button', { name: 'Portion marking: Confidential. Change' })).toBeVisible();
   expect(within(graphic).queryByRole('option', { name: '(S)' })).toBeNull();
   expect(within(graphic).getByRole('option', { name: '(FOUO)' })).toBeDisabled();
-  expect(within(publication).getByRole('option', { name: 'C', exact: true })).toBeEnabled();
+  expect(within(publication).getByRole('option', { name: 'C' })).toBeEnabled();
   expect(useDocumentStore.getState().paragraphs[1]).toMatchObject({ portionMarking: 'C', figure: { portionMarking: 'FOUO' } });
 });

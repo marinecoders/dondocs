@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { getExportDeploymentPolicy } from '@/config/classification';
 import { maintainedPackageAction } from '@/lib/maintainedPackageActions';
@@ -140,12 +140,11 @@ it('preserves the received DD 368 exactly through transfer and blocks conflictin
   expect(inspected.items[0].message).toContain('conflicting selection');
 });
 
-it('compares the certification copy with the saved request and decision before delivery', async () => {
+async function certificationFixture() {
   const { captureOriginalPackageMember } = await import('@/lib/actionPackageAssets');
   const { getPackageRevision } = await import('@/lib/actionPackages');
   const { startConditionalPackage } = await import('@/lib/packageConditional');
   const { verifyRevisionForEvidence } = await import('@/lib/packageRequirements');
-  vi.stubGlobal('fetch', fetchPublicFile);
   const template = await maintainedPackageAction('conditional-release');
   const policy = await getExportDeploymentPolicy(undefined, true);
   const revision = getPackageRevision(await startConditionalPackage(template, policy, undefined, () => true));
@@ -166,8 +165,9 @@ it('compares the certification copy with the saved request and decision before d
     authority_phone: '202-555-0100', authority_street: '123 Training Lane', authority_city: 'Example',
     authority_state: 'VA', authority_zip: '22222', authority_date: '270101', approved: true, valid_until: '270301' };
   const complete = { ...decision, oath_component: 'USN', certifier_date: '270201' };
-  for (const [key, answers] of [['request', request], ['decision-form', decision]] as const) {
-    const source = await pdf(answers);
+  const savedRequest = await pdf(request);
+  const savedDecision = await pdf(decision);
+  for (const [key, source] of [['request', savedRequest], ['decision-form', savedDecision]] as const) {
     const slot = revision.templateState!.instances.find(item => item.memberKey === key)!;
     slot.condition = true;
     slot.memberId = source.id;
@@ -175,16 +175,36 @@ it('compares the certification copy with the saved request and decision before d
   }
   const { signatureFields: _requestSignatures, ...requestFields } =
     template.program.requirements.find(requirement => requirement.id === 'request-signed')!.completion!;
-  await expect(verifyRevisionForEvidence(await pdf(request), [requestFields])).resolves.toBeUndefined();
-  await expect(verifyRevisionForEvidence(await pdf({ ...request, member_date: '' }), [requestFields])).rejects.toThrow('Item 3.e');
-  await expect(verifyRevisionForEvidence(await pdf({ ...request, recruiter_date: '' }), [requestFields])).rejects.toThrow('Item 4.d');
-
   const decisionRule = template.members.find(member => member.key === 'decision-form')!.completion!;
   const { signatureFields: _authoritySignature, ...decisionFields } = decisionRule;
-  for (const [id, answers] of [
-    ['approval', decision],
-    ['disapproval', { ...decision, approved: false, disapproved: true, valid_until: '', remarks: 'Training decision' }],
-  ] as const) {
+  return { template, revision, pdf, savedRequest, request, decision, complete, rule, printed, requestFields, decisionFields, verifyRevisionForEvidence };
+}
+
+describe('DD Form 368 return verification', () => {
+  let fixture: Awaited<ReturnType<typeof certificationFixture>>;
+
+  beforeAll(async () => {
+    vi.stubGlobal('fetch', fetchPublicFile);
+    try {
+      fixture = await certificationFixture();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  beforeEach(() => { vi.stubGlobal('fetch', fetchPublicFile); });
+
+  it('requires both signing dates on the returned request', async () => {
+    const { pdf, request, requestFields, savedRequest, verifyRevisionForEvidence } = fixture;
+    await expect(verifyRevisionForEvidence(savedRequest, [requestFields])).resolves.toBeUndefined();
+    await expect(verifyRevisionForEvidence(await pdf({ ...request, member_date: '' }), [requestFields])).rejects.toThrow('Item 3.e');
+    await expect(verifyRevisionForEvidence(await pdf({ ...request, recruiter_date: '' }), [requestFields])).rejects.toThrow('Item 4.d');
+  });
+
+  it.each(['approval', 'disapproval'] as const)('checks the returned %s and its authority fields', async id => {
+    const { template, revision, pdf, decision, decisionFields, verifyRevisionForEvidence } = fixture;
+    const answers = id === 'approval' ? decision
+      : { ...decision, approved: false, disapproved: true, valid_until: '', remarks: 'Training decision' };
     const stage = template.program.requirements.find(requirement => requirement.id === id)!.completion!;
     const checkDecision = async (overrides: Record<string, string>) =>
       verifyRevisionForEvidence(await pdf({ ...answers, ...overrides }), [decisionFields, stage], { referenceRevision: revision });
@@ -198,32 +218,51 @@ it('compares the certification copy with the saved request and decision before d
     }
     await expect(checkDecision({ authority_city: '' })).rejects.toThrow('Item 6.d mailing city');
     await expect(checkDecision({ authority_date: '' })).rejects.toThrow('Item 6.f authority date');
+  });
+
+  async function checkCertification(overrides: Record<string, string | boolean>) {
+    const { pdf, complete, printed, revision, verifyRevisionForEvidence } = fixture;
+    return verifyRevisionForEvidence(await pdf({ ...complete, ...overrides }), [printed], { referenceRevision: revision });
   }
-  const check = async (overrides: Record<string, string | boolean>) =>
-    verifyRevisionForEvidence(await pdf({ ...complete, ...overrides }), [printed], { referenceRevision: revision });
-  await expect(check({})).resolves.toBeUndefined();
-  await expect(check({ target_component: 'USAR' })).rejects.toThrow('Requested service or component must match');
-  await expect(check({ oath_component: 'USAR' })).rejects.toThrow('Item 7 service or component must match');
-  for (const key of ['authority_street', 'authority_city', 'authority_state', 'authority_zip', 'authority_date'])
-    await expect(check({ [key]: '' })).rejects.toThrow(/Item 6[.][df]/);
-  for (const [key, value] of Object.entries({ authority_street: '900 Other Lane', authority_city: 'Other',
-    authority_state: 'MD', authority_zip: '22223' })) {
-    await expect(check({ [key]: value })).rejects.toThrow(/Item 6.d mailing .* must match/);
-  }
-  await expect(check({ member_date: '' })).rejects.toThrow('Item 3.e');
-  await expect(check({ certifier_date: '991332' })).rejects.toThrow('Certifier date must be a valid date');
-  await expect(check({ authority_date: '270229' })).rejects.toThrow('Authority date must be a valid date');
-  await expect(check({ member_name: 'OTHER, EXAMPLE' })).rejects.toThrow('Member name must match');
-  await expect(check({ edipi: '0000000002' })).rejects.toThrow('Member EDIPI must match');
-  await expect(check({ valid_until: '271231' })).rejects.toThrow('Approval expiration must match');
-  await expect(check({ approved: false, disapproved: true })).rejects.toThrow('Disapproval must be clear');
-  await expect(check({ certifier_date: '' })).rejects.toThrow('Item 8.g certifier signing date');
-  await expect(verifyRevisionForEvidence(await pdf(complete), [rule], { referenceRevision: revision })).rejects.toThrow(/sign or verify/i);
-  const requestSlot = revision.templateState!.instances.find(item => item.memberKey === 'request')!;
-  const anonymousId = await pdf({ target_component: 'USN', member_name: identity.member_name });
-  requestSlot.memberId = anonymousId.id;
-  revision.members.push(anonymousId);
-  const { edipi: _edipi, ...withoutEdipi } = decision;
-  await expect(verifyRevisionForEvidence(await pdf(withoutEdipi), [decisionFields], { referenceRevision: revision })).resolves.toBeUndefined();
-  await expect(verifyRevisionForEvidence(await pdf(decision), [decisionFields], { referenceRevision: revision })).rejects.toThrow('Member EDIPI must match');
+
+  it('matches the certification authority to the saved decision', async () => {
+    for (const key of ['authority_street', 'authority_city', 'authority_state', 'authority_zip', 'authority_date'])
+      await expect(checkCertification({ [key]: '' })).rejects.toThrow(/Item 6[.][df]/);
+    for (const [key, value] of Object.entries({ authority_street: '900 Other Lane', authority_city: 'Other',
+      authority_state: 'MD', authority_zip: '22223' })) {
+      await expect(checkCertification({ [key]: value })).rejects.toThrow(/Item 6.d mailing .* must match/);
+    }
+    await expect(checkCertification({ authority_date: '270229' })).rejects.toThrow('Authority date must be a valid date');
+  });
+
+  it('matches the certification identity and outcome to the saved request and decision', async () => {
+    await expect(checkCertification({ target_component: 'USAR' })).rejects.toThrow('Requested service or component must match');
+    await expect(checkCertification({ oath_component: 'USAR' })).rejects.toThrow('Item 7 service or component must match');
+    await expect(checkCertification({ member_name: 'OTHER, EXAMPLE' })).rejects.toThrow('Member name must match');
+    await expect(checkCertification({ edipi: '0000000002' })).rejects.toThrow('Member EDIPI must match');
+    await expect(checkCertification({ valid_until: '271231' })).rejects.toThrow('Approval expiration must match');
+    await expect(checkCertification({ approved: false, disapproved: true })).rejects.toThrow('Disapproval must be clear');
+  });
+
+  it('checks certification dates and requires verification of the four signatures', async () => {
+    const { pdf, complete, printed, rule, revision, verifyRevisionForEvidence } = fixture;
+    const certification = await pdf(complete);
+    await expect(verifyRevisionForEvidence(certification, [printed], { referenceRevision: revision })).resolves.toBeUndefined();
+    await expect(checkCertification({ member_date: '' })).rejects.toThrow('Item 3.e');
+    await expect(checkCertification({ certifier_date: '991332' })).rejects.toThrow('Certifier date must be a valid date');
+    await expect(checkCertification({ certifier_date: '' })).rejects.toThrow('Item 8.g certifier signing date');
+    await expect(verifyRevisionForEvidence(certification, [rule], { referenceRevision: revision })).rejects.toThrow(/sign or verify/i);
+  });
+
+  it('preserves a missing EDIPI from the saved request', async () => {
+    const { pdf, request, decision, decisionFields, verifyRevisionForEvidence } = fixture;
+    const referenceRevision = structuredClone(fixture.revision);
+    const requestSlot = referenceRevision.templateState!.instances.find(item => item.memberKey === 'request')!;
+    const anonymousRequest = await pdf({ target_component: request.target_component, member_name: request.member_name });
+    requestSlot.memberId = anonymousRequest.id;
+    referenceRevision.members.push(anonymousRequest);
+    const { edipi: _edipi, ...withoutEdipi } = decision;
+    await expect(verifyRevisionForEvidence(await pdf(withoutEdipi), [decisionFields], { referenceRevision })).resolves.toBeUndefined();
+    await expect(verifyRevisionForEvidence(await pdf(decision), [decisionFields], { referenceRevision })).rejects.toThrow('Member EDIPI must match');
+  });
 });

@@ -9,7 +9,7 @@ import { replaceParagraphText } from '../_helpers/replaceParagraphText';
 import { closeReviewRounds } from '../_helpers/closeReviewRounds';
 import { uploadReviewFile } from '../_helpers/uploadReviewFile';
 
-test.use({ serviceWorkers: 'block', actionTimeout: 15_000 });
+test.use({ trace: 'retain-on-first-failure', serviceWorkers: 'block', actionTimeout: 15_000 });
 test.setTimeout(180_000);
 const REVIEW = 'Fictional formatting review';
 const ORIGINAL_BODY = 'Training due 5 Nov 2026 and 06 Dec 2026; quote "1 Jan 2026".';
@@ -103,6 +103,7 @@ for (const theme of ['light', 'dark', 'classic']) test(`existing formatting find
     expect(payload.proposals[0].changes.filter((change: { target: { kind: string } }) => change.target.kind === 'reference-title')).toHaveLength(2);
     expect(payload.formData).toBeUndefined();expect(payload.baseline).toBeUndefined();
 
+    await page.bringToFront();
     await page.getByRole('textbox', { name: 'Subject', exact: true }).fill('NEWER AUTHOR SUBJECT');
     await replaceParagraphText(page.getByRole('textbox', { name: 'Paragraph 2', exact: true }), 'Newer unrelated author body.');
     await page.locator('[data-paragraph-id="unrelated"]').getByRole('button', { name: 'Move up (⌘↑)', exact: true }).click();
@@ -214,7 +215,7 @@ for (const scenario of ['advisory and target limit', 'oversized whole paragraph'
     localStorage.setItem('dondocs_ui', JSON.stringify({ state: { theme: 'light', editorLayout: 'scroll' }, version: 1 }));
   });await page.goto('/');
   const oversized = scenario === 'oversized whole paragraph', unsupported = scenario === 'unsupported joint letter';
-  const text = oversized ? `Due 5 Nov 2026; ${'x'.repeat(20_000)}` : 'Due 5 Nov 2026; quote "1 Jan 2026".';
+  const text = oversized ? `Due 5 Nov 2026; ${'Training record. '.repeat(1_250)}` : 'Due 5 Nov 2026; quote "1 Jan 2026".';
   const paragraphs = Array.from({ length: oversized || unsupported ? 1 : 21 }, (_, index) => ({ id: `limit-${index}`, text, level: 0 }));
   if (!oversized && !unsupported) paragraphs.push({ id: 'advisory', text: 'Ambiguous 5 Nov 26.', level: 0 });
   const source = { documentMode: 'custom', documentCategory: 'correspondence', docType: unsupported ? 'joint_letter' : 'naval_letter',

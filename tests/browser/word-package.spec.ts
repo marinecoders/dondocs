@@ -1,3 +1,4 @@
+import { permanentlyDeleteTrashedDocument } from '../_helpers/permanentlyDeleteTrashedDocument';
 import { openAddDocuments, openPackageWorkspace, newPackage, importPackage, packageSection, expandPackageTools, selectedPackageRevision, choosePackage, preparePackageExport, packageTool, packageHeading } from './_helpers/packageWorkspace';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { capturePackageDocument } from '../_helpers/capturePackageDocument';
@@ -87,8 +88,7 @@ for (const theme of ['light', 'dark', 'classic']) {
     if (isMobile) await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
     await page.getByRole('button', { name: 'Trash', exact: true }).click();
     const trash = page.getByRole('dialog', { name: 'Trash', exact: true });
-    await trash.getByRole('listitem').filter({ hasText: 'NEWER LIVE SOURCE' }).getByRole('button', { name: 'Delete permanently', exact: true }).click();
-    await page.getByRole('alertdialog', { name: 'Permanently delete this document?', exact: true }).getByRole('button', { name: 'Delete permanently', exact: true }).click();
+    await permanentlyDeleteTrashedDocument(trash, 'NEWER LIVE SOURCE');
     await trash.getByRole('button', { name: 'Close', exact: true }).click();
     await page.reload();dialog = await packages(page, packageName);
     await expect(dialog).toContainText('unavailable; preserved copy retained');
@@ -230,28 +230,36 @@ test('Word review blocks disallowed emitted native text before approval and pres
   await expect(page.getByRole('textbox', { name: 'Paragraph 1', exact: true })).toHaveText('SECRET');
 });
 
-for (const scenario of ['inactive-figure', 'executive-enclosure', 'executive-without-enclosure'] as const) test(`clean Word ZIP reflects the active originals for ${scenario}`, async ({ page }, info) => {
+for (const scenario of ['inactive-figure', 'inactive-enclosure', 'executive-enclosure', 'executive-without-enclosure'] as const) test(`clean Word ZIP reflects the active originals for ${scenario}`, async ({ page }, info) => {
   await page.addInitScript(() => { localStorage.setItem('browser-test-visitor', 'returning'); });await page.goto('/');
-  const hasFigure = scenario === 'inactive-figure', hasEnclosure = scenario === 'executive-enclosure';
+  const hasFigure = scenario === 'inactive-figure';
+  const inactiveEnclosure = scenario === 'inactive-enclosure';
+  const activeEnclosure = scenario === 'executive-enclosure';
+  const baseline = buildBaseline(hasFigure || inactiveEnclosure ? 'naval_letter' : 'executive_correspondence');
+  const docType = inactiveEnclosure ? 'information_paper' : baseline.docType;
   const images = await docxImageFixture(), pdf = await PDFDocument.create();pdf.addPage().drawText('Captured example annex');
-  const bytes = Buffer.from(await pdf.save()), baseline = buildBaseline(hasFigure ? 'naval_letter' : 'executive_correspondence');
-  const enclosureName = 'Practice annex.pdf';
-  const draft = { ...baseline, documentCategory: 'correspondence', documentMode: hasFigure ? 'custom' : 'compliant',
-    formData: { ...baseline.formData, subject: 'FICTIONAL WORD ORIGINALS' },
+  const bytes = Buffer.from(await pdf.save());
+  const enclosureName = inactiveEnclosure ? 'SSN 123-45-6789.pdf' : 'Practice annex.pdf';
+  const draft = { ...baseline, docType, documentCategory: 'correspondence', documentMode: hasFigure ? 'custom' : 'compliant',
+    formData: { ...baseline.formData, docType, subject: 'FICTIONAL WORD ORIGINALS',
+      ...(inactiveEnclosure ? { officeCode: 'ADMIN', date: '15 Jan 26', preparedBy: 'Example Author' } : {}) },
     paragraphs: [{ text: 'Ordinary captured body text.', level: 0, ...(hasFigure ? { figure: { name: 'SSN 123-45-6789.png', type: 'image/png', data: images.figure.toString('base64') } } : {}) }],
-    enclosures: hasEnclosure ? [{ title: 'Practice annex', hasFile: true, file: { name: enclosureName, size: bytes.length, data: bytes.toString('base64') } }] : [], references: [] };
+    enclosures: activeEnclosure || inactiveEnclosure ? [{ title: 'Practice annex', hasFile: true, file: { name: enclosureName, size: bytes.length, data: bytes.toString('base64') } }] : [], references: [] };
   await page.getByLabel('Import draft file').setInputFiles({ name: 'word-originals.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft)) });
-  await page.getByRole('button', { name: 'Open as new document', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Review draft', exact: true });
+  await review.getByRole('button', { name: 'Open as new document', exact: true }).click();
+  await expect(review).toBeHidden();
+  await expect(page.getByRole('textbox', { name: 'Subject', exact: true })).toHaveValue(draft.formData.subject);
   const dialog = await packages(page);await dialog.getByRole('textbox', { name: 'Package name', exact: true }).fill('Word original review');
   await dialog.getByRole('button', { name: 'Create package', exact: true }).click();
   await capturePackageDocument(dialog);
   await expect((await packageHeading(dialog, '1. FICTIONAL WORD ORIGINALS'))).toBeVisible();
-  const zip = await downloadWord(page, dialog, info.outputPath(`${scenario}-word.zip`), hasEnclosure ? enclosureName : undefined);
+  const zip = await downloadWord(page, dialog, info.outputPath(`${scenario}-word.zip`), activeEnclosure ? enclosureName : undefined);
   const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
-  expect(manifest.files.map((file: { kind: string }) => file.kind).sort()).toEqual(hasEnclosure ? ['editable-docx', 'original'] : ['editable-docx']);
+  expect(manifest.files.map((file: { kind: string }) => file.kind).sort()).toEqual(activeEnclosure ? ['editable-docx', 'original'] : ['editable-docx']);
   const originals = Object.keys(zip.files).filter(path => path.includes('/original/') && !zip.files[path].dir);
-  expect(originals).toHaveLength(Number(hasEnclosure));
-  if (hasEnclosure) {
+  expect(originals).toHaveLength(Number(activeEnclosure));
+  if (activeEnclosure) {
     const entry = manifest.files.find((file: { kind: string }) => file.kind === 'original');
     expect(entry).toMatchObject({ name: enclosureName, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
     expect(await zip.file(entry.path)!.async('nodebuffer')).toEqual(bytes);

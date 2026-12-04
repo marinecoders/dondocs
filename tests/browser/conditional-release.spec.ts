@@ -3,7 +3,7 @@ import { readSavedCurrentDocument } from '../_helpers/readSavedCurrentDocument';
 import { replaceInputText } from '../_helpers/replaceInputText';
 import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading } from './_helpers/packageWorkspace';
 
-test.use({ serviceWorkers: 'block' });
+test.use({ trace: 'retain-on-first-failure', serviceWorkers: 'block' });
 
 test('fills the official DD Form 368 inside a new conditional release package and restores it after reload', async ({ page }) => {
   test.setTimeout(90_000);
@@ -33,23 +33,34 @@ test('fills the official DD Form 368 inside a new conditional release package an
   await expect(name).toHaveValue('RIVERA, EXAMPLE');
 });
 
-test('opens DD Form 368 standalone from the form picker', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Forms', exact: true }).click();
-  await page.getByRole('button', { name: 'NAVMC 10274 - Administrative Action', exact: true }).press('Enter');
-  const search = page.getByRole('combobox', { name: 'Search forms' });
-  await search.fill('368');
-  await search.press('ArrowDown');
-  await search.press('Enter');
-  const selected = page.getByRole('button', { name: 'DD Form 368 – Request for Conditional Release', exact: true })
-    .and(page.locator('[aria-haspopup="dialog"]'));
-  await expect(selected).toBeVisible();
-  await expect(selected).toHaveAccessibleDescription('Change form type');
-  const name = page.getByLabel('Member name (last, first, middle initial)', { exact: true });
-  await replaceInputText(name, 'EXAMPLE, STANDALONE');
-  await expect.poll(async () => (await readSavedCurrentDocument(page))?.genericForm?.answers.member_name,
-    { timeout: 15_000 }).toBe('EXAMPLE, STANDALONE');
-  await page.reload();
-  await expect(name).toHaveValue('EXAMPLE, STANDALONE');
-});
+for (const interaction of ['pointer', 'keyboard'] as const) {
+  test(`opens DD Form 368 standalone from the form picker using ${interaction}`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Forms', exact: true }).click();
+    const picker = page.getByRole('button', { name: 'NAVMC 10274 - Administrative Action', exact: true })
+      .and(page.locator('[aria-haspopup="dialog"]'));
+    if (interaction === 'keyboard') await picker.press('Enter');
+    else await picker.click();
+    const search = page.getByRole('combobox', { name: 'Search forms' });
+    await expect(search).toBeFocused();
+    await search.fill('368');
+    if (interaction === 'keyboard') {
+      await search.press('ArrowDown');
+      await search.press('Enter');
+    } else {
+      await page.getByRole('option', { name: /Request for Conditional Release/ }).click();
+    }
+    const selected = page.getByRole('button', { name: 'DD Form 368 – Request for Conditional Release', exact: true })
+      .and(page.locator('[aria-haspopup="dialog"]'));
+    await expect(search).toBeHidden();
+    await expect(selected).toBeFocused();
+    await expect(selected).toHaveAccessibleDescription('Change form type');
+    const name = page.getByLabel('Member name (last, first, middle initial)', { exact: true });
+    await replaceInputText(name, 'EXAMPLE, STANDALONE');
+    await expect.poll(async () => (await readSavedCurrentDocument(page))?.genericForm?.answers.member_name,
+      { timeout: 15_000 }).toBe('EXAMPLE, STANDALONE');
+    await page.reload();
+    await expect(name).toHaveValue('EXAMPLE, STANDALONE');
+  });
+}

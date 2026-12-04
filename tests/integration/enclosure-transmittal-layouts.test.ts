@@ -5,6 +5,8 @@ import { compileFixture, formatFailure } from '../_helpers/compileLatex';
 import { compileDocxFixture, formatDocxFailure } from '../_helpers/compileDocx';
 import { pdfTextLayout } from '../_helpers/pdfTextLayout';
 import { CUI_TRANSMITTAL_NOTE } from '@/lib/enclosureMarkings';
+import { postProcessDocx } from '@/services/docx/pandoc-converter';
+import { cuiDesignationLines } from '@/services/docx/pageFurniture';
 
 it.each(['business_letter', 'executive_correspondence'] as const)('prints a confirmed transmittal note on custom %s PDF and Word faces', async docType => {
   const source = buildBaseline(docType);
@@ -21,10 +23,18 @@ it.each(['business_letter', 'executive_correspondence'] as const)('prints a conf
   expect(text).not.toContain('CUI//');
   const word = await compileDocxFixture(source);
   expect(word.ok, formatDocxFailure('custom transmittal', word)).toBe(true);
-  const zip = await JSZip.loadAsync(word.docxBytes!);
+  const output = await postProcessDocx(new Blob([new Uint8Array(word.docxBytes!)]), {
+    ...source.formData, docType, cuiDesignation: cuiDesignationLines(source.formData, 'cui'),
+  });
+  const zip = await JSZip.loadAsync(await output.arrayBuffer());
   const xml = await zip.file('word/document.xml')!.async('string');
   const wordText = [...xml.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(match => match[1]).join('');
+  const firstFooter = await zip.file('word/footer1.xml')!.async('string');
+  const continuationFooter = await zip.file('word/footer2.xml')!.async('string');
   expect(wordText).toContain(CUI_TRANSMITTAL_NOTE);
-  expect(wordText).toContain('CUI Category: PRVCY');
-  expect(wordText).toContain('Limited Dissemination Control: NOFORN');
+  for (const line of ['CUI Category: PRVCY', 'Limited Dissemination Control: NOFORN']) {
+    expect(firstFooter).toContain(line);
+    expect(wordText).not.toContain(line);
+    expect(continuationFooter).not.toContain(line);
+  }
 });

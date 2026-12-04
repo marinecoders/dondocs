@@ -18,11 +18,23 @@ const newBuild = resolve('dist');
 
 test.beforeAll(async () => {
   if (!oldBuild) throw new Error('Set UPGRADE_OLD_BUILD to a production build of the release being upgraded');
+  const baselineInfo = await readFile(resolve(oldBuild, 'build-info.json'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null; // Legacy releases may predate published build metadata.
+  });
+  if (baselineInfo) {
+    const baseline = JSON.parse(baselineInfo) as { version: string; builtAt: string };
+    const candidate = JSON.parse(await readFile(resolve(newBuild, 'build-info.json'), 'utf8')) as typeof baseline;
+    if (baseline.version === candidate.version) {
+      expect(Date.parse(candidate.builtAt), 'Build the same-version upgrade candidate after its baseline')
+        .toBeGreaterThan(Date.parse(baseline.builtAt));
+    }
+  }
   server = await startUpgradeServer({ root: () => root, workerRevision: () => workerRevision });
   server.retain(oldBuild);
   origin = server.origin;
 });
-test.afterAll(async () => { await server.close(); });
+test.afterAll(async () => { await server?.close(); });
 
 async function readSaved(page: Page) {
   return page.evaluate(async () => {
@@ -393,18 +405,27 @@ test('a tab on the current build stays put when only the worker changes', async 
 test('reopening on the latest app build suppresses the banner while its real worker waits', async ({ page, context }) => {
   root = resolve(oldBuild!);
   await start(page);
+  // Keep the installed worker in use after closing the app, so the browser
+  // cannot activate its replacement before the new tab opens.
+  const holder = await context.newPage();
+  await holder.goto(`${origin}/holding.html`);
+  expect(await holder.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await page.close();
   root = newBuild;
+  await holder.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
+  await expect.poll(() => holder.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state))
+    .toBe('installed');
 
+  const build = JSON.parse(await readFile(resolve(newBuild, 'build-info.json'), 'utf8')) as { version: string; builtAt: string };
+  const requestStart = server.requests.length;
   const reopened = await context.newPage();
-  const checkedBuild = reopened.waitForResponse(response => new URL(response.url()).pathname === '/build-info.json' && response.ok());
   await reopened.goto(origin);
   await expectBaseline(reopened);
-  await reopened.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
-  const build = await (await checkedBuild).json();
   await expect(reopened.locator('meta[name="dondocs-version"]')).toHaveAttribute('content', build.version);
   await expect(reopened.locator('meta[name="dondocs-build-time"]')).toHaveAttribute('content', build.builtAt);
-  await expect.poll(() => reopened.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
+  await expect.poll(() => server.requests.slice(requestStart).some(request =>
+    request.path === '/build-info.json' && (request.status === 200 || request.status === 304))).toBe(true);
+  expect(await reopened.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
   const before = await documentIdentity(reopened);
   await expect(reopened.getByRole('button', { name: 'Update Available', exact: true })).toHaveCount(0);
   await expect(reopened.getByRole('dialog', { name: 'Update Available', exact: true })).toHaveCount(0);

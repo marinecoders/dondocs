@@ -1,11 +1,25 @@
 import { PDFDocument } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { expect, test, type BrowserContext, type Page, type Locator } from '@playwright/test';
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { capturePackageDocument } from '../_helpers/capturePackageDocument';
-import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
+import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection, selectedPackageRevision } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(150_000);
+
+async function readPreviewPdf(page: Page, url: string) {
+  const data = await page.evaluate(async url => {
+    const blob = await (await fetch(url)).blob();
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }, url);
+  return Uint8Array.from(Buffer.from(data, 'base64'));
+}
 
 async function checkPreview(editor: Locator, page: Page, expected: string, field?: string, differentFrom?: string) {
   const show = editor.getByRole('button', { name: 'Show preview' });
@@ -16,20 +30,11 @@ async function checkPreview(editor: Locator, page: Page, expected: string, field
   await expect.poll(async () => {
     const url = await editor.locator('[data-pdf-layer="active"]').getAttribute('data-preview-blob');
     if (!url || previous === url) return text;
-    const data = await page.evaluate(async url => {
-      try {
-        const blob = await (await fetch(url)).blob();
-        return await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(',')[1]);
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
-        });
-      } catch { return ''; } // A newer preview can revoke the URL during a retry.
-    }, url);
+    // A newer preview can revoke the URL during a retry.
+    const data = await readPreviewPdf(page, url).catch(() => undefined);
     if (!data) return '';
     previous = url;
-    const pdf = await getDocument({ data: Uint8Array.from(Buffer.from(data, 'base64')), useSystemFonts: true }).promise;
+    const pdf = await getDocument({ data, useSystemFonts: true }).promise;
     try {
       if (field) {
         const fields = await pdf.getFieldObjects();
@@ -82,7 +87,10 @@ async function injectPackageWriteFailure(context: BrowserContext) {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, ...args) {
       const request = put.call(this, value, ...args);
-      if (sessionStorage.getItem('test-fail-package-write') && value?.key?.startsWith('action-package:')) this.transaction.abort();
+      if (sessionStorage.getItem('test-fail-package-write') && value?.key?.startsWith('action-package:')) {
+        this.transaction.abort();
+        sessionStorage.setItem('test-aborted-package-write', value.key);
+      }
       return request;
     };
   });
@@ -196,8 +204,11 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await expect(picker).toHaveValue(second, { timeout: 30_000 });
   await expect(remarks).toHaveValue('Second member only', { timeout: 30_000 });
   await page.evaluate(() => sessionStorage.setItem('test-fail-package-write', '1'));
-  await remarks.fill('Recover this exact input');
+  await replaceInputText(remarks, 'Recover this exact input');
+  await expect(editor.getByText('Unsaved changes', { exact: true })).toBeVisible();
   await picker.selectOption(first);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-aborted-package-write')))
+    .toMatch(/^action-package:/);
   await expect(editor.getByRole('button', { name: 'Retry save' })).toBeVisible({ timeout: 30_000 });
   await expect(picker).toHaveValue(second);
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
@@ -349,10 +360,14 @@ test('legacy Page 11 saves uploaded signature bytes in its package working copy'
   const workspace = await openPackageWorkspace(page);
   await newBlankPackage(workspace, 'Legacy images');
   await capturePackageDocument(workspace);
-  await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
+  const edit = workspace.getByRole('button', { name: 'Edit document', exact: true });
+  await expect(edit).toBeEnabled();
+  const initialRevision = await selectedPackageRevision(workspace);
+  await edit.click();
   const editor = page.getByRole('dialog', { name: 'Legacy images', exact: true });
+  const signatureImage = editor.getByRole('img', { name: 'Signature preview', exact: true });
   await editor.getByRole('tab', { name: 'Signature block 1: upload or draw a signature' }).click();
-  const fileInput = editor.locator('input[type=file][accept="image/*"]').first();
+  const fileInput = editor.getByLabel('Upload signature for block 1', { exact: true });
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 50; canvas.height = 20;
@@ -360,10 +375,19 @@ test('legacy Page 11 saves uploaded signature bytes in its package working copy'
     return canvas.toDataURL().split(',')[1];
   });
   await fileInput.setInputFiles({ name: 'training.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
-  await expect(editor.getByRole('button', { name: 'Remove signature image' })).toBeVisible();
+  const expectedImage = `data:image/png;base64,${png}`;
+  await expect(signatureImage).toHaveAttribute('src', expectedImage);
   await editor.getByRole('button', { name: 'Back to package' }).click();
-  await workspace.getByRole('button', { name: 'Edit document' }).click();
-  await expect(editor.getByRole('button', { name: 'Remove signature image' })).toBeVisible();
+  await expect(editor).toBeHidden();
+  await expect(workspace).not.toHaveAttribute('data-revision-id', initialRevision);
+  await expect(edit).toBeEnabled();
+  await edit.focus();
+  await expect(edit).toBeFocused();
+  await edit.press('Enter');
+  // Opening the saved working copy reads and validates the package in IndexedDB.
+  await expect(editor).toBeVisible({ timeout: 30_000 });
+  await expect(signatureImage).toHaveAttribute('src', expectedImage);
+  await expect(signatureImage).toBeVisible();
 });
 
 test('delivery corrections preserve input after a failed save and advance to the next document', async ({ page, context }) => {
@@ -497,9 +521,9 @@ test('an optional highlight follows the actual UPB widgets without changing the 
   await name.focus();
   await expect(layer.locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(marker).toHaveCount(0);
-  const url = await layer.getAttribute('data-preview-blob');
-  const bytes = await page.evaluate(async src => Array.from(new Uint8Array(await (await fetch(src!)).arrayBuffer())), url);
-  const pdf = await getDocument({ data: Uint8Array.from(bytes) }).promise;
+  await expect(layer).toHaveAttribute('data-preview-blob', /^blob:/);
+  const url = (await layer.getAttribute('data-preview-blob'))!;
+  const pdf = await getDocument({ data: await readPreviewPdf(page, url) }).promise;
   try {
     const widgets = await pdf.getFieldObjects();
     await toggle.check();
@@ -520,8 +544,10 @@ test('an optional highlight follows the actual UPB widgets without changing the 
     }
     await toggle.uncheck();
     await expect(marker).toHaveCount(0);
-    await expect(layer).toHaveAttribute('data-preview-blob', url!);
+    await expect(layer).toHaveAttribute('data-preview-blob', url);
     await toggle.check();
+    await name.focus();
+    await expect(name).toBeFocused();
     await name.fill('EXAMPLE, TRAINING');
     await checkPreview(editor, page, 'EXAMPLE, TRAINING', '18 ACCUSED FULL NAME');
     await expect(marker).toBeInViewport();

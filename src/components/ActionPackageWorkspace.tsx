@@ -257,6 +257,7 @@ function PackageDialog({
   } | null>(null);
   const importPackageRef = useRef<HTMLInputElement>(null);
   const undoTrashRef = useRef<HTMLButtonElement>(null);
+  const focusNewPackageOnReturn = useRef(false);
   const libraryFocusAfterTrash = useRef<{ restoredId?: string } | null>(null);
   const [trashedPackage, setTrashedPackage] = useState<ActionPackage>();
   const [importedPackageInTrash, setImportedPackageInTrash] = useState<ActionPackage>();
@@ -677,7 +678,13 @@ function PackageDialog({
   }
   useLayoutEffect(() => {
     mainScroll.current?.scrollTo?.({ top: 0 });
-    if (library) return;
+    if (library) {
+      if (focusNewPackageOnReturn.current) {
+        focusNewPackageOnReturn.current = false;
+        dialogRoot.current?.querySelector<HTMLButtonElement>('[data-new-package]')?.focus();
+      }
+      return;
+    }
     const target = workspaceSection === 'documents' ? document.getElementById(`package-member-${selectedMember?.id}`) ?? documentsRef.current
       : workspaceSection === 'delivery' ? deliveryRef.current : workspaceSection === 'review' ? reviewRef.current : overviewRef.current;
     target?.focus({ preventScroll: true });
@@ -815,8 +822,8 @@ function PackageDialog({
     if (creating && !pendingPackageEdits) setCreating(false);
     setUnfinishedAction(readPackageNewActionContext());
     setLibraryResume(readPackageWorkspaceContext());
+    focusNewPackageOnReturn.current = creating && !pendingPackageEdits;
     setLibraryOpen(true);
-    if (creating) requestAnimationFrame(() => dialogRoot.current?.querySelector<HTMLButtonElement>('[data-new-package]')?.focus());
     setError('');
     setNotice('');
   }
@@ -1146,7 +1153,7 @@ function PackageDialog({
             onSharedDetails={() => {
               openMemberEditor();
               navigate('overview');
-              requestAnimationFrame(() => focusPackageDestination(dialogRoot.current, 'data-package-panel', 'information'));
+              return () => focusPackageDestination(dialogRoot.current, 'data-package-panel', 'information');
             }}
             onNavigate={openMemberEditor} />
         </Suspense>}

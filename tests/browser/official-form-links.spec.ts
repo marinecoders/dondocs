@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { choosePackage, newBlankPackage, openAddDocuments, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
+import { choosePackage, newBlankPackage, openAddDocuments, openPackageDisclosure, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
 
-test.use({ serviceWorkers: 'block' });
+test.use({ serviceWorkers: 'block', trace: 'retain-on-first-failure' });
 test.setTimeout(120_000);
 
 test('shares a Marine identity with selected forms and reviews subsequent local conflicts', async ({ page, context }) => {
@@ -14,14 +14,20 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
     await openAddDocuments(workspace);
     await workspace.getByRole('searchbox', { name: 'Search documents to add' }).fill(label);
     const forms = workspace.getByRole('region', { name: 'Forms', exact: true });
-    await forms.getByRole('button', { name: new RegExp(`^Add ${label}(?: |$)`) }).click();
-    await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1);
+    const add = forms.getByRole('button', { name: new RegExp(`^Add ${label}(?: |$)`) });
+    await expect(add).toBeEnabled();
+    await add.focus();
+    await expect(add).toBeFocused();
+    await add.press('Enter');
+    // Each new member validates its official PDF and commits a package revision.
+    await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1, { timeout: 30_000 });
   }
+  await expect(workspace).toHaveAttribute('aria-busy', 'false');
   await packageSection(workspace, 'Overview');
   const details = workspace.getByRole('region', { name: 'Details', exact: true });
-  await details.getByText('Share Marine details across forms', { exact: true }).click();
+  const links = await openPackageDisclosure(details, 'Share Marine details across forms');
   for (const label of ['1. Page 11', '2. Unit Punishment Book']) {
-    const checkbox = details.getByRole('checkbox', { name: label, exact: true });
+    const checkbox = links.getByRole('checkbox', { name: label, exact: true });
     await expect(checkbox).toBeVisible();
     await checkbox.press('Space');
     await expect(checkbox).toBeChecked();
@@ -38,11 +44,18 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await review.click();
   await expect(changes).toContainText('Enter a ten-digit EDIPI');
   await expect(changes.getByRole('button', { name: 'Apply package changes' })).toBeDisabled();
+  await expect(edipi).toBeHidden();
+  await changes.getByRole('button', { name: 'Back to details', exact: true }).click();
+  await expect(edipi).toHaveValue('1234');
   await edipi.fill('0012345678');
   await review.click();
-  await expect(changes).toContainText('Package value: De La Cruz, Ana Maria Jo');
-  await expect(changes).toContainText('2. Unit Punishment Book');
-  await expect(changes.locator('article')).toHaveCount(6);
+  const documentChanges = changes.getByRole('region', { name: 'Document changes', exact: true });
+  const page11 = documentChanges.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Page 11', exact: true }) });
+  const punishmentBook = documentChanges.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Unit Punishment Book · Copy 1', exact: true }) });
+  await expect(documentChanges.getByRole('article')).toHaveCount(2);
+  await expect(page11.getByRole('combobox', { name: /^Preview decision / })).toHaveCount(4);
+  await expect(punishmentBook.getByRole('combobox', { name: /^Preview decision / })).toHaveCount(2);
+  await expect(punishmentBook).toContainText('Package value: De La Cruz, Ana Maria Jo');
   const apply = changes.getByRole('button', { name: 'Apply package changes' });
   await apply.click();
   await expect(details.getByText('Package changes saved as a new revision.')).toBeVisible();
@@ -50,8 +63,11 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await openPackageWorkspace(page);
   await choosePackage(workspace, 'Identity sharing');
   await packageSection(workspace, 'Documents');
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Identity sharing', exact: true });
+  const editForm = workspace.getByRole('button', { name: 'Edit form', exact: true });
+  await expect(editForm).toBeEnabled();
+  await editForm.press('Enter');
+  await expect(editor).toBeVisible();
   const picker = editor.getByRole('combobox', { name: 'Package document' });
   await picker.selectOption({ label: '1. Page 11' });
   await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('De La Cruz');
@@ -68,18 +84,24 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await accused.fill('Local spelling');
   await expect(editor.getByText(/Shared values: Marine name/)).toBeVisible();
   await editor.getByRole('button', { name: 'Open shared package details' }).click();
-  await details.getByRole('button', { name: 'Edit details' }).click();
+  // Leaving flushes the edited official form to a new package revision.
+  await expect(editor).toBeHidden({ timeout: 30_000 });
+  await expect(details).toBeFocused();
+  await details.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await expect(name).toBeEditable();
   await name.fill('De La Cruz, Ana Maria');
   await review.click();
-  const conflict = changes.locator('article').filter({ hasText: 'Local spelling' });
+  const conflict = punishmentBook.filter({ hasText: 'Local spelling' });
   await expect(conflict).toContainText('edited independently');
   await expect(apply).toBeDisabled();
   await conflict.getByRole('combobox').selectOption('keep-local');
-  await review.click();
+  await changes.getByRole('button', { name: 'Review changes', exact: true }).click();
   await apply.click();
   await expect(details.getByText('Package changes saved as a new revision.')).toBeVisible();
   await packageSection(workspace, 'Documents');
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
+  await expect(editForm).toBeEnabled();
+  await editForm.press('Enter');
+  await expect(editor).toBeVisible();
   await picker.selectOption({ label: '2. Unit Punishment Book · Copy 1' });
   await expect(accused).toHaveValue('Local spelling');
   await picker.selectOption({ label: '1. Page 11' });

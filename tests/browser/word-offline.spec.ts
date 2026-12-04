@@ -119,12 +119,11 @@ test('keeps Word resources off the PDF path and exports actual DOCX after offlin
     expect(xml).toContain(subject);
     expect(xml).toContain(paragraph);
 
-    // Firefox needs a fresh document after reconnection. Keep a tab open
-    // during the handoff in Chromium, where Edge can exit with its last tab.
+    // Firefox needs a fresh document after reconnecting. On other engines,
+    // keep this origin open until the repair tab has its own controlled document.
     if (browserName === 'firefox') await page.close();
     await context.setOffline(false);
     const repairPage = await context.newPage();
-    if (!page.isClosed()) await page.close();
     // Suspend background repair before the updater starts so that Settings
     // fetches the evicted part on demand through the real worker.
     if (installedRelease) await repairPage.addInitScript(() => {
@@ -138,12 +137,14 @@ test('keeps Word resources off the PDF path and exports actual DOCX after offlin
     });
     await repairPage.goto(installedRelease ? `${server.origin}/releases/${installedRelease}/index.html` : url);
     await expect(repairPage.getByRole('textbox', { name: 'Subject', exact: true })).toHaveValue(subject, { timeout: 30_000 });
-    await expect.poll(() => repairPage.evaluate(() => navigator.onLine)).toBe(true);
+    await expect.poll(() => repairPage.evaluate(() => navigator.onLine && !!navigator.serviceWorker.controller)).toBe(true);
+    if (!page.isClosed()) await page.close();
     const evicted = await repairPage.evaluate(async () => {
       if (document.querySelector('meta[name="dondocs-release"]')) {
         const releaseId = document.querySelector<HTMLMetaElement>('meta[name="dondocs-release"]')!.content;
         const state = await (await caches.open('dondocs-release-meta-v1')).match(`/__dd_release/${releaseId}`);
-        const manifest = (await state!.json()).manifest as { assets: { url: string; sha256: string }[] };
+        if (!state) throw new Error('Expected the prepared release in the repair tab before evicting a Word resource');
+        const manifest = (await state.json()).manifest as { assets: { url: string; sha256: string }[] };
         const part = manifest.assets.find(asset => asset.url.endsWith('/pandoc.wasm.part0'))!;
         return (await caches.open('dondocs-release-files-v1')).delete(`/__dd_asset/${part.sha256}`);
       }

@@ -41,7 +41,8 @@ jobs:
   test:
     name: ${{ matrix.task }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.task == 'unit' && 20 || 10 }}
+    # The full instrumented suite can take over 18 minutes on a busy runner.
+    timeout-minutes: ${{ matrix.task == 'unit' && 30 || 10 }}
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +88,8 @@ jobs:
       - name: run task
         run: |
           case "${{ matrix.task }}" in
-            unit)      npm test ;;
+            # Run the full unit suite once, with the thresholds in vitest.config.ts.
+            unit)      npm run test:coverage ;;
             # `tsc -b`, not `tsc --noEmit`: the root config is a solution
             # file, and plain tsc does not follow project references, so
             # `--noEmit` here compiled nothing and passed on anything.
@@ -110,23 +112,6 @@ jobs:
                        npm run test:form-geometry
                        npm run docs:check ;;
           esac
-
-  coverage:
-    # Coverage gate. Thresholds live in vitest.config.ts and are set
-    # just below the current numbers, so a PR that drops coverage
-    # (e.g. removes a test file) fails the gate. Bump thresholds
-    # upward as the suite grows.
-    name: coverage threshold
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run test:coverage
 
   build:
     # Verifies the production bundle still compiles with the test changes
@@ -180,6 +165,17 @@ jobs:
             echo "Bump BUDGET_BYTES in test.yml if growth is justified."
             exit 1
           fi
+
+      - name: archive the production build for browser checks
+        run: tar -czf browser-dist.tar.gz dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-dist
+          path: browser-dist.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 2
 
   bundle-sync:
     # Catches drift between `tex/` source files and the committed
@@ -343,6 +339,7 @@ jobs:
       # that make an SBOM machine-usable (purl / version / license).
       - name: validate SBOM
         run: |
+          # shellcheck disable=SC2016
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
             const sbom = JSON.parse(readFileSync("sbom.cdx.json", "utf-8"));
@@ -379,11 +376,10 @@ jobs:
           retention-days: 90
 
   browser-flows:
+    needs: build
     name: browser flows (${{ matrix.group }})
     runs-on: ubuntu-latest
-    # Include setup and the selected document workflows. Keep mobile WebKit
-    # shards small enough to finish as the suite grows; cold WebKit setup
-    # can take 18 minutes before the tests start.
+    # Allow for cold browser setup and slower PDF-heavy WebKit shards.
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -391,61 +387,84 @@ jobs:
         include:
           - group: chromium
             browsers: chromium
-            projects: --project=chromium
+            project: chromium
           - group: chrome
             browsers: chrome
-            projects: --project=chrome
+            project: chrome
           - group: msedge
             browsers: msedge
-            projects: --project=msedge
+            project: msedge
           - group: mobile-chrome
             browsers: chromium
-            projects: --project=mobile-chrome
+            project: mobile-chrome
           - group: firefox-1
             browsers: firefox
-            projects: --project=firefox --shard=1/2
+            project: firefox
+            shard: 1/2
           - group: firefox-2
             browsers: firefox
-            projects: --project=firefox --shard=2/2
+            project: firefox
+            shard: 2/2
           - group: webkit-1
             browsers: webkit
-            projects: --project=webkit --shard=1/3
+            project: webkit
+            shard: 1/3
           - group: webkit-2
             browsers: webkit
-            projects: --project=webkit --shard=2/3
+            project: webkit
+            shard: 2/3
           - group: webkit-3
             browsers: webkit
-            projects: --project=webkit --shard=3/3
+            project: webkit
+            shard: 3/3
           - group: ipad-safari-1
             browsers: webkit
-            projects: --project=ipad-safari --shard=1/3
+            project: ipad-safari
+            shard: 1/4
           - group: ipad-safari-2
             browsers: webkit
-            projects: --project=ipad-safari --shard=2/3
+            project: ipad-safari
+            shard: 2/4
           - group: ipad-safari-3
             browsers: webkit
-            projects: --project=ipad-safari --shard=3/3
+            project: ipad-safari
+            shard: 3/4
+          - group: ipad-safari-4
+            browsers: webkit
+            project: ipad-safari
+            shard: 4/4
           - group: mobile-safari-1
             browsers: webkit
-            projects: --project=mobile-safari --shard=1/3
+            project: mobile-safari
+            shard: 1/4
           - group: mobile-safari-2
             browsers: webkit
-            projects: --project=mobile-safari --shard=2/3
+            project: mobile-safari
+            shard: 2/4
           - group: mobile-safari-3
             browsers: webkit
-            projects: --project=mobile-safari --shard=3/3
+            project: mobile-safari
+            shard: 3/4
+          - group: mobile-safari-4
+            browsers: webkit
+            project: mobile-safari
+            shard: 4/4
           - group: mobile-chrome-ios-1
             browsers: webkit
-            projects: --project=mobile-chrome-ios --shard=1/4
+            project: mobile-chrome-ios
+            shard: 1/4
           - group: mobile-chrome-ios-2
             browsers: webkit
-            projects: --project=mobile-chrome-ios --shard=2/4
+            project: mobile-chrome-ios
+            shard: 2/4
           - group: mobile-chrome-ios-3
             browsers: webkit
-            projects: --project=mobile-chrome-ios --shard=3/4
+            project: mobile-chrome-ios
+            shard: 3/4
           - group: mobile-chrome-ios-4
             browsers: webkit
-            projects: --project=mobile-chrome-ios --shard=4/4
+            project: mobile-chrome-ios
+            shard: 4/4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -455,10 +474,25 @@ jobs:
       - run: npm ci
       - run: bash scripts/ci-use-ubuntu-archive.sh
       - run: npx playwright install --with-deps ${{ matrix.browsers }}
-      - run: npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-dist
+      - run: tar -xzf browser-dist.tar.gz
       - name: run application browser checks
-        run: npm run test:browser -- ${{ matrix.projects }}
+        run: |
+          args=(--project="$BROWSER_PROJECT")
+          if [[ -n "$BROWSER_SHARD" && "$BROWSER_PROJECT" == firefox ]]; then
+            args+=(--shard "$BROWSER_SHARD")
+          elif [[ -n "$BROWSER_SHARD" ]]; then
+            # Spread the PDF-heavy specs across the WebKit jobs.
+            selection="$RUNNER_TEMP/browser-tests.txt"
+            bash scripts/ci-browser-shard.sh "$BROWSER_PROJECT" "$BROWSER_SHARD" > "$selection"
+            args+=(--test-list "$selection")
+          fi
+          npm run test:browser -- "${args[@]}"
         env:
+          BROWSER_PROJECT: ${{ matrix.project }}
+          BROWSER_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_LIST_PRINT_FAILURES_INLINE: '1'
           PLAYWRIGHT_LIST_PRINT_STEPS: '1'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -471,6 +505,7 @@ jobs:
           retention-days: 14
 
   accessibility:
+    needs: build
     name: accessibility regressions
     runs-on: ubuntu-latest
     # Allow cold browser setup and the complete accessibility suite.
@@ -484,7 +519,10 @@ jobs:
       - run: npm ci
       - run: bash scripts/ci-use-ubuntu-archive.sh
       - run: npx playwright install --with-deps chromium
-      - run: npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-dist
+      - run: tar -xzf browser-dist.tar.gz
       - run: npm run test:a11y
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
@@ -511,7 +549,6 @@ jobs:
       - run: npm ci
       - run: bash scripts/ci-use-ubuntu-archive.sh
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -533,7 +570,14 @@ jobs:
             *) exit "$status" ;;
           esac
           npm ci
-          npm run build
+          # Build the historical app and its assets without checking that
+          # release's test sources. The candidate still runs the full build.
+          npm run prebuild
+          npm exec -- vite build
+          npm run postbuild
+      # At equal versions, the update prompt compares production build times.
+      # Build the candidate last so it is newer than the previous release.
+      - run: npm run build
       - name: verify upgrade
         run: npm run test:upgrade
         env:

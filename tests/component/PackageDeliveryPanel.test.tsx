@@ -13,6 +13,7 @@ import { parsePackageDeliveryBundle } from '@/lib/packageDeliveryBundle';
 import { createBlankSession } from '@/stores/documentStore';
 import * as deliveryBundle from '@/lib/packageDeliveryBundle';
 import * as encoding from '@/lib/encoding';
+import * as handoffHistory from '@/lib/packageHandoffHistory';
 import * as delivery from '@/lib/packageDelivery';
 import * as classification from '@/config/classification';
 
@@ -21,6 +22,11 @@ vi.mock('@/lib/pdfText', () => ({ extractPdfText: vi.fn(async () => '') }));
 const policy = resolveExportDeploymentPolicy({ hostname: 'localhost', environment: null, runtime: { status: 'absent' } });
 vi.mock('@/config/classification', async original => ({ ...await original<typeof import('@/config/classification')>(), getExportDeploymentPolicy: async () => policy, getExportDeploymentPolicySync: () => policy }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+async function waitForDeliveryIdle() {
+  const panel = screen.getByRole('region', { name: 'Recipient delivery' });
+  await waitFor(() => expect(panel).toHaveAttribute('aria-busy', 'false'));
+}
+
 async function fixture() {
   const pdf = await PDFDocument.create(); pdf.addPage(); const data = new Uint8Array(await pdf.save()).buffer;
   const first = await captureOriginalPackageMember({ name: 'First selected.pdf', data }, 'basic-letter', false);
@@ -29,6 +35,13 @@ async function fixture() {
 }
 it('prepares exact scope, requires review, downloads captured bytes and clears its search scope when selection changes', async () => {
   const record = await fixture(), user = userEvent.setup(), onPreparedChange = vi.fn(), download = vi.spyOn(encoding, 'triggerDownload').mockImplementation(() => {});
+  let releaseHistoryWrite!: () => void;
+  const historyWrite = new Promise<void>(resolve => { releaseHistoryWrite = resolve; });
+  const rememberHandoff = handoffHistory.rememberPackageHandoff;
+  vi.spyOn(handoffHistory, 'rememberPackageHandoff').mockImplementationOnce(async handoff => {
+    await historyWrite;
+    return rememberHandoff(handoff);
+  });
   render(<PackageDeliveryPanel record={record} revision={getPackageRevision(record)} disabled={false} busy={false} run={async action => action()} signal={() => undefined} isCurrent={() => true} onPreparedChange={onPreparedChange} />);
   expect(screen.getByLabelText('Delivery name')).toHaveValue('Complete package');
   await user.click(screen.getByLabelText('Include Second excluded.pdf'));
@@ -42,14 +55,24 @@ it('prepares exact scope, requires review, downloads captured bytes and clears i
   await user.click(screen.getByRole('button', { name: 'Prepare selected delivery' }));
   const contents = await screen.findByRole('region', { name: 'Captured delivery contents' });
   expect(contents).toHaveTextContent('1 included document · 1 excluded');
-  expect(screen.getByRole('button', { name: 'Download reviewed delivery package' })).toBeDisabled();
-  await user.click(screen.getByRole('checkbox', { name: /^I reviewed every included document/ }));
-  await user.click(screen.getByRole('button', { name: 'Download reviewed delivery package' }));
-  await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+  const approval = screen.getByRole('checkbox', { name: /^I reviewed every included document/ });
+  const downloadPackage = screen.getByRole('button', { name: 'Download reviewed delivery package' });
+  expect(approval).toBeDisabled();
+  expect(downloadPackage).toBeDisabled();
+  releaseHistoryWrite();
+  await waitForDeliveryIdle();
+  expect(approval).toBeEnabled();
+  expect(downloadPackage).toBeDisabled();
+  await user.click(approval);
+  expect(downloadPackage).toBeEnabled();
+  await user.click(downloadPackage);
+  await waitForDeliveryIdle();
+  expect(download).toHaveBeenCalledTimes(1);
   const payload = JSON.parse(new TextDecoder().decode(download.mock.calls[0][0] as Uint8Array));
   expect(payload.package.revisions[0].members).toHaveLength(1); expect(JSON.stringify(payload.package)).not.toContain('Second excluded.pdf');
   await user.click(screen.getByRole('button', { name: 'Download reviewed delivery bundle' }));
-  await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+  await waitForDeliveryIdle();
+  expect(download).toHaveBeenCalledTimes(2);
   const bundle = await parsePackageDeliveryBundle(download.mock.calls[1][0] as Uint8Array);
   expect(bundle.manifest.members).toHaveLength(1);
   expect(bundle.manifest.name).toBe('My delivery');
@@ -75,6 +98,7 @@ it('holds direct recipient downloads for the captured letter’s envelope mailin
   render(<PackageDeliveryPanel record={record} revision={getPackageRevision(record)} disabled={false} busy={false} run={async action => action()} signal={() => undefined} isCurrent={() => true} directDownload ports={ports} onPreparedChange={onPreparedChange} />);
   await user.click(screen.getByRole('button', { name: 'Prepare selected delivery' }));
   const contents = await screen.findByRole('region', { name: 'Captured delivery contents' });
+  await waitForDeliveryIdle();
   expect(contents).toHaveTextContent(/Print at actual size and check that the complete address stays visible when folded and shifted/);
   expect(contents).toHaveTextContent(/⅛ inch clearance/);
   const prepared = onPreparedChange.mock.lastCall?.[0];
@@ -89,18 +113,21 @@ it('holds direct recipient downloads for the captured letter’s envelope mailin
 
   await user.click(screen.getByRole('checkbox', { name: /^I reviewed the layout notices/ }));
   await user.click(packageButton);
-  await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+  await waitForDeliveryIdle();
+  expect(download).toHaveBeenCalledTimes(1);
   const payload = JSON.parse(new TextDecoder().decode(download.mock.calls[0][0] as Uint8Array));
   expect(payload.package.revisions[0].members).toEqual([expect.objectContaining({ label: 'Window letter', kind: 'original' })]);
   expect(JSON.stringify(payload.package)).not.toContain(record.id);
   await user.click(bundleButton);
-  await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+  await waitForDeliveryIdle();
+  expect(download).toHaveBeenCalledTimes(2);
   const bundle = await parsePackageDeliveryBundle(download.mock.calls[1][0] as Uint8Array);
   expect(bundle.manifest.members).toHaveLength(1);
 
   await user.type(screen.getByLabelText('Delivery name'), ' edited');
   await user.click(screen.getByRole('button', { name: 'Prepare selected delivery' }));
   await screen.findByRole('region', { name: 'Captured delivery contents' });
+  await waitForDeliveryIdle();
   expect(screen.getByRole('checkbox', { name: /^I reviewed the layout notices/ })).not.toBeChecked();
   expect(screen.getByRole('button', { name: 'Download reviewed delivery bundle' })).toBeDisabled();
 });
@@ -119,6 +146,7 @@ for (const format of ['package', 'bundle'] as const) it(`rechecks policy synchro
   render(<PackageDeliveryPanel record={record} revision={getPackageRevision(record)} disabled={false} busy={false} run={async action => action()} signal={() => undefined} isCurrent={() => true} />);
   await user.click(screen.getByRole('button', { name: 'Prepare selected delivery' }));
   await screen.findByRole('region', { name: 'Captured delivery contents' });
+  await waitForDeliveryIdle();
   await user.click(screen.getByRole('checkbox', { name: /^I reviewed every included document/ }));
   if (format === 'package') {
     const build = delivery.buildPackageDeliveryFile;
@@ -147,6 +175,7 @@ it('does not download an already generated delivery after the parent disables th
   const view = render(<PackageDeliveryPanel {...props} />);
   await user.click(screen.getByRole('button', { name: 'Prepare selected delivery' }));
   await screen.findByRole('region', { name: 'Captured delivery contents' });
+  await waitForDeliveryIdle();
   await user.click(screen.getByRole('checkbox', { name: /^I reviewed every included document/ }));
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; }), build = delivery.buildPackageDeliveryFile;

@@ -1137,7 +1137,9 @@ const LATEX_TEMPLATES = {
 \\fancypagestyle{appendedendorsementfirst}{%
     \\fancyhf{}%
     \\fancyhead[C]{\\placeClassificationMarkings}%
-    \\fancyfoot[C]{\\raisebox{\\dondocsContExtra}[0pt][0pt]{\\smartPageNumber}}%
+    % This sheet follows the basic letter. The continuation geometry already
+    % keeps its footer at the paper margin, even with the first-page body offset.
+    \\fancyfoot[C]{\\smartPageNumber}%
     \\renewcommand{\\headrulewidth}{0pt}%
     \\renewcommand{\\footrulewidth}{0pt}%
 }

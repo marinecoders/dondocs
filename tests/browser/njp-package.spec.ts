@@ -85,7 +85,9 @@ test('starts an NJP action and edits its catalog forms inside the saved package'
   await page.reload();
   await expect(initial.getByLabel('Marine name', { exact: false }).first()).toHaveValue('RIVERA EXAMPLE', { timeout: 30_000 });
   await initial.getByRole('button', { name: 'Back to package' }).click();
+  await expect(initial).toBeHidden();
   await packageSection(workspace, 'Overview');
+  await expect(intake).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
   await expect(intake.getByText('6 required answers remaining.', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(intake.getByText('Intake saved; document changes not applied.')).toHaveCount(0);
   await intake.getByLabel('Package name', { exact: true }).fill('NJP training');
