@@ -10,16 +10,12 @@ import { useDocumentStore } from '@/stores/documentStore';
 import { Shield, AlertTriangle, Info } from 'lucide-react';
 import { HelpTip } from '@/components/ui/help-tip';
 import { Notice } from '@/components/ui/notice';
-import {
-  getDomainClassificationRestriction,
-  getDomainRestrictionMessage,
-  type ClassificationLevel,
-  type ClassificationRestriction,
-} from '@/lib/domainClassification';
-import { useEffect, useMemo, useState } from 'react';
-import { getClassificationConfig } from '@/config/classification';
+import type { ClassificationLevel } from '@/lib/domainClassification';
+import { useMemo } from 'react';
+import { useClassificationPolicy } from '@/hooks/useClassificationPolicy';
 import { validateClassificationMarkings, validateDistributionStatement, validateDistributionFillIns, validateReasonForStatement } from '@/lib/classificationValidation';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
+import { disallowedPortionMarkings } from '@/lib/portionMarkings';
 import { reasonsFor } from '@/data/techpub/distributionStatements';
 import { CuiRegistryFields } from './CuiRegistryFields';
 
@@ -138,60 +134,25 @@ export function ClassificationSection() {
     () => [...markingFindings, ...distributionFindings],
     [markingFindings, distributionFindings]
   );
-  const [configOverride, setConfigOverride] = useState<{ restriction?: ClassificationRestriction; message?: string } | null>(null);
-  const [configLoaded, setConfigLoaded] = useState(false);
-
-  // Load config file override if available (async)
-  useEffect(() => {
-    getClassificationConfig().then((config) => {
-      if (config) {
-        setConfigOverride({
-          restriction: {
-            maxLevel: config.maxLevel,
-            allowedLevels: config.allowedLevels,
-          },
-          message: config.overrideMessage,
-        });
-      }
-      setConfigLoaded(true);
-    });
-  }, []);
-
-  // Get domain-based restrictions (will use config override if available)
-  const domainRestriction = configOverride?.restriction || getDomainClassificationRestriction();
-  const restrictionMessage = configOverride?.message || getDomainRestrictionMessage();
-
-  // Filter available classification levels based on domain
+  const policy = useClassificationPolicy();
   const allowedLevels = CLASSIFICATION_LEVELS.filter((level) =>
-    domainRestriction.allowedLevels.includes(level.value as ClassificationLevel)
+    policy.allowedLevels.includes(level.value as ClassificationLevel)
   );
+  const disallowedPortions = useMemo(() => policy.status === 'ready'
+    ? disallowedPortionMarkings(paragraphs, policy.allowedLevels) : [], [paragraphs, policy]);
 
   // Only surface the "Domain Restrictions" banner when a domain actually narrows
   // the level list — otherwise it's noise on the default (unrestricted) panel.
   const isDomainRestricted = allowedLevels.length < CLASSIFICATION_LEVELS.length;
 
-  // Check if current selection is allowed (custom is always allowed)
-  const isCurrentLevelAllowed = classLevel === 'custom' ||
-    domainRestriction.allowedLevels.includes(classLevel as ClassificationLevel);
-
-  // If the current level isn't allowed, reset to the highest allowed one.
-  // Wait for config to load first.
-  useEffect(() => {
-    if (!configLoaded) return;
-    if (!isCurrentLevelAllowed && classLevel !== 'unclassified' && classLevel !== 'custom') {
-      const highestAllowed = domainRestriction.allowedLevels[domainRestriction.allowedLevels.length - 1];
-      setField('classLevel', highestAllowed);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configLoaded, isCurrentLevelAllowed, classLevel]);
-
   const currentLevel = CLASSIFICATION_LEVELS.find((l) => l.value === classLevel);
+  const currentLevelDisallowed = !!currentLevel && !allowedLevels.includes(currentLevel);
 
   // Show classified warning/fields only for actual classified levels (not custom)
   const isClassified = ['confidential', 'secret', 'top_secret', 'top_secret_sci'].includes(classLevel);
 
   const overallLevel = useMemo(() => deriveOverallClassLevel(classLevel, paragraphs), [classLevel, paragraphs]);
-  const cuiFromPortions = classLevel === 'unclassified' && overallLevel === 'cui' && domainRestriction.allowedLevels.includes('cui');
+  const cuiFromPortions = classLevel === 'unclassified' && overallLevel === 'cui' && policy.allowedLevels.includes('cui');
   const isCUI = classLevel === 'cui' || cuiFromPortions;
 
   const isCustom = classLevel === 'custom';
@@ -245,9 +206,17 @@ export function ClassificationSection() {
                 <Info aria-hidden="true" className="h-4 w-4 text-info mt-0.5 shrink-0" />
                 <div className="text-sm text-info">
                   <p className="font-medium"><span className="sr-only">Important: </span>Domain Restrictions</p>
-                  <p className="text-xs mt-1">{restrictionMessage}</p>
+                  <p className="text-xs mt-1">{policy.message}</p>
                 </div>
               </div>
+            )}
+            {policy.status === 'ready' && currentLevelDisallowed && (
+              <Notice variant="warning">The saved {currentLevel.label} banner is outside this deployment’s configured levels.</Notice>
+            )}
+            {disallowedPortions.length > 0 && (
+              <Notice variant="warning">
+                Paragraph or graphic markings outside this deployment’s configured levels: {disallowedPortions.map(marking => `(${marking})`).join(', ')}.
+              </Notice>
             )}
 
             {/* Classification Level */}
@@ -261,6 +230,9 @@ export function ClassificationSection() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  {currentLevelDisallowed && <SelectItem value={currentLevel.value} disabled>
+                    {currentLevel.label}{policy.status === 'ready' ? ' (unavailable on this deployment)' : ''}
+                  </SelectItem>}
                   {allowedLevels.map((level) => (
                     <SelectItem key={level.value} value={level.value}>
                       <span className={level.color}>{level.label}</span>

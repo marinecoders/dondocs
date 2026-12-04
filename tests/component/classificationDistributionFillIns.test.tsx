@@ -4,17 +4,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ClassificationSection } from '@/components/editor/ClassificationSection';
 import { useDocumentStore } from '@/stores/documentStore';
 
-// Domain restriction and the async config are mocked to a settled, permissive
-// state, as ClassificationSection.test.tsx does: otherwise the test host's
-// hostname disallows CUI and the section resets the level before the CUI
-// block can render.
+// Use a settled, permissive policy so the tests can focus on the CUI fields.
 const ALL_LEVELS = ['unclassified', 'cui', 'confidential', 'secret', 'top_secret', 'top_secret_sci'];
-vi.mock('@/lib/domainClassification', () => ({
-  getDomainClassificationRestriction: () => ({ allowedLevels: ALL_LEVELS }),
-  getDomainRestrictionMessage: () => 'All levels permitted (test).',
-}));
-vi.mock('@/config/classification', () => ({
-  getClassificationConfig: () => Promise.resolve(null),
+vi.mock('@/hooks/useClassificationPolicy', () => ({
+  useClassificationPolicy: () => ({ status: 'ready', allowedLevels: ALL_LEVELS, message: 'All levels permitted (test).' }),
 }));
 
 // On a technical publication the Distribution Statement prints in full, so

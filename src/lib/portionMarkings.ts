@@ -1,5 +1,24 @@
 import type { Paragraph, PortionMarking } from '@/types/document';
+import type { ClassificationLevel } from './domainClassification';
 import { plainInlineText } from './inlineText';
+
+const PORTION_LEVELS: Record<PortionMarking, ClassificationLevel> = {
+  U: 'unclassified',
+  CUI: 'cui',
+  FOUO: 'cui',
+  C: 'confidential',
+  S: 'secret',
+  TS: 'top_secret',
+};
+
+export function portionClassificationLevel(marking: PortionMarking): ClassificationLevel | undefined {
+  return Object.hasOwn(PORTION_LEVELS, marking) ? PORTION_LEVELS[marking] : undefined;
+}
+
+export function isPortionMarkingAllowed(marking: PortionMarking, allowedLevels: readonly ClassificationLevel[]): boolean {
+  const level = portionClassificationLevel(marking);
+  return level !== undefined && allowedLevels.includes(level);
+}
 
 // A native Word baseline keeps its visible prefix so review offsets remain
 // exact. Interpret that prefix for marking checks without rewriting the text
@@ -24,4 +43,9 @@ export function paragraphPortionMarkings(paragraph: MarkedParagraph): PortionMar
     if (text) for (const line of text.split(/\r?\n/)) marks.push(leadingPortionMarking(line));
   }
   return marks.filter((mark): mark is PortionMarking => mark !== undefined);
+}
+
+export function disallowedPortionMarkings(paragraphs: readonly MarkedParagraph[], allowedLevels: readonly ClassificationLevel[]) {
+  return [...new Set(paragraphs.flatMap(paragraphPortionMarkings))]
+    .filter(marking => !isPortionMarkingAllowed(marking, allowedLevels));
 }

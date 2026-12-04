@@ -14,9 +14,9 @@ import { assignSl4Parent, deleteSl4Group, moveSl4Group } from '@/lib/sl4Editing'
 import { isSl4BlockingFinding, sl4ContentFindings } from '@/lib/sl4Validation';
 import { emptySl4, newSl4Part, numberedSl4Parts, type Sl4Data, type Sl4Row, type Sl4Part } from '@/data/techpub/sl4';
 import { SL4_PREFACE, sl4PrefaceNumber, sl4PrefaceText } from '@/data/techpub/sl4Preface';
-import { SL3_PORTIONS } from '@/data/techpub/sl3';
 import { Sl3CoverSection, Sl3IllustrationsSection } from './Sl3Sections';
 import { StockPublicationGroup as EditorGroup } from './StockPublicationGroup';
+import { PublicationPortionField as Portion } from './PublicationPortionField';
 
 function useSl4() {
   const stored = useDocumentStore((store) => store.formData.sl4);
@@ -64,9 +64,6 @@ function focusSl4Part(id: string) {
     field?.scrollIntoView({ block: 'center' });
     field?.focus({ preventScroll: true });
   });
-}
-function Portion({ label, value, onChange }: { label: string; value: Sl4Data['contextPortion']; onChange: (value: Sl4Data['contextPortion']) => void }) {
-  return <Choice label={label} value={value} onChange={(value) => onChange(value as Sl4Data['contextPortion'])}>{SL3_PORTIONS.map((mark) => <option key={mark}>{mark}</option>)}</Choice>;
 }
 export function Sl4CoverSection() { return <Sl3CoverSection publication="sl4" />; }
 export function Sl4IllustrationsSection() { return <Sl3IllustrationsSection publication="sl4" />; }

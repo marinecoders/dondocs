@@ -14,7 +14,6 @@ import { newParagraphId } from '@/lib/paragraphIdentity';
 import { Sl3FigurePreview } from './Sl3FigurePreview';
 import {
   SL3_CATEGORIES,
-  SL3_PORTIONS,
   emptySl3,
   newSl3Component,
   orderedSl3Components,
@@ -31,6 +30,7 @@ import { sl3ExportErrors } from '@/lib/sl3Preflight';
 import { Sl3DateFields } from './Sl3DateFields';
 import { sl3ErrorSection } from '@/lib/sl3EditorErrors';
 import { StockPublicationGroup as EditorGroup } from './StockPublicationGroup';
+import { PublicationPortionField as Portion } from './PublicationPortionField';
 import { useEditorOutlineStore } from '@/stores/editorOutlineStore';
 
 function useSl3(publication: 'sl3' | 'sl4' = 'sl3') {
@@ -100,36 +100,6 @@ function Field({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-    </label>
-  );
-}
-
-function Portion({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: (typeof SL3_PORTIONS)[number];
-  onChange: (value: (typeof SL3_PORTIONS)[number]) => void;
-}) {
-  return (
-    <label className="block min-w-0 space-y-2 text-sm">
-      {label}
-      <select
-        aria-label={label}
-        className="w-full rounded-md border bg-background p-2"
-        value={value}
-        onChange={(e) =>
-          onChange(e.target.value as (typeof SL3_PORTIONS)[number])
-        }
-      >
-        {SL3_PORTIONS.map((p) => (
-          <option key={p} value={p}>
-            {p}
-          </option>
-        ))}
-      </select>
     </label>
   );
 }
