@@ -1138,11 +1138,11 @@ function PackageDialog({
           <aside hidden={library || creating} className="package-workspace-sidebar">
             <PackageWorkspaceNavigation active={workspaceSection} hasPackage={!!record && !library && !creating} disabled={busy || library || creating} onNavigate={navigate} />
             {reviewingIssue && !library && workspaceSection !== 'review' && <div className="flex flex-wrap gap-1">
-              <Button variant="link" disabled={busy || pendingPackageEdits} onClick={() => returnToReview(false)}>Back to Review</Button>
+              <Button variant="ghost" size="sm" disabled={busy || pendingPackageEdits} onClick={() => returnToReview(false)}>Back to Review</Button>
               <Button variant="outline" size="sm" disabled={busy || pendingPackageEdits} onClick={() => returnToReview(true)}>Next issue</Button>
             </div>}
             {!reviewingIssue && record && !library && deliveryReturnPackage === record.id && workspaceSection !== 'delivery' &&
-              <Button variant="link" disabled={busy || pendingPackageEdits} onClick={() => navigate('delivery')}>Return to delivery</Button>}
+              <Button variant="ghost" size="sm" disabled={busy || pendingPackageEdits} onClick={() => navigate('delivery')}>Return to delivery</Button>}
             {record && !library && <Button variant="ghost" className="package-workspace-history" onClick={() => setHistoryOpen(true)}>Version history</Button>}
           </aside>
           <div ref={mainScroll} className="package-workspace-main">
@@ -1165,7 +1165,7 @@ function PackageDialog({
                 {busy && <div className="flex items-center justify-between gap-4"><span role="status" className="text-sm">Preparing package content…</span><Button variant="outline" size="sm" onClick={() => operation.current?.abort()}>Cancel operation</Button></div>}
               </div>
               <div hidden={!library} className="package-workspace-page">
-                {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="outline" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
+                {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="ghost" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
                 {trashedPackage && <Button ref={undoTrashRef} variant="link" size="sm" disabled={busy || pendingPackageEdits} onClick={() => void run(async () => {
                   const { setPackageTrashed } = await import('@/lib/actionPackages');
                   const restored = await setPackageTrashed(trashedPackage, false, operation.current?.signal);
@@ -1261,10 +1261,10 @@ function PackageDialog({
                     </form>
                   </details>}
                   {record && revision && <p className="mt-2 text-xs text-muted-foreground">{record.historyScope === 'selected-revision' ? `Saved revision ${revision.id.slice(-8)}` : `Version ${record.revisions.findIndex(item => item.id === revision.id) + 1}`}{record.archived ? ' · Archived' : revision.id !== record.currentRevisionId ? ' · Historical' : ''}{pendingPackageEdits ? ' · Unapplied edits' : ''}</p>}
-                  {record && revision && revision.id !== record.currentRevisionId && !openedReview && <Button variant="link" className="mt-3 h-auto p-0 text-sm" disabled={busy || pendingPackageEdits} onClick={() => changeRevision(record.currentRevisionId)}><ArrowLeft aria-hidden="true" className="size-4" />Back to current version</Button>}
-                  {record && openedReview && <Button variant="link" className="mt-3 h-auto p-0 text-sm" disabled={busy || pendingPackageEdits} onClick={() => { select(record); mainScroll.current?.scrollTo?.({ top: 0 }); }}><ArrowLeft aria-hidden="true" className="size-4" />Back to current package</Button>}
+                  {record && revision && revision.id !== record.currentRevisionId && !openedReview && <Button variant="ghost" size="sm" className="mt-3" disabled={busy || pendingPackageEdits} onClick={() => changeRevision(record.currentRevisionId)}><ArrowLeft aria-hidden="true" className="size-4" />Back to current version</Button>}
+                  {record && openedReview && <Button variant="ghost" size="sm" className="mt-3" disabled={busy || pendingPackageEdits} onClick={() => { select(record); mainScroll.current?.scrollTo?.({ top: 0 }); }}><ArrowLeft aria-hidden="true" className="size-4" />Back to current package</Button>}
                 </header>
-                {pendingPackageEdits && !((workspaceSection === 'overview' || documentsIntake) && editingIntake && intakeDirty) && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm" role="status"><span>Apply or discard your edits before preparing files.</span><Button variant="link" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
+                {pendingPackageEdits && !((workspaceSection === 'overview' || documentsIntake) && editingIntake && intakeDirty) && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm" role="status"><span>Apply or discard your edits before preparing files.</span><Button variant="ghost" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
                 <div hidden={workspaceSection !== 'overview' && !documentsIntake} className="mb-5 empty:hidden">
                   {(creating || revision?.templateState) && <Suspense fallback={<p>Loading action intake…</p>}>
           <PackageIntakePanel workspace destination={destination} resume={creating ? actionToResume : undefined} record={record} revision={revision ?? undefined} editable={editable} disabled={!loaded || typedDirty || informationDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || templateDirty || upgradeDirty || rosterDirty}
@@ -2017,7 +2017,7 @@ function PackageDialog({
                   <section hidden={workspaceSection !== 'delivery'} className="package-workspace-page space-y-7">
                   <fieldset disabled={busy || pendingPackageEdits && !signingDirty && !assemblyDirty} className="min-w-0 space-y-7">
                     <h2 className="text-base font-medium">Delivery</h2>
-                    <div ref={deliveryRef} tabIndex={-1} className="outline-none">{pdfUrl || prepared ? <Button variant="link" className="h-auto p-0" disabled={busy} onClick={cancelExport}><ArrowLeft aria-hidden="true" className="size-4" />Back to export options</Button> : <PackageExportOptions onReviewCopy={openedReview || !record.archived && !record.reviewRounds?.some(round => round.ownerPackageId === undefined) ? () => {
+                    <div ref={deliveryRef} tabIndex={-1} className="outline-none">{pdfUrl || prepared ? <Button variant="ghost" size="sm" disabled={busy} onClick={cancelExport}><ArrowLeft aria-hidden="true" className="size-4" />Back to export options</Button> : <PackageExportOptions onReviewCopy={openedReview || !record.archived && !record.reviewRounds?.some(round => round.ownerPackageId === undefined) ? () => {
                       navigate('review');
                       requestAnimationFrame(() => reviewRef.current?.querySelector<HTMLElement>('[data-package-review-entry]')?.focus());
                     } : undefined} checks={packageChecks} active={workspaceSection === 'delivery' && !formSigning} canSign={editable} onNavigate={openDeliveryFinding} revision={revision} format={deliveryFormat} disabled={busy || pendingPackageEdits} pdfDisabled={!!openedReview} onFormat={format => { cancelExport(); setSignedSelectionOwner(undefined); setDeliveryFormat(format); }} onPrepare={() => void run(() => review(deliveryFormat === 'draft' ? 'draft' : deliveryFormat === 'pdf' ? 'assemble' : 'portable'))} onOpenDocument={inspectMember} />}</div>

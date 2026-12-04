@@ -77,7 +77,7 @@ export function PackageIntakePreview({ preview, fresh, disabled, reviewed, membe
         </select></label>
       </article>;
   return <section ref={result} tabIndex={-1} aria-label="Action changes preview" className="min-w-0 space-y-4 rounded border p-3 outline-none">
-    {onBack && <Button variant="ghost" className="h-auto p-0 text-sm" disabled={disabled} onClick={onBack}><ArrowLeft aria-hidden="true" className="size-4" />Back to details</Button>}
+    {onBack && <Button variant="ghost" size="sm" disabled={disabled} onClick={onBack}><ArrowLeft aria-hidden="true" className="size-4" />Back to details</Button>}
     <div className="space-y-1">
       <h4 className="break-words font-medium">Review changes to {preview.packageName}</h4>
       {directApply && fresh && preview.ready && preview.changed && <p className="text-sm text-muted-foreground">These are proposed updates. Apply them to save a package version.</p>}

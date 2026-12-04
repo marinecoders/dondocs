@@ -444,7 +444,7 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
       <Button variant="outline" disabled={locked || !dirty} onClick={reset}>{workspace ? 'Discard' : 'Discard unapplied changes'}</Button>
     </div>
     {preview && <section ref={previewResult} tabIndex={-1} aria-label="Package changes preview" className="min-w-0 space-y-3 rounded border p-3 outline-none">
-      {recoverEdits && <Button variant="ghost" className="h-auto p-0 text-sm" disabled={locked} onClick={() => { setPreview(null); setFresh(false); setReviewed(false); setEditing(true); content.current?.scrollIntoView?.({ block: 'start' }); content.current?.focus({ preventScroll: true }); }}>Back to details</Button>}
+      {recoverEdits && <Button variant="ghost" size="sm" disabled={locked} onClick={() => { setPreview(null); setFresh(false); setReviewed(false); setEditing(true); content.current?.scrollIntoView?.({ block: 'start' }); content.current?.focus({ preventScroll: true }); }}>Back to details</Button>}
       <h4 className="font-medium">Review package changes</h4>
       <p className="break-all text-xs text-muted-foreground">Based on saved revision {preview.revisionId}. Previous revisions and source documents are preserved.</p>
       {!fresh && <p role="status" className="text-sm">Decisions changed. Preview again before applying.</p>}
