@@ -10,7 +10,7 @@ interface Props {
   fields: readonly PackageUpdatePreview[];
   fieldChoices: PackageUpdateChoices;
   disabled: boolean;
-  memberLabel?(memberId: string): string | undefined;
+  memberLabels?: ReadonlyMap<string, string>;
   renderOperation?(change: ConditionalPackageChange, index: number): ReactNode;
   renderField(change: PackageUpdatePreview, index: number): ReactNode;
   renderOptions?(fields: readonly PackageUpdatePreview[]): ReactNode;
@@ -33,32 +33,50 @@ function proposedPackageFields(fields: readonly PackageUpdatePreview[], choices:
 }
 
 /** A member can have a membership change, different fields and a new position in the same proposal. */
-export function PackageProposedDocuments({ impact, operations = [], fields, fieldChoices, disabled, memberLabel, renderOperation, renderField, renderOptions }: Props) {
+export function PackageProposedDocuments({ impact, operations = [], fields, fieldChoices, disabled, memberLabels, renderOperation, renderField, renderOptions }: Props) {
   const [limit, setLimit] = useState(25);
+  const memberItems = impact?.sections.find(section => section.kind === 'member')?.items ?? [];
+  const visibleFields = proposedPackageFields(fields, fieldChoices, impact);
+  const operationId = (change: ConditionalPackageChange) => change.memberId ?? `slot:${change.key}`;
+  const labels = new Map(memberItems.map(item => [item.id, item.label]));
+  for (const change of visibleFields) {
+    if (!labels.has(change.memberId)) labels.set(change.memberId, change.memberLabel ?? 'Document');
+  }
+  for (const change of operations) labels.set(operationId(change), change.label);
+  for (const [id, label] of memberLabels ?? []) labels.set(id, label);
+  // Count the full proposal so opening another page can't rename a visible copy.
+  const copies = new Map<string, string[]>();
+  for (const [id, label] of labels) {
+    const ids = copies.get(label) ?? [];
+    ids.push(id);
+    copies.set(label, ids);
+  }
+  for (const [label, ids] of copies) {
+    if (ids.length > 1) ids.forEach((id, index) => labels.set(id, `${label} · Copy ${index + 1}`));
+  }
+
   const groups = new Map<string, DocumentChange>();
-  function getGroup(id: string, label: string): DocumentChange {
-    const group = groups.get(id) ?? { label, fields: [] };
+  function getGroup(id: string): DocumentChange {
+    const group = groups.get(id) ?? { label: labels.get(id) ?? 'Document', fields: [] };
     groups.set(id, group);
     return group;
   }
-  const impacted = impact?.sections.find(section => section.kind === 'member')?.items.filter(item => item.state !== 'unchanged') ?? [];
-  const impactsById = new Map(impacted.map(item => [item.id, item]));
-  const visibleFields = proposedPackageFields(fields, fieldChoices, impact);
+  const impacted = memberItems.filter(item => item.state !== 'unchanged');
   const orderedFields = [...visibleFields.filter(fieldNeedsDecision), ...visibleFields.filter(change => !fieldNeedsDecision(change))];
   const coveredOperations = operations.slice(0, limit);
   coveredOperations.forEach((change, index) => {
-    getGroup(change.memberId ?? `slot:${change.key}`, change.label).operation = { change, index };
+    getGroup(operationId(change)).operation = { change, index };
   });
   const coveredFields = orderedFields.slice(0, limit);
   coveredFields.forEach((change, index) => {
-    const label = change.memberLabel ?? impactsById.get(change.memberId)?.label ?? memberLabel?.(change.memberId) ?? 'Document';
-    getGroup(change.memberId, label).fields.push({ change, index });
+    getGroup(change.memberId).fields.push({ change, index });
   });
   impacted.forEach(item => {
-    if (groups.has(item.id)) getGroup(item.id, item.label).impact = item;
+    const group = groups.get(item.id);
+    if (group) group.impact = item;
   });
   const otherImpacts = impacted.filter(item => !groups.has(item.id));
-  otherImpacts.slice(0, limit).forEach(item => { getGroup(item.id, item.label).impact = item; });
+  otherImpacts.slice(0, limit).forEach(item => { getGroup(item.id).impact = item; });
   if (!groups.size) return null;
   const moreFields = orderedFields.length > coveredFields.length;
   return <section aria-label="Document changes" className="min-w-0 space-y-3">

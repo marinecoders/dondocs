@@ -50,9 +50,10 @@ it('shows routine fills and overwrites on separate copies of a form', () => {
   render(<PackageIntakePreview directApply preview={preview} fresh disabled={false} reviewed={false} memberChoices={{}} answerChoices={{}} fieldChoices={{}}
     onMemberChoice={vi.fn()} onAnswerChoice={vi.fn()} onFieldChoice={vi.fn()} onReviewed={vi.fn()} onApply={vi.fn()} />);
   const documents = screen.getByRole('region', { name: 'Document changes' });
-  expect(within(documents).getAllByRole('heading', { name: 'Request' })).toHaveLength(2);
-  expect(within(documents).getByText('Current document: Earlier entry')).toBeVisible();
-  expect(within(documents).getByText('Current document: Unanswered')).toBeVisible();
+  const first = within(documents).getByRole('heading', { name: 'Request · Copy 1' }).closest('article')!;
+  const second = within(documents).getByRole('heading', { name: 'Request · Copy 2' }).closest('article')!;
+  expect(within(first).getByText('Current document: Unanswered')).toBeVisible();
+  expect(within(second).getByText('Current document: Earlier entry')).toBeVisible();
   expect(within(documents).getAllByText('Planned value: Updated entry')).toHaveLength(2);
 });
 
@@ -106,4 +107,26 @@ it('groups moved documents with their fields, skips unchanged rows and retains P
   expect(screen.queryByRole('button', { name: 'Show unchanged items' })).toBeNull();
   expect(screen.getByText('1 retained PDF needs another check')).toBeVisible();
   expect(screen.queryByText(/0 recorded reviews|0 changed shared values/)).toBeNull();
+});
+
+it('identifies a changed copy when another document has the same name', () => {
+  const preview: PreparedConditionalPackage = {
+    packageName: 'Training', ready: true, changed: true, reviews: [], issues: [], answerChanges: [],
+    changes: [],
+    fieldChanges: [{ memberId: 'second', memberLabel: 'Enrollment form', bindingId: 'location', label: 'Location',
+      before: 'Room A', after: 'Room B', state: 'update', message: 'Shared value changed.' }],
+    impact: {
+      version: 1, beforeRevisionId: 'previous', afterRevisionId: 'proposed', changed: true, limited: false, notices: [],
+      summary: { changedMembers: 1, movedMembers: 0, changedFacts: 0, affectedOutputs: 0, affectedReviews: 0, unknownEvidence: 0 },
+      sections: [{ kind: 'member', label: 'Documents', items: [
+        { id: 'first', label: 'Enrollment form', state: 'unchanged', message: 'Matches.', destinations: [] },
+        { id: 'second', label: 'Enrollment form', state: 'changed', message: 'Document changed.', destinations: [] },
+      ] }],
+    },
+  };
+  render(<PackageIntakePreview directApply preview={preview} fresh disabled={false} reviewed={false} memberChoices={{}} answerChoices={{}} fieldChoices={{}}
+    onMemberChoice={vi.fn()} onAnswerChoice={vi.fn()} onFieldChoice={vi.fn()} onReviewed={vi.fn()} onApply={vi.fn()} />);
+  const documents = screen.getByRole('region', { name: 'Document changes' });
+  expect(within(documents).getByRole('heading', { name: 'Enrollment form · Copy 2' })).toBeVisible();
+  expect(within(documents).queryByRole('heading', { name: 'Enrollment form · Copy 1' })).toBeNull();
 });

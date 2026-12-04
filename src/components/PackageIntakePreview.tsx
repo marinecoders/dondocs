@@ -51,7 +51,7 @@ export function PackageIntakePreview({ preview, fresh, disabled, reviewed, membe
   const members = directApply ? preview.changes.filter(change => change.state !== 'keep' || !!memberChoices[change.key]) : preview.changes;
   const removedMembers = new Set(preview.changes.filter(change => change.state === 'remove').map(change => change.memberId));
   const availableFields = directApply ? preview.fieldChanges.filter(change => change.state !== 'detach' || !removedMembers.has(change.memberId)) : preview.fieldChanges;
-  const memberLabels = new Map(preview.changes.map(change => [change.memberId, change.label]));
+  const memberLabels = new Map(preview.changes.flatMap(change => change.memberId ? [[change.memberId, change.label] as const] : []));
   const findings = useMemo(() => [...new Set(preview.reviews.flatMap(review => [
     ...review.notices, ...review.privacy.findings.map(finding => `${finding.type}: ${finding.field}: ${finding.value}`),
     ...review.structure.map(finding => finding.message),
@@ -107,7 +107,7 @@ export function PackageIntakePreview({ preview, fresh, disabled, reviewed, membe
       {preview.answerChanges.length > answerCount && <Button className={buttonClass} variant="outline" disabled={disabled} onClick={() => setAnswerCount(value => value + 25)}>Show more shared answers</Button>}
     </section>}
     {directApply ? <PackageProposedDocuments impact={preview.impact} operations={members} fields={availableFields} fieldChoices={fieldChoices}
-      memberLabel={id => memberLabels.get(id)} disabled={disabled} renderOperation={renderOperation} renderField={renderField}
+      memberLabels={memberLabels} disabled={disabled} renderOperation={renderOperation} renderField={renderField}
       renderOptions={fields => fields.some(change => change.state !== 'detach' && !needsFieldReview(change) && !fieldChoices[change.bindingId]) &&
         <Button variant="link" className="h-auto p-0 text-xs" disabled={disabled} aria-expanded={showOptions} onClick={() => setShowOptions(value => !value)}>Field options</Button>} /> : <>
       {members.length > 0 && <section aria-label="Document membership changes" className="space-y-3">

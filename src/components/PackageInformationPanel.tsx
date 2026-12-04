@@ -14,6 +14,7 @@ import { listPackageBindingFields, packageBindingTargetKey, type PackageBindingF
 import { packageFieldBindingSchema, formatPackageFactForField, resolvePackageFieldBinding, suggestPackageFieldValues, type PackageFieldBinding, type PackageFieldBindings, type PackageFieldSuggestion } from '@/lib/packageFieldBindings';
 import { applyPreparedPackageUpdate, preparePackageUpdate, undoPackageUpdate, type PackageUpdateChoice, type PackageUpdateChoices, type PackageUpdateUndo, type PreparedPackageUpdate } from '@/lib/packageUpdates';
 import { focusPackageDestination, matchesPackageDestination, type PackageDestinationRequest } from '@/lib/packageDestinations';
+import { packageNavigationNames } from '@/lib/packageNavigationNames';
 
 interface FactDraft {
   id: string;
@@ -240,6 +241,7 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
     return revision.members.some(other => other.id !== memberId && other.label === member.label)
       ? `${index + 1}. ${member.label}` : member.label;
   }
+  const reviewMemberLabels = useMemo(() => packageNavigationNames(revision, record.revisions), [revision, record.revisions]);
   function snapshots(): { information: PackageInformation | undefined; bindings: PackageFieldBindings | undefined } {
     const parsed = packageInformationSchema.safeParse({ version: 1, participants: draft.participants, facts: draft.facts });
     if (!parsed.success) {
@@ -454,7 +456,7 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
       {preview.ready && preview.changed && preview.impact && !preview.impact.limited && !preview.impact.summary.changedMembers && !preview.impact.summary.movedMembers &&
         <p className="text-sm">Only the package information changes.</p>}
       <PackageProposedDocuments impact={preview.impact} fields={preview.changes} fieldChoices={choices} disabled={locked}
-        memberLabel={memberLabel} renderField={change => <div key={change.bindingId} className="min-w-0 space-y-2 border-t pt-2 text-sm">
+        memberLabels={reviewMemberLabels} renderField={change => <div key={change.bindingId} className="min-w-0 space-y-2 border-t pt-2 text-sm">
         <p className="break-words font-medium">{change.label}</p>
         {change.state !== 'update' && <p>{change.message}</p>}
         {(change.state === 'update' || change.state === 'conflict' || change.state === 'override') && <div className="grid min-w-0 gap-2 sm:grid-cols-2">
