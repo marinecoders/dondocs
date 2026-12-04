@@ -23,7 +23,7 @@ it('overlays the update status without replacing the previous PDF or its focused
   zoom.focus();
   editor.rerender(<PackageNativeDocumentEditor {...props} preview={{ ...preview, busy: true }} />);
   const status = screen.getByText('Updating preview…').closest('[role="status"]');
-  expect(status).toHaveClass('absolute', 'pointer-events-none');
+  expect(status?.parentElement).toHaveClass('absolute', 'pointer-events-none');
   expect(screen.getByText('Rendered PDF')).toBe(pdf);
   expect(zoom).toHaveFocus();
   editor.rerender(<PackageNativeDocumentEditor {...props} preview={{ documentId, url: 'blob:next-output' }} />);
@@ -31,6 +31,9 @@ it('overlays the update status without replacing the previous PDF or its focused
   expect(screen.getByText('Rendered PDF')).toBe(pdf);
   expect(zoom).toHaveFocus();
   editor.rerender(<PackageNativeDocumentEditor {...props} preview={{ ...preview, busy: false, error: 'Preview failed' }} />);
-  expect(screen.getByText('Preview failed')).toBeTruthy();
+  expect(screen.getByRole('alert')).toHaveTextContent('Preview is out of date. Preview failed');
+  expect(screen.getByText('Rendered PDF')).toBe(pdf);
+  expect(zoom).toHaveFocus();
+  editor.rerender(<PackageNativeDocumentEditor {...props} preview={{ documentId: 'another-document', url: preview.url, error: 'Preview failed' }} />);
   expect(screen.queryByText('Rendered PDF')).toBeNull();
 });
