@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.444]
+
+### Fixed
+
+- Use a consistent padded hover and keyboard focus treatment on package workflow buttons.
+
 ## [1.3.443]
 
 ### Fixed

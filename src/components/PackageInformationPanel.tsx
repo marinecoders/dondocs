@@ -472,7 +472,7 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
     </div>
     </div>
     {preview && <section aria-label="Package changes preview" className="min-w-0 space-y-3 rounded border p-3 outline-none">
-      {recoverEdits && <Button variant="ghost" className="h-auto p-0 text-sm" disabled={locked} onClick={() => {
+      {recoverEdits && <Button variant="ghost" size="sm" disabled={locked} onClick={() => {
         returningFromReview.current = true;
         setPreview(null); setFresh(false); setReviewed(false);
       }}>Back to details</Button>}
