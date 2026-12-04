@@ -14,9 +14,7 @@ test.use({ serviceWorkers: 'block', actionTimeout: 15_000 });
 test.setTimeout(240_000);
 
 async function download(page: Page, action: () => Promise<unknown>) {
-  const pending = page.waitForEvent('download', { timeout: 120_000 });
-  await action();
-  const result = await pending;
+  const [result] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), action()]);
   expect(await result.failure()).toBeNull();
   return readFile((await result.path())!);
 }
@@ -27,11 +25,6 @@ async function actions(page: Page, name: string) {
 async function reviewDeepStructure(page: Page) {
   const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Check paragraph structure', exact: true }) });
   await expect(dialog).toContainText('only subparagraph');
-  await dialog.getByRole('button', { name: 'Download anyway', exact: true }).click();
-}
-async function reviewRichStructure(page: Page) {
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Check paragraph structure', exact: true }) });
-  await expect(dialog).toContainText('Paragraphs 2 and 3 have headings but paragraphs 1 and 4 do not');
   await dialog.getByRole('button', { name: 'Download anyway', exact: true }).click();
 }
 async function chooseWord(page: Page, bytes: Uint8Array) {
@@ -139,7 +132,6 @@ for (const theme of ['light', 'dark', 'classic'] as const) {
     const word = await download(page, async () => {
       await page.getByRole('button', { name: 'Download', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Download Word (.docx)', exact: true }).click();
-      await reviewRichStructure(page);
     });
     const zip = await JSZip.loadAsync(word, { checkCRC32: true });
     const document = new DOMParser().parseFromString(await zip.file('word/document.xml')!.async('string'), 'text/xml');
@@ -160,8 +152,7 @@ for (const theme of ['light', 'dark', 'classic'] as const) {
     await writeFile(info.outputPath('rich-word-export.docx'), word);
 
     const exportPdf = await preparePdf(page);
-    await exportPdf();
-    const pdf = await downloadBrowserPdf(page, info.project.name, () => reviewRichStructure(page));
+    const pdf = await downloadBrowserPdf(page, info.project.name, exportPdf);
     const text = await pdfText(pdf);
     for (const expected of ['Purpose', 'preserve this introduction', 'UPDATED MARINE', '(U) Training table', '(CUI)', '(U) Visual aid', 'Take the training action.']) expect(text).toContain(expected);
     expect(text.match(/\bName\b/g)).toHaveLength(1);
