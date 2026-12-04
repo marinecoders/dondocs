@@ -226,8 +226,10 @@ test('reviews composed CUI statement text through its actual statement selector'
   await ssn.getByRole('button', { name: 'Go to Classification', exact: true }).click();
   const statement = page.getByRole('combobox', { name: 'Distribution Statement', exact: true });
   await expect(statement).toBeFocused();
-  await statement.click();
-  await page.getByRole('option', { name: /^F - Further dissemination/ }).click();
+  await statement.press('Enter');
+  await page.getByRole('option', { name: /^F - Further dissemination/ }).press('Enter');
+  await expect(statement).toHaveText(/^F - Further dissemination/);
+  await expect(page.getByRole('listbox')).toBeHidden();
   await page.getByRole('button', { name: /^Proofread:/ }).click();
   await expect(dialog.getByText('Social Security Number pattern in Distribution statement', { exact: true })).toHaveCount(0);
   await expect(dialog.getByText('Personal Email Address pattern in Distribution statement', { exact: true })).toHaveCount(1);

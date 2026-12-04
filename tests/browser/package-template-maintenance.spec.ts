@@ -61,24 +61,23 @@ for (const theme of ['light', 'dark', 'classic']) for (const width of [1440, 320
     await intake.getByLabel('Package name', { exact: true }).fill('Independently upgraded action'); await intake.getByLabel('Fictional person', { exact: true }).fill('Alex Example'); await intake.getByRole('button', { name: 'Review changes', exact: true }).click(); await intake.getByRole('button', { name: /^(Create package|Apply changes)$/ }).click(); await expect(dialog.getByRole('heading', { name: 'Independently upgraded action', exact: true, level: 1 })).toBeVisible();
     await expect(dialog).toHaveAttribute('aria-busy', 'false');
     const overview = dialog.getByRole('region', { name: 'Package overview', exact: true });
-    const openSharedInformation = async () => (await expand(overview, 'Field links'))
-      .getByRole('region', { name: 'Package information', exact: true });
-    const information = await openSharedInformation();
+    const information = overview.getByRole('region', { name: 'Package information', exact: true });
+    await expand(overview, 'Field links');
     await information.getByRole('button', { name: 'Add shared value', exact: true }).click();
     const note = { label: 'Newer coordination note', value: 'Preserve this newer work' };
     await replaceInputText(information.getByLabel('Value label 2', { exact: true }), note.label);
     const noteField = information.getByLabel('Value 2', { exact: true });
     await replaceInputText(noteField, note.value);
     await information.getByRole('button', { name: /^(Review changes|Preview package changes)$/ }).click();
-    const applyValues = information.getByRole('button', { name: 'Apply package changes', exact: true });
-    await expect(applyValues).toBeVisible();
-    const confirmValues = information.getByRole('checkbox', { name: /^I reviewed the package values, linked field changes/ });
-    if (await confirmValues.isVisible()) await confirmValues.check();
-    await applyValues.click();
+    const review = information.getByRole('region', { name: 'Package changes preview', exact: true });
+    await expect(review.getByRole('heading', { name: 'Review package changes', exact: true })).toBeVisible();
+    await expect(noteField).toBeHidden();
+    await review.getByRole('checkbox', { name: /^I reviewed the package values, linked field changes/ }).check();
+    await review.getByRole('button', { name: 'Apply package changes', exact: true }).click();
     await expect(dialog).toHaveAttribute('aria-busy', 'false');
-    const savedInformation = await openSharedInformation();
-    await expect(savedInformation.getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
-    await expect(savedInformation.getByLabel('Value 2', { exact: true })).toHaveValue(note.value);
+    await expand(overview, 'Field links');
+    await expect(information.getByText('Package changes saved as a new revision.', { exact: true })).toBeVisible();
+    await expect(noteField).toHaveValue(note.value);
 
     const advanced = await expand(overview, 'Advanced');
     replacement = await importTemplate(advanced, replacement);

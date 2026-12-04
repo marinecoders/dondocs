@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { toStore, type LetterInput } from '../../companion/letterInput';
 import { renderDocx } from '../../companion/renderDocx';
 import { postProcessDocx } from '@/services/docx/pandoc-converter';
@@ -73,6 +74,22 @@ async function wordPages(store: TestStore) {
 }
 
 describe.skipIf(!hasPdfToolchain)('original endorsement and page-number complaints', () => {
+  it.each([1, 3])('keeps the appended endorsement footer half an inch from the edge with a %i-line subject fixture', async lines => {
+    const store = letter();
+    store.formData.subject = Array.from({ length: lines }, () => 'COORDINATION OF TRAINING AND READINESS REQUIREMENTS').join(' ');
+    const result = await compileFixture(store);
+    expect(result.ok, result.logTail).toBe(true);
+    const pdf = await getDocument({ data: Uint8Array.from(result.pdfBytes!), useSystemFonts: false }).promise;
+    try {
+      expect(pdf.numPages).toBe(2);
+      const endorsement = await (await pdf.getPage(2)).getTextContent();
+      const baselines = endorsement.items.flatMap(item => 'str' in item && item.str === '2' ? [item.transform[5]] : []);
+      expect(baselines).toContainEqual(expect.closeTo(36, 0));
+    } finally {
+      await pdf.destroy();
+    }
+  });
+
   it.each([28, 40])('keeps at least two body lines with the PDF signature at the %i-paragraph boundary', async (count) => {
     const pages = await pdfPages(letter(count));
     const last = pages.at(-1)!;

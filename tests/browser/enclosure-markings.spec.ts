@@ -119,10 +119,10 @@ test('reviews saved CUI entries before downloading actual PDF and Word files', a
   await word();
   const wordDownload = await saving;
   const zip = await JSZip.loadAsync(await readFile((await wordDownload.path())!), { checkCRC32: true });
-  const content = await zip.file('word/document.xml')!.async('string');
-  expect(content).toContain('PRVCY');
-  expect(content).toContain('FEDCON');
-  expect(content).not.toContain('NOFRN');
+  const firstFooter = await zip.file('word/footer1.xml')!.async('string');
+  expect(firstFooter).toContain('CUI Category: PRVCY');
+  expect(firstFooter).toContain('Limited Dissemination Control: FEDCON');
+  expect(firstFooter).not.toContain('NOFRN');
 
   const preview = page.getByRole('button', { name: 'Preview', exact: true });
   const launchPdf = async () => {
