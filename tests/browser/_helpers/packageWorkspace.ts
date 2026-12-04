@@ -297,6 +297,7 @@ export async function expectSelectedPackageMemberKind(dialog: Locator, kind: str
 
 export async function openAddDocuments(workspace: Locator) {
   await expect(workspace).toHaveAttribute('aria-busy', 'false');
-  const closed = workspace.locator('details[data-add-package-document]:not([open]) > summary');
-  if (await closed.isVisible()) await closed.click();
+  const picker = workspace.locator('details[data-add-package-document]');
+  await openPackageDisclosure(picker, 'Add documents');
+  await expect(picker.getByRole('group', { name: 'Document source' })).toBeVisible();
 }

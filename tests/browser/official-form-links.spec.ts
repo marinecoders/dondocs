@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { choosePackage, newBlankPackage, openAddDocuments, openPackageDisclosure, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
 
-test.use({ serviceWorkers: 'block' });
+test.use({ serviceWorkers: 'block', trace: 'retain-on-first-failure' });
 test.setTimeout(120_000);
 
 test('shares a Marine identity with selected forms and reviews subsequent local conflicts', async ({ page, context }) => {
@@ -14,8 +14,13 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
     await openAddDocuments(workspace);
     await workspace.getByRole('searchbox', { name: 'Search documents to add' }).fill(label);
     const forms = workspace.getByRole('region', { name: 'Forms', exact: true });
-    await forms.getByRole('button', { name: new RegExp(`^Add ${label}(?: |$)`) }).click();
-    await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1);
+    const add = forms.getByRole('button', { name: new RegExp(`^Add ${label}(?: |$)`) });
+    await expect(add).toBeEnabled();
+    await add.focus();
+    await expect(add).toBeFocused();
+    await add.press('Enter');
+    // Each new member validates its official PDF and commits a package revision.
+    await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(index + 1, { timeout: 30_000 });
   }
   await expect(workspace).toHaveAttribute('aria-busy', 'false');
   await packageSection(workspace, 'Overview');

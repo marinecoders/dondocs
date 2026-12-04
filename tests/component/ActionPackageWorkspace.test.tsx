@@ -68,6 +68,29 @@ beforeEach(() => {
   useUIStore.setState({ actionPackagesOpen: false, isMobile: false, sidebarCollapsed: false });
 });
 
+it('keeps focus on the chosen library control after leaving a new package', async () => {
+  useUIStore.setState({ actionPackagesOpen: true });
+  const user = userEvent.setup();
+  const ports = { compile: vi.fn(), convertDocx: vi.fn(), waitForReady: async () => true };
+  render(<ActionPackageWorkspace exportGate={createExportGate()} ports={ports} />);
+  const dialog = await screen.findByRole('dialog', { name: 'Action packages' });
+  await startNewPackage(dialog, user);
+
+  const frames: FrameRequestCallback[] = [];
+  const schedule = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+  try {
+    await user.click(within(dialog).getByRole('button', { name: 'Back to packages' }));
+    expect(within(dialog).getByRole('button', { name: 'New package' })).toHaveFocus();
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    close.focus();
+    expect(close).toHaveFocus();
+    act(() => frames.splice(0).forEach(callback => callback(performance.now())));
+    expect(close).toHaveFocus();
+  } finally {
+    schedule.mockRestore();
+  }
+});
+
 it('returns from the library to the exact unfinished action and closes without losing its recovery draft', async () => {
   const before = await listActionPackages(), user = userEvent.setup();
   useUIStore.setState({ actionPackagesOpen: true });
