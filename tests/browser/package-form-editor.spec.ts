@@ -3,7 +3,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { expect, test, type BrowserContext, type Page, type Locator } from '@playwright/test';
 import { replaceInputText } from '../_helpers/replaceInputText';
 import { capturePackageDocument } from '../_helpers/capturePackageDocument';
-import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection } from './_helpers/packageWorkspace';
+import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection, selectedPackageRevision } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(150_000);
@@ -360,11 +360,14 @@ test('legacy Page 11 saves uploaded signature bytes in its package working copy'
   const workspace = await openPackageWorkspace(page);
   await newBlankPackage(workspace, 'Legacy images');
   await capturePackageDocument(workspace);
-  await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
+  const edit = workspace.getByRole('button', { name: 'Edit document', exact: true });
+  await expect(edit).toBeEnabled();
+  const initialRevision = await selectedPackageRevision(workspace);
+  await edit.click();
   const editor = page.getByRole('dialog', { name: 'Legacy images', exact: true });
-  const signatureImage = editor.getByRole('button', { name: 'Remove signature image' });
+  const signatureImage = editor.getByRole('img', { name: 'Signature preview', exact: true });
   await editor.getByRole('tab', { name: 'Signature block 1: upload or draw a signature' }).click();
-  const fileInput = editor.locator('input[type=file][accept="image/*"]').first();
+  const fileInput = editor.getByLabel('Upload signature for block 1', { exact: true });
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 50; canvas.height = 20;
@@ -372,12 +375,18 @@ test('legacy Page 11 saves uploaded signature bytes in its package working copy'
     return canvas.toDataURL().split(',')[1];
   });
   await fileInput.setInputFiles({ name: 'training.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
-  await expect(signatureImage).toBeVisible();
+  const expectedImage = `data:image/png;base64,${png}`;
+  await expect(signatureImage).toHaveAttribute('src', expectedImage);
   await editor.getByRole('button', { name: 'Back to package' }).click();
   await expect(editor).toBeHidden();
-  await expect(workspace).toHaveAttribute('aria-busy', 'false');
-  await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
-  await expect(editor).toBeVisible();
+  await expect(workspace).not.toHaveAttribute('data-revision-id', initialRevision);
+  await expect(edit).toBeEnabled();
+  await edit.focus();
+  await expect(edit).toBeFocused();
+  await edit.press('Enter');
+  // Opening the saved working copy reads and validates the package in IndexedDB.
+  await expect(editor).toBeVisible({ timeout: 30_000 });
+  await expect(signatureImage).toHaveAttribute('src', expectedImage);
   await expect(signatureImage).toBeVisible();
 });
 
