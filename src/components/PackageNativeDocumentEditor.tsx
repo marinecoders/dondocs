@@ -171,10 +171,17 @@ export default function PackageNativeDocumentEditor({ record, member, onFieldRev
         <PackageEditorOutline {...navigation} />
         <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-2">
           <div className={(showPreview ? 'hidden lg:block ' : '') + 'min-h-0 min-w-0'} inert={disabled || navigating || undefined} ref={owned ? setEditorHost : undefined} />
-          <aside aria-label="Document preview" className={(showPreview ? '' : 'hidden lg:block ') + 'min-h-0 min-w-0 border-l'}>
-            {activePreview && preview.busy && !preview.error && <p role="status" className="px-4 py-1 text-sm">Updating preview…</p>}
-            {activePreview && !preview.error ? <Suspense fallback={<p role="status">Opening preview…</p>}><PdfViewer documentId={'package-member:' + key} pdfUrl={activePreview} showFullscreen={false} /></Suspense>
+          <aside aria-label="Document preview" className={(showPreview ? '' : 'hidden lg:block ') + 'relative min-h-0 min-w-0 border-l'}>
+            {activePreview ? <Suspense fallback={<p role="status">Opening preview…</p>}><PdfViewer documentId={'package-member:' + key} pdfUrl={activePreview} showFullscreen={false} /></Suspense>
               : <p role="status" className="p-4 text-sm">{preview.error || 'Preparing document preview…'}</p>}
+            <div className="pointer-events-none absolute inset-x-4 bottom-3 z-10 flex flex-col items-end">
+              <p role="status">
+                {activePreview && preview.busy && !preview.error && <span className="block rounded-md border bg-background px-3 py-1 text-sm shadow-sm">Updating preview…</span>}
+              </p>
+              {activePreview && preview.error && <p role="alert" className="max-w-full break-words rounded-md border bg-background px-3 py-1 text-sm text-destructive shadow-sm">
+                <span className="font-medium">Preview is out of date.</span> {preview.error}
+              </p>}
+            </div>
           </aside>
         </div>
       </div>
