@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.438]
+
+### Fixed
+
+- Match correspondence section count badges and give editor sections and shared value controls more room.
+
 ## [1.3.437]
 
 ### Fixed

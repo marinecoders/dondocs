@@ -274,7 +274,7 @@ export function ReferencesManager() {
                 </p>
               )}
 
-              <div className="flex flex-wrap gap-2 mt-2">
+              <div className="flex flex-wrap gap-density-2 mt-[var(--density-space-3)]">
                 {references.some(ref => isLegacyReferenceLetter(ref.letter)) && <Button
                   variant="outline" size="sm" onClick={() => review(references.map((_, index) => index))}>Review reference labels</Button>}
                 {references.length > 1 && canReviewReferenceOrder(useDocumentStore.getState()) && <Button
