@@ -89,7 +89,9 @@ function SignatureDrawingSession({ onOpenChange, onUse }: Omit<SignatureDrawingD
         aria-disabled={busy} className="aspect-[2/1] w-full touch-none rounded-md border border-border bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onPointerDown={event => {
           if (busy || pointer.current !== null || event.button !== 0) return;
-          event.preventDefault(); setKeyboardDrawing(false); setShowKeyboardCursor(false);
+          event.preventDefault();
+          event.currentTarget.focus({ preventScroll: true });
+          setKeyboardDrawing(false); setShowKeyboardCursor(false);
           if (start(signaturePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()))) {
             pointer.current = event.pointerId;
             event.currentTarget.setPointerCapture(event.pointerId);

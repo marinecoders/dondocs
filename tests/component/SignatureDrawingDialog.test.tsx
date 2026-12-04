@@ -109,6 +109,20 @@ it('previews an isolated pen dot that is retained beside a valid signature', () 
   expect(screen.getByRole('button', { name: 'Use signature' })).toBeEnabled();
 });
 
+it('restores focus for keyboard drawing after the user starts a pointer stroke', async () => {
+  render(<SignatureDrawingDialog open onOpenChange={vi.fn()} onUse={vi.fn()} />);
+  const area = screen.getByRole('application', { name: 'Signature drawing area' });
+  vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 800, height: 400 } as DOMRect);
+  Object.assign(area, { setPointerCapture: vi.fn() });
+  screen.getByRole('button', { name: 'Cancel' }).focus();
+  fireEvent.pointerDown(area, { pointerId: 1, button: 0, clientX: 40, clientY: 60 });
+  fireEvent.pointerUp(area, { pointerId: 1, button: 0, clientX: 140, clientY: 60 });
+  expect(area).toHaveFocus();
+  expect(area.querySelector('circle[stroke="#2563eb"]')).toBeNull();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(area.querySelector('circle[stroke="#2563eb"]')).toBeInTheDocument();
+});
+
 it('retains a final movement delivered with pointer release', () => {
   render(<SignatureDrawingDialog open onOpenChange={vi.fn()} onUse={vi.fn()} />);
   const area = screen.getByRole('application', { name: 'Signature drawing area' });
