@@ -613,6 +613,9 @@ body[data-panel-resizing="true"] :is(.workspace-sidebar-panel, .workspace-previe
 /* Density changes editor spacing, never prose metrics or control hit areas. */
 .workspace-contents { padding-top: var(--density-space-3); }
 .workspace-fields { padding-top: var(--density-space-3); }
+.workspace-editor[data-editor-kind="correspondence"] .workspace-fields > [data-section]:not([hidden]) ~ [data-section]:not([hidden]) {
+  margin-block-start: var(--density-space-3);
+}
 .workspace-subject { margin-bottom: var(--density-space-4); }
 .workspace-editor [data-slot="accordion-item"] { padding-bottom: var(--density-space-4); }
 /* Built-in forms retain their accordion layouts. Correspondence uses the

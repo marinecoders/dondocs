@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -23,9 +24,9 @@ export function CopyToManager() {
         <AccordionTrigger>
           <span className="flex items-center gap-2">
             Copy To
-            <span className="text-xs font-normal text-muted-foreground tnum">
+            <Badge variant="secondary" className="min-w-[28px] justify-center tnum">
               {copyTos.length}
-            </span>
+            </Badge>
             <HelpTip>
               <p className="font-medium mb-1">Copy To</p>
               <p className="text-xs">

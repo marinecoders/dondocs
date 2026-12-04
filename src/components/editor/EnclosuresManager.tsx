@@ -493,7 +493,7 @@ export function EnclosuresManager() {
                 </p>
               )}
 
-              <div className="space-y-2 mt-2">
+              <div className="space-y-density-4 mt-[var(--density-space-3)]">
                 <Button
                   data-tour="enclosure-add"
                   variant="outline"
@@ -507,7 +507,7 @@ export function EnclosuresManager() {
                 {/* Drop zone for PDFs */}
                 <label
                   data-tour="enclosure-attach"
-                  className={`focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 flex flex-col items-center justify-center gap-2 p-4 border-2 border-dashed rounded-lg cursor-pointer transition-colors ${
+                  className={`focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 flex flex-col items-center justify-center gap-2 px-density-4 py-[var(--density-space-6)] border-2 border-dashed rounded-lg cursor-pointer transition-colors ${
                     isDraggingOver
                       ? 'border-primary bg-primary/10'
                       : 'border-border hover:border-primary/50 hover:bg-secondary/30'
