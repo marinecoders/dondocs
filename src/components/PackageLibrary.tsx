@@ -141,8 +141,8 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
             return <li key={record.id} className="py-3">
               <div className="flex items-center gap-1">
                 <button type="button" data-package-id={record.id} disabled={disabled} onClick={() => onOpen(record)}
-                  className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-left hover:bg-accent/30 disabled:opacity-50">
-                  <span className="hidden size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground sm:flex"><Folder className="size-4" /></span>
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors enabled:hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50">
+                  <span className="hidden size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground sm:flex"><Folder className="size-4" aria-hidden="true" /></span>
                   <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{record.name}</span>
                     <span className="mt-1 block break-words text-xs text-muted-foreground">{reference && <><span className="sr-only">Case reference </span>{reference} · </>}{revision.members.length} document{revision.members.length === 1 ? '' : 's'}{statuses.length ? ' · ' + statuses.join(' · ') : ''}</span>
                   </span>
@@ -150,7 +150,7 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
                 </button>
                 <PackageActions record={record} reference={reference} disabled={disabled} onTrash={onTrash} />
               </div>
-              {onNextAction && (outstanding || nextTask) && <Button variant="link" size="sm" className="h-auto max-w-full whitespace-normal px-0 text-left sm:ml-12 sm:max-w-[calc(100%-3rem)]"
+              {onNextAction && (outstanding || nextTask) && <Button variant="link" size="sm" className="ms-3 h-auto max-w-[calc(100%-0.75rem)] whitespace-normal px-0 text-left sm:ms-15 sm:max-w-[calc(100%-3.75rem)]"
                 disabled={disabled} onClick={() => onNextAction(record, outstanding ? outstanding.id : undefined)}>
                 <span className="min-w-0 break-words">{outstanding ? 'Review signing handoff' : nextTask && nextTask.title}</span><ArrowRight className="size-3" />
               </Button>}
