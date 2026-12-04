@@ -38,6 +38,7 @@ interface Props {
   workspace?: boolean;
   recoverEdits?: boolean;
   onRecoveryChange?(ready: boolean): void;
+  onReviewOpenChange?(open: boolean): void;
 }
 const inputClass = 'block w-full rounded border bg-background p-2 text-sm';
 const recoverySchema = z.object({
@@ -94,20 +95,31 @@ function Source({ source }: { source: PackageFactSource }) {
 }
 
 /** Edits stay local until an exact, reviewed update is committed as a package revision. */
-export function PackageInformationPanel({ record, revision, disabled, busy, run, onApply, isCurrent, signal, onDirtyChange, destination, workspace = false, recoverEdits = workspace, onRecoveryChange }: Props) {
+export function PackageInformationPanel({ record, revision, disabled, busy, run, onApply, isCurrent, signal, onDirtyChange, destination, workspace = false, recoverEdits = workspace, onRecoveryChange, onReviewOpenChange }: Props) {
   const headingId = useId();
   const content = useRef<HTMLElement>(null), handledDestination = useRef<number | null>(null);
-  const previewResult = useRef<HTMLElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const reviewOpener = useRef<HTMLButtonElement>(null);
+  const returningFromReview = useRef(false);
   const owner = `${record.id}:${record.sequence}:${record.currentRevisionId}:${revision.id}:${record.archived}`;
   const ownerRef = useRef(owner);
   const [draft, setDraft] = useState<InformationDraft>(() => draftFrom(revision));
   const [editing, setEditing] = useState(false), [advanced, setAdvanced] = useState(false);
   const [choices, setChoices] = useState<PackageUpdateChoices>({});
   const [preview, setPreview] = useState<PreparedPackageUpdate | null>(null);
+  const showingReview = recoverEdits && !!preview;
   useLayoutEffect(() => {
-    if (!preview || !workspace) return;
-    previewResult.current?.scrollIntoView?.({ block: 'start' }); previewResult.current?.focus({ preventScroll: true });
-  }, [preview, workspace]);
+    onReviewOpenChange?.(showingReview);
+    return () => onReviewOpenChange?.(false);
+  }, [onReviewOpenChange, showingReview]);
+  useLayoutEffect(() => {
+    if (showingReview) {
+      reviewHeading.current?.focus();
+    } else if (returningFromReview.current) {
+      returningFromReview.current = false;
+      (reviewOpener.current ?? content.current)?.focus();
+    }
+  }, [showingReview, preview]);
   const [fresh, setFresh] = useState(false), [reviewed, setReviewed] = useState(false);
   const [undo, setUndo] = useState<PackageUpdateUndo | null>(null);
   const [fieldMemberId, setFieldMemberId] = useState(revision.members.find(member => member.kind === 'native')?.id ?? '');
@@ -227,7 +239,11 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
       await run(async () => {
         try { await action(current); }
         catch (cause) {
-          if (current()) { setPreview(null); setFresh(false); setReviewed(false); setError(cause instanceof Error ? cause.message : 'The package information operation failed.'); }
+          if (current()) {
+            if (!showingReview) setPreview(null);
+            setFresh(false); setReviewed(false);
+            setError(cause instanceof Error ? cause.message : 'The package information operation failed.');
+          }
         }
       });
     } finally { running.current = false; if (mounted.current) setPending(false); }
@@ -278,7 +294,17 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
     setNotice('Suggestion added to the unapplied draft. Preview changes to review and save it.');
   }
 
+  function reviewChanges() {
+    void perform(async current => {
+      const next = snapshots();
+      const value = await preparePackageUpdate(record, next.information, next.bindings, choices, await getExportDeploymentPolicy(), signal());
+      if (current()) { setPreview(value); setFresh(true); setReviewed(false); }
+    });
+  }
+  const reviewLabel = workspace ? 'Review changes' : 'Preview package changes';
+
   return <section ref={content} tabIndex={-1} data-package-panel="information" aria-labelledby={headingId} className="min-w-0 space-y-4 rounded-lg border bg-background p-3 sm:p-4" aria-busy={pending}>
+    <div hidden={showingReview} className="space-y-4">
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-4"><h3 id={headingId} className="font-medium">{workspace ? 'Details' : 'Package information'}</h3>
         {workspace && editable && !editing && <Button variant="link" size="sm" disabled={locked} onClick={() => setEditing(true)}>Edit details</Button>}
@@ -436,18 +462,19 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
     </details>
     </div>
     <div hidden={workspace && !editing && !dirty && !advanced} className="flex flex-wrap gap-2">
-      <Button disabled={locked || !dirty} onClick={() => void perform(async current => {
-        const next = snapshots();
-        const value = await preparePackageUpdate(record, next.information, next.bindings, choices, await getExportDeploymentPolicy(), signal());
-        if (current()) { setPreview(value); setFresh(true); setReviewed(false); }
-      })}>{workspace ? 'Review changes' : 'Preview package changes'}</Button>
+      <Button ref={reviewOpener} disabled={locked || !dirty} onClick={reviewChanges}>{reviewLabel}</Button>
       <Button variant="outline" disabled={locked || !dirty} onClick={reset}>{workspace ? 'Discard' : 'Discard unapplied changes'}</Button>
     </div>
-    {preview && <section ref={previewResult} tabIndex={-1} aria-label="Package changes preview" className="min-w-0 space-y-3 rounded border p-3 outline-none">
-      {recoverEdits && <Button variant="ghost" className="h-auto p-0 text-sm" disabled={locked} onClick={() => { setPreview(null); setFresh(false); setReviewed(false); setEditing(true); content.current?.scrollIntoView?.({ block: 'start' }); content.current?.focus({ preventScroll: true }); }}>Back to details</Button>}
-      <h4 className="font-medium">Review package changes</h4>
+    </div>
+    {preview && <section aria-label="Package changes preview" className="min-w-0 space-y-3 rounded border p-3 outline-none">
+      {recoverEdits && <Button variant="ghost" className="h-auto p-0 text-sm" disabled={locked} onClick={() => {
+        returningFromReview.current = true;
+        setPreview(null); setFresh(false); setReviewed(false);
+      }}>Back to details</Button>}
+      <h4 ref={reviewHeading} tabIndex={-1} className="font-medium">Review package changes</h4>
       <p className="break-all text-xs text-muted-foreground">Based on saved revision {preview.revisionId}. Previous revisions and source documents are preserved.</p>
-      {!fresh && <p role="status" className="text-sm">Decisions changed. Preview again before applying.</p>}
+      {showingReview && error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
+      {!fresh && !error && <p role="status" className="text-sm">Decisions changed. Preview again before applying.</p>}
       {preview.impact && <PackageChangeImpactSummary impact={preview.impact} disabled={locked} compact={workspace} />}
       {!preview.impact && !preview.ready && <p className="text-xs text-muted-foreground">Resolve the field decisions and preview again to see complete package impact.</p>}
       {preview.changes.length === 0 && <p className="text-sm">Package information changes only; no linked document fields change.</p>}
@@ -470,6 +497,8 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
       </div>
       {!preview.changed && <p className="text-sm">No saved changes are needed.</p>}
       {!workspace && <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={locked || !fresh || !preview.ready || !preview.changed} checked={reviewed} onChange={event => setReviewed(event.target.checked)} />I reviewed the package values, linked field changes, local decisions and privacy findings.</label>}
+      <div className="flex flex-wrap gap-2">
+      {showingReview && !fresh && <Button variant="outline" disabled={locked || !dirty} onClick={reviewChanges}>{reviewLabel}</Button>}
       <Button disabled={locked || !fresh || !preview.ready || !preview.changed || !workspace && !reviewed} onClick={() => void perform(async current => {
         const policy = await getExportDeploymentPolicy();
         const policyCurrent = () => { const value = getExportDeploymentPolicySync(); return current() && value.status === 'ready' && policy.status === 'ready' && JSON.stringify(value.policy) === JSON.stringify(policy.policy); };
@@ -480,8 +509,9 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
         setEditing(false); void recovery.clear().catch(() => undefined);
         ownRevision.current = result.record.currentRevisionId; dirtyCallback.current?.(false); setNotice('Package changes saved as a new revision.'); onApply(result.record);
       })}>Apply package changes</Button>
+      </div>
     </section>}
-    {undo && <div className="space-y-2 rounded border p-3">
+    {undo && !showingReview && <div className="space-y-2 rounded border p-3">
       <p className="text-xs text-muted-foreground">Undo creates another revision and restores the package information and document values from before this application.</p>
       <Button variant="outline" disabled={locked || dirty} onClick={() => void perform(async current => {
         const policy = await getExportDeploymentPolicy();

@@ -73,11 +73,15 @@ it('protects an entered intake answer before the edited frame is painted', async
 it('returns from the desktop preview without losing answers or creating a package', async () => {
   const user = userEvent.setup(); render(<Harness workspace />);
   const course = await startTraining(user); await user.type(course, 'Keep this unfinished course');
-  await user.click(screen.getByRole('button', { name: 'Review changes' }));
+  const review = screen.getByRole('button', { name: 'Review changes' });
+  await user.click(review);
   const preview = await screen.findByRole('region', { name: 'Action changes preview' });
+  expect(course).not.toBeVisible();
+  expect(within(preview).getByRole('heading', { name: /^Review changes to/ })).toHaveFocus();
   expect(within(preview).getByRole('button', { name: 'Create package' })).toBeDisabled();
   const back = within(preview).getByRole('button', { name: 'Back to details' }); await waitFor(() => expect(back).toBeEnabled()); await user.click(back);
   expect(screen.queryByRole('region', { name: 'Action changes preview' })).toBeNull();
+  expect(review).toHaveFocus();
   expect(screen.getByRole('textbox', { name: 'Course or activity' })).toHaveValue('Keep this unfinished course');
   expect(await listActionPackages()).toEqual([]);
 });

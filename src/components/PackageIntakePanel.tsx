@@ -44,6 +44,7 @@ interface Props {
   onDirtyChange?(dirty: boolean): void;
   workspace?: boolean;
   onRecoveryChange?(ready: boolean): void;
+  onReviewOpenChange?(open: boolean): void;
   onEditingChange?(active: boolean): void;
   onNewActionChange?(active: boolean): void;
   resume?: PackageNewActionContext;
@@ -63,7 +64,7 @@ const recoveredIntake = z.object({
   fieldChoices: z.record(z.string().max(500), z.enum(['apply-package', 'keep-local', 'detach', 'reconnect'])),
 }).strict();
 
-export function PackageIntakePanel({ destination, record, revision, editable, disabled, busy, run, onApply, onStartWithDocuments, signal, isCurrent, onDirtyChange, workspace = false, onRecoveryChange, onNewActionChange, onEditingChange, resume }: Props) {
+export function PackageIntakePanel({ destination, record, revision, editable, disabled, busy, run, onApply, onStartWithDocuments, signal, isCurrent, onDirtyChange, workspace = false, onRecoveryChange, onNewActionChange, onEditingChange, resume, onReviewOpenChange }: Props) {
   const [search, setSearch] = useState('');
   const [inspectedAction, setInspectedAction] = useState<{ id: string; initial: string[]; remaining: string[] }>();
   const ownerScope = scope(record, revision);
@@ -96,6 +97,19 @@ export function PackageIntakePanel({ destination, record, revision, editable, di
     wasUnavailable.current = unavailable;
   }, [disabled, unavailable]);
   const heading = useRef<HTMLHeadingElement>(null), returnFocus = useRef(false);
+  const reviewOpener = useRef<HTMLButtonElement>(null);
+  const returningFromReview = useRef(false);
+  const showingReview = workspace && !!preview;
+  useLayoutEffect(() => {
+    onReviewOpenChange?.(showingReview);
+    return () => onReviewOpenChange?.(false);
+  }, [onReviewOpenChange, showingReview]);
+  useLayoutEffect(() => {
+    if (showingReview || !returningFromReview.current) return;
+    returningFromReview.current = false;
+    const target = reviewOpener.current ?? heading.current;
+    target?.focus();
+  }, [showingReview]);
   useLayoutEffect(() => { selectedSource.current = { record, revision }; owner.current = ownerScope; dirtyCallback.current = onDirtyChange; });
   const hasDecisions = Object.keys(memberChoices).length + Object.keys(answerChoices).length + Object.keys(fieldChoices).length > 0;
   const dirty = !!template && (!baseline || name !== baseline.name || !sameReviewStoredValue(answers, baseline.answers)
@@ -310,12 +324,31 @@ export function PackageIntakePanel({ destination, record, revision, editable, di
     && sameReviewStoredValue(revision.templateState.answers, emptyAnswers())
     && sameReviewStoredValue(revision.templateState.appliedAnswers ?? revision.templateState.answers, emptyAnswers())
     && visibleQuestions.some(({ question, instance }) => question.required && !instance.answered);
-  const reviewUpdates = <Button className={buttonClass} disabled={locked || !validShape || hasInactiveFiles || workspace && mode === 'saved' && !dirty && !needsReconciliation}
-    onClick={() => void perform(async capture => {
+  const canReview = !locked && validShape && !hasInactiveFiles && (!workspace || mode !== 'saved' || dirty || needsReconciliation);
+  function reviewChanges() {
+    void perform(async capture => {
       setFresh(false); setReviewed(false);
       const value = await prepareConditionalPackage({ ...input(), attachments, memberChoices, answerChoices, fieldChoices }, await getExportDeploymentPolicy(), capture.signal);
       if (current(capture)) { setPreview(value); setFresh(true); setReviewed(false); }
-    })}>{savedPending ? 'Review document updates' : workspace ? 'Review changes' : 'Preview action changes'}</Button>;
+    });
+  }
+  const reviewLabel = savedPending ? 'Review document updates' : workspace ? 'Review changes' : 'Preview action changes';
+  const reviewUpdates = <Button ref={reviewOpener} className={buttonClass} disabled={!canReview} onClick={reviewChanges}>{reviewLabel}</Button>;
+  const reviewPreview = preview && <PackageIntakePreview preview={preview} fresh={fresh} disabled={locked} reviewed={reviewed} directApply={workspace}
+    applyLabel={workspace ? mode === 'new' ? 'Create package' : 'Apply changes' : undefined}
+    onBack={workspace ? () => {
+      returningFromReview.current = true;
+      setPreview(null); setFresh(false); setReviewed(false);
+    } : undefined}
+    refreshAction={workspace && !fresh ? <Button className={buttonClass} variant="outline" disabled={!canReview} onClick={reviewChanges}>{reviewLabel}</Button> : undefined}
+    memberChoices={memberChoices} answerChoices={answerChoices} fieldChoices={fieldChoices}
+    onMemberChoice={(key, value) => decide(setMemberChoices, memberChoices, key, value)} onAnswerChoice={(key, value) => decide(setAnswerChoices, answerChoices, key, value)}
+    onFieldChoice={(key, value) => decide(setFieldChoices, fieldChoices, key, value)} onReviewed={setReviewed} onApply={() => void perform(async capture => {
+      try {
+        const next = await applyPreparedConditionalPackage(preview, await getExportDeploymentPolicy(), workspace || reviewed, capture.signal, () => current(capture));
+        if (current(capture)) { accept(next.record, next.undo); setNotice(workspace ? mode === 'new' ? 'Package created.' : 'Changes saved as a new version.' : 'Action changes applied as a new saved revision.'); }
+      } catch (cause) { if (alive.current) { setFresh(false); setReviewed(false); } throw cause; }
+    })} />;
   const catalogLocked = viewDisabled || dirty;
   const query = search.trim().toLocaleLowerCase();
   const matches = maintainedPackageActions.filter(action => [action.name, action.description, action.kind].some(text => text.toLocaleLowerCase().includes(query)));
@@ -353,13 +386,14 @@ export function PackageIntakePanel({ destination, record, revision, editable, di
     </div>}
   </article>)}</div></div>;
   return <section tabIndex={-1} data-package-panel="intake" aria-label="Action intake" className={`min-w-0 space-y-4 ${workspace && mode !== 'saved' && !loading ? '' : 'rounded-lg border bg-background p-3 sm:p-4'}`} aria-busy={pending || loading}>
+    <div hidden={showingReview} className="space-y-4">
     <div className="space-y-1">
       {mode === 'new' && <Button className={buttonClass} variant="outline" disabled={viewDisabled} onClick={() => void backToActions()}>Back to actions</Button>}
       <h3 ref={heading} tabIndex={-1} className="break-words font-medium">{workspace && (mode === 'saved' || loading) ? 'Details' : loading ? 'Action intake' : template?.name ?? (maintainedPackageActions.length ? 'Start from an action' : 'Package templates')}</h3>
       {loading && <p role="status" className="text-sm">Loading the exact saved intake…</p>}
       {!loading && template && !starterIntake && <p role="status" className="text-xs text-muted-foreground">{workspace && dirty ? recovery.status === 'saved' ? 'Draft saved locally · not applied' : recovery.status === 'saving' ? 'Saving draft…' : 'Unapplied edits' : workspace && mode === 'new' ? '' : workspace && mode === 'saved' && !needsReconciliation ? '' : dirty ? 'Unapplied intake changes · not saved.' : mode === 'new' ? 'No intake answers changed yet.' : revision?.templateState?.pending
         ? 'Intake saved; document changes not applied.' : "Showing this revision's saved intake and package values."}</p>}
-      {savedPending && !starterIntake && editable && !loading && !fresh && reviewUpdates}
+      {savedPending && !starterIntake && editable && !loading && reviewUpdates}
       {mode === 'new' && !workspace && <p className="text-sm text-muted-foreground">New action · creates a separate package with fresh answers.</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
@@ -465,22 +499,17 @@ export function PackageIntakePanel({ destination, record, revision, editable, di
             const next = await saveConditionalPackageDraft(input(), await getExportDeploymentPolicy(), capture.signal, () => current(capture));
             if (current(capture)) { accept(next); setNotice(''); }
           })}>{workspace ? 'Save package draft' : 'Save intake draft'}</Button>
-          {(!savedPending || !editable) && (!workspace || !fresh) && reviewUpdates}
+          {(!savedPending || !editable) && reviewUpdates}
           <Button className={buttonClass} variant="outline" disabled={locked || mode !== 'new' && !dirty} onClick={discard}>{workspace ? 'Discard' : 'Discard intake changes'}</Button>
         </div>
-        {preview && <PackageIntakePreview preview={preview} fresh={fresh} disabled={locked} reviewed={reviewed} directApply={workspace} applyLabel={workspace ? mode === 'new' ? 'Create package' : 'Apply changes' : undefined} onBack={workspace ? () => { setPreview(null); setFresh(false); setReviewed(false); setOpen(true); heading.current?.scrollIntoView?.({ block: 'start' }); heading.current?.focus({ preventScroll: true }); } : undefined} memberChoices={memberChoices} answerChoices={answerChoices} fieldChoices={fieldChoices}
-          onMemberChoice={(key, value) => decide(setMemberChoices, memberChoices, key, value)} onAnswerChoice={(key, value) => decide(setAnswerChoices, answerChoices, key, value)}
-          onFieldChoice={(key, value) => decide(setFieldChoices, fieldChoices, key, value)} onReviewed={setReviewed} onApply={() => void perform(async capture => {
-            try {
-              const next = await applyPreparedConditionalPackage(preview, await getExportDeploymentPolicy(), workspace || reviewed, capture.signal, () => current(capture));
-              if (current(capture)) { accept(next.record, next.undo); setNotice(workspace ? mode === 'new' ? 'Package created.' : 'Changes saved as a new version.' : 'Action changes applied as a new saved revision.'); }
-            } catch (cause) { if (alive.current) { setFresh(false); setReviewed(false); } throw cause; }
-          })} />}
+        {!workspace && reviewPreview}
         {undo && <Button className={buttonClass} variant="outline" disabled={locked || dirty} onClick={() => void perform(async capture => {
           const next = await undoConditionalPackage(undo, await getExportDeploymentPolicy(), capture.signal, () => current(capture));
           if (current(capture)) { accept(next); setNotice('Action changes restored in a new saved revision.'); }
         })}>Undo action changes</Button>}
       </div> : null}
     </>}
+    </div>
+    {showingReview && reviewPreview}
   </section>;
 }

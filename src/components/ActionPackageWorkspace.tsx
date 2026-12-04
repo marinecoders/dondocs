@@ -279,6 +279,8 @@ function PackageDialog({
   const [informationDirty, setInformationDirty] = useState(false);
   const [informationRecoverable, setInformationRecoverable] = useState(false), [intakeRecoverable, setIntakeRecoverable] = useState(false);
   const [editingIntake, setEditingIntake] = useState(false);
+  const [reviewingIntake, setReviewingIntake] = useState(false);
+  const [reviewingInformation, setReviewingInformation] = useState(false);
   const [intakeDirty, setIntakeDirty] = useState(false), [requirementsDirty, setRequirementsDirty] = useState(false);
   const [consistencyDirty, setConsistencyDirty] = useState(false);
   const [workDirty, setWorkDirty] = useState(false);
@@ -1102,6 +1104,7 @@ function PackageDialog({
               signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
           </Suspense></div>
         </details>;
+  const reviewingChanges = workspaceSection === 'overview' && (reviewingIntake || reviewingInformation) || documentsIntake && reviewingIntake;
   return <>
     <Dialog open onOpenChange={value => { if (!value) close(); }}>
       <DialogContent fullscreen showCloseButton={false} ref={dialogRoot}
@@ -1264,15 +1267,15 @@ function PackageDialog({
                   {record && revision && revision.id !== record.currentRevisionId && !openedReview && <Button variant="link" className="mt-3 h-auto p-0 text-sm" disabled={busy || pendingPackageEdits} onClick={() => changeRevision(record.currentRevisionId)}><ArrowLeft aria-hidden="true" className="size-4" />Back to current version</Button>}
                   {record && openedReview && <Button variant="link" className="mt-3 h-auto p-0 text-sm" disabled={busy || pendingPackageEdits} onClick={() => { select(record); mainScroll.current?.scrollTo?.({ top: 0 }); }}><ArrowLeft aria-hidden="true" className="size-4" />Back to current package</Button>}
                 </header>
-                {pendingPackageEdits && !((workspaceSection === 'overview' || documentsIntake) && editingIntake && intakeDirty) && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm" role="status"><span>Apply or discard your edits before preparing files.</span><Button variant="link" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
-                <div hidden={workspaceSection !== 'overview' && !documentsIntake} className="mb-5 empty:hidden">
+                {pendingPackageEdits && !reviewingChanges && !((workspaceSection === 'overview' || documentsIntake) && editingIntake && intakeDirty) && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm" role="status"><span>Apply or discard your edits before preparing files.</span><Button variant="link" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
+                <div hidden={workspaceSection !== 'overview' && !documentsIntake || workspaceSection === 'overview' && reviewingInformation} className="mb-5 empty:hidden">
                   {(creating || revision?.templateState) && <Suspense fallback={<p>Loading action intake…</p>}>
           <PackageIntakePanel workspace destination={destination} resume={creating ? actionToResume : undefined} record={record} revision={revision ?? undefined} editable={editable} disabled={!loaded || typedDirty || informationDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || templateDirty || upgradeDirty || rosterDirty}
-            busy={busy} run={run} onApply={update} onStartWithDocuments={value => { update(value); setWorkspaceSection("documents"); }} onDirtyChange={setIntakeDirty} onRecoveryChange={setIntakeRecoverable} onNewActionChange={setCreatingAction} onEditingChange={setEditingIntake}
+            busy={busy} run={run} onApply={update} onStartWithDocuments={value => { update(value); setWorkspaceSection("documents"); }} onDirtyChange={setIntakeDirty} onRecoveryChange={setIntakeRecoverable} onNewActionChange={setCreatingAction} onEditingChange={setEditingIntake} onReviewOpenChange={setReviewingIntake}
             signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
         </Suspense>}
                 </div>
-                  {creating && !creatingAction && <fieldset disabled={!loaded || busy || pendingPackageEdits} className="mb-6 max-w-lg min-w-0 space-y-2">
+                  {creating && !creatingAction && !reviewingIntake && <fieldset disabled={!loaded || busy || pendingPackageEdits} className="mb-6 max-w-lg min-w-0 space-y-2">
           <legend className="text-sm font-medium">Custom package</legend>
           <div className="flex flex-wrap items-end gap-2">
             <label className="min-w-0 flex-1 text-sm">
@@ -1305,8 +1308,8 @@ function PackageDialog({
             </Button>
           </div>
                     </fieldset>}
-                <div ref={overviewRef} role="region" aria-label="Package overview" tabIndex={-1} hidden={workspaceSection !== 'overview'} className="package-workspace-page space-y-7 outline-none">
-                  {record && revision && <PackageNextActions checks={packageChecks} quiet={editingIntake || informationDirty} record={readRecord!} revision={revision} disabled={busy || pendingPackageEdits} reviewBaseline={!!openedReview} onNavigate={followDestination} onPrepare={() => void run(() => review('assemble'))} />}
+                <div ref={overviewRef} role="region" aria-label="Package overview" tabIndex={-1} hidden={workspaceSection !== 'overview' || reviewingIntake} className="package-workspace-page space-y-7 outline-none">
+                  {record && revision && !reviewingInformation && <PackageNextActions checks={packageChecks} quiet={editingIntake || informationDirty} record={readRecord!} revision={revision} disabled={busy || pendingPackageEdits} reviewBaseline={!!openedReview} onNavigate={followDestination} onPrepare={() => void run(() => review('assemble'))} />}
 
 
                   <div hidden={!creating || creatingAction} className="space-y-7">
@@ -1378,12 +1381,12 @@ function PackageDialog({
         </fieldset></div></details>
 
                   </div>
-                  {record && revision && <details open={!revision.templateState || informationDirty || fieldReviewPackage === record.id}><summary hidden={!revision.templateState} className="cursor-pointer text-sm">Field links</summary><Suspense fallback={<p role="status">Loading package information…</p>}>
+                  {record && revision && <details open={!revision.templateState || reviewingInformation || informationDirty || fieldReviewPackage === record.id}><summary hidden={!revision.templateState || reviewingInformation} className="cursor-pointer text-sm">Field links</summary><Suspense fallback={<p role="status">Loading package information…</p>}>
           <PackageInformationPanel workspace={!revision.templateState} recoverEdits record={record} revision={revision} disabled={!editable || typedDirty || intakeDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || templateDirty || upgradeDirty || rosterDirty} busy={busy} run={run} onApply={update}
             destination={destination}
-            onDirtyChange={setInformationDirty} onRecoveryChange={setInformationRecoverable} signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
+            onDirtyChange={setInformationDirty} onRecoveryChange={setInformationRecoverable} onReviewOpenChange={setReviewingInformation} signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
         </Suspense></details>}
-                  {record && revision && (revision.requirements !== undefined || !!revision.templateState) && <details open={requirementsDirty || destination?.panel === 'requirements' && destination.revisionId === revision.id}><summary className="cursor-pointer text-sm">Requirements</summary><div className="mt-4"><Suspense fallback={<p role="status">Loading evidence requirements…</p>}>
+                  {record && revision && (revision.requirements !== undefined || !!revision.templateState) && <details hidden={reviewingInformation} open={requirementsDirty || destination?.panel === 'requirements' && destination.revisionId === revision.id}><summary className="cursor-pointer text-sm">Requirements</summary><div className="mt-4"><Suspense fallback={<p role="status">Loading evidence requirements…</p>}>
           <PackageRequirementsPanel record={record} revision={revision} disabled={!editable || typedDirty || intakeDirty || informationDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || templateDirty || upgradeDirty || rosterDirty}
             busy={busy} run={run} onApply={update} onDirtyChange={setRequirementsDirty}
             onAddEvidence={editable && !pendingPackageEdits ? (id, label) => {
@@ -1395,8 +1398,8 @@ function PackageDialog({
             destination={destination}
             signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} />
         </Suspense></div></details>}
-                  {record && revision && <section><div className="mb-4 flex items-center justify-between"><h2 className="text-base font-medium">Documents</h2><Button variant="link" size="sm" onClick={() => navigate('documents')}>Open documents</Button></div><ol className="divide-y">{revision.members.map((member, index) => <li key={member.id} className="flex items-center gap-4 py-4"><span className="text-xs text-muted-foreground">{index + 1}</span><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{packageDocumentName(revision, member)}</p><p className="mt-1 text-xs text-muted-foreground">{member.kind === 'native' ? member.session.documentCategory === 'forms' ? 'Form' : 'Correspondence' : member.kind === 'original' ? 'Original PDF' : 'Supporting file'}</p></div><Button variant="link" size="sm" onClick={() => inspectMember(member.id)}>Open</Button></li>)}</ol></section>}
-                  <details hidden={!record}><summary className="cursor-pointer text-sm font-medium">Advanced</summary><div className="mt-5 space-y-5">{record && revision && <details className="rounded border p-3"><summary className="cursor-pointer text-sm font-medium">Reusable package templates</summary><fieldset disabled={busy || pendingPackageEdits} className="mt-4"><Suspense fallback={<p>Loading package templates…</p>}><PackageTemplatePanel record={openedReview ? undefined : record} revisionId={revision.id} busy={busy || pendingPackageEdits} run={run} signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} onCreate={update} /></Suspense></fieldset></details>}{readRecord && revision && <details className="min-w-0 rounded border p-2 sm:p-3">
+                  {record && revision && <section hidden={reviewingInformation}><div className="mb-4 flex items-center justify-between"><h2 className="text-base font-medium">Documents</h2><Button variant="link" size="sm" onClick={() => navigate('documents')}>Open documents</Button></div><ol className="divide-y">{revision.members.map((member, index) => <li key={member.id} className="flex items-center gap-4 py-4"><span className="text-xs text-muted-foreground">{index + 1}</span><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{packageDocumentName(revision, member)}</p><p className="mt-1 text-xs text-muted-foreground">{member.kind === 'native' ? member.session.documentCategory === 'forms' ? 'Form' : 'Correspondence' : member.kind === 'original' ? 'Original PDF' : 'Supporting file'}</p></div><Button variant="link" size="sm" onClick={() => inspectMember(member.id)}>Open</Button></li>)}</ol></section>}
+                  <details hidden={!record || reviewingInformation}><summary className="cursor-pointer text-sm font-medium">Advanced</summary><div className="mt-5 space-y-5">{record && revision && <details className="rounded border p-3"><summary className="cursor-pointer text-sm font-medium">Reusable package templates</summary><fieldset disabled={busy || pendingPackageEdits} className="mt-4"><Suspense fallback={<p>Loading package templates…</p>}><PackageTemplatePanel record={openedReview ? undefined : record} revisionId={revision.id} busy={busy || pendingPackageEdits} run={run} signal={() => operation.current?.signal} isCurrent={() => active.current && !operation.current?.signal.aborted} onCreate={update} /></Suspense></fieldset></details>}{readRecord && revision && <details className="min-w-0 rounded border p-2 sm:p-3">
           <summary className="cursor-pointer text-sm font-medium">Template and form upgrades{upgradeDirty ? " · awaiting review" : ""}</summary>
           <div tabIndex={-1} data-package-panel="upgrades" className="min-w-0 pt-3"><Suspense fallback={<p role="status">Opening template and form upgrades…</p>}>
             <PackageTemplateUpgradePanel record={readRecord} revision={revision} disabled={!editable || typedDirty || informationDirty || intakeDirty || requirementsDirty || consistencyDirty || workDirty || signingDirty || assemblyDirty || evidenceDirty || scanDirty || templateDirty || rosterDirty}
@@ -1544,7 +1547,7 @@ function PackageDialog({
               }} />
           </Suspense>
                   </fieldset>
-                  <fieldset hidden={workspaceSection !== 'documents'} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-3">
+                  <fieldset hidden={workspaceSection !== 'documents' || documentsIntake && reviewingIntake} disabled={busy || pendingPackageEdits && !evidenceDirty && !scanDirty} className="package-workspace-page space-y-3">
                     <h2 className="text-base font-medium">Documents</h2>
                     {editable && !documentsIntake && !pendingPackageEdits && (() => {
                       const first = pdfBlockers.find(action => action.terminal || action.destination);

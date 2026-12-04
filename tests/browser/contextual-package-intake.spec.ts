@@ -355,6 +355,6 @@ test('a blocked review focuses its intake decision and opens the saved updates w
   const review = panel.getByRole('button', { name: 'Review document updates' });
   await review.click();
   const preview = panel.getByRole('region', { name: 'Action changes preview' });
-  await expect(preview).toBeFocused();
+  await expect(preview.getByRole('heading', { name: /^Review changes to / })).toBeFocused();
   expect(await selectedPackageRevision(dialog)).toBe(revision);
 });
