@@ -570,7 +570,11 @@ jobs:
             *) exit "$status" ;;
           esac
           npm ci
-          npm run build
+          # Build the historical app and its assets without checking that
+          # release's test sources. The candidate still runs the full build.
+          npm run prebuild
+          npm exec -- vite build
+          npm run postbuild
       # At equal versions, the update prompt compares production build times.
       # Build the candidate last so it is newer than the previous release.
       - run: npm run build
