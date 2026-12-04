@@ -120,6 +120,19 @@ it('rejects each portion outside a sparse allowlist even when the banner is allo
   })), policy: restricted });
   expect(result).toMatchObject({ status: 'error', issues: [expect.stringMatching(/\(C\), \(CUI\), \(FOUO\)/)] });
 });
+it.each([
+  { classLevel: 'confidential' },
+  { classLevel: 'custom', customClassification: 'CONFIDENTIAL' },
+])('rejects an excluded document marking even when higher portions are allowed', formData => {
+  const restricted = resolveExportDeploymentPolicy({ hostname: 'example.test', environment: {
+    maxLevel: 'secret', allowedLevels: ['unclassified', 'secret'],
+  }, runtime: { status: 'absent' } });
+  const result = prepareExport({ ...request(snapshot({
+    formData: { ...formData, officeCode: 'QA', serial: 'S20' },
+    paragraphs: [{ text: 'Allowed higher portion', level: 0, portionMarking: 'S' }],
+  })), policy: restricted });
+  expect(result).toMatchObject({ status: 'error', issues: [expect.stringContaining('selected CONFIDENTIAL document marking')] });
+});
 it('does not issue a job while policy is unresolved or invalid', () => {
   expect(prepareExport({ ...request(), policy: { status: 'not-ready', message: 'Loading policy' } })).toEqual({ status: 'not-ready', issues: ['Loading policy'] });
   expect(prepareExport({ ...request(), policy: { status: 'error', message: 'Bad policy' } })).toEqual({ status: 'error', issues: ['Bad policy'] });
