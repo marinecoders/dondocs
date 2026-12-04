@@ -184,6 +184,41 @@ test('phone-sized workspace keeps Close and Version history accessible', async (
   await expect(dialog).toBeHidden();
 });
 
+for (const width of [1440, 320]) test(`package preparation leaves the new package layout steady at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 950 });
+  await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
+  let releaseRecipe!: () => void;
+  const recipeReady = new Promise<void>(resolve => { releaseRecipe = resolve; });
+  await page.route(/\/(?:assets\/enlistedNjp-[^/]+\.js|src\/lib\/recipes\/enlistedNjp\.ts)(?:\?.*)?$/, async route => {
+    await recipeReady;
+    await route.continue();
+  });
+  await page.goto('/');
+  const dialog = await openPackageWorkspace(page);
+  await newPackage(dialog);
+  const heading = dialog.getByRole('heading', { name: 'New package', exact: true, level: 1 });
+  const start = dialog.getByRole('button', { name: 'Start NJP', exact: true });
+  const status = dialog.getByRole('status').filter({ hasText: 'Preparing package content…' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel operation', exact: true });
+  await start.scrollIntoViewIfNeeded();
+  const before = await heading.boundingBox();
+  try {
+    await start.focus();
+    await start.press('Enter');
+    await expect(status).toBeVisible();
+    await expect(cancel).toBeInViewport();
+    expect(before).not.toBeNull();
+    expect(await heading.boundingBox()).toEqual(before);
+    await cancel.focus();
+    await cancel.press('Enter');
+  } finally {
+    releaseRecipe();
+  }
+  await expect(status).toBeHidden();
+  await expect(start).toBeEnabled();
+  await expect(start).toBeFocused();
+});
+
 for (const width of [1440, 320]) test(`document preview reserves its final height while rendering at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 950 });
   await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));

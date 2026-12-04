@@ -241,6 +241,8 @@ function PackageDialog({
   const mainScroll = useRef<HTMLDivElement>(null);
   const preparedResultRef = useRef<HTMLDivElement>(null);
   const dialogRoot = useRef<HTMLDivElement>(null), destinationOwner = useRef(''), destinationSequence = useRef(0);
+  const cancelOperationButton = useRef<HTMLButtonElement>(null);
+  const canceledOperationFocus = useRef<{ trigger: HTMLElement | null } | null>(null);
   const [fieldReviewPackage, setFieldReviewPackage] = useState('');
   const [destination, setDestination] = useState<PackageDestinationRequest>();
   const [guidesHost, setGuidesHost] = useState<HTMLDivElement | null>(null);
@@ -271,6 +273,17 @@ function PackageDialog({
     [error, setError] = useState(""),
     [loaded, setLoaded] = useState(false),
     [notice, setNotice] = useState("");
+  useLayoutEffect(() => {
+    if (busy || !canceledOperationFocus.current) return;
+    const { trigger } = canceledOperationFocus.current;
+    canceledOperationFocus.current = null;
+    const dialog = dialogRoot.current;
+    if (trigger && dialog?.contains(trigger) && !trigger.closest('[hidden]') && !trigger.matches(':disabled')) {
+      trigger.focus({ preventScroll: true });
+    } else {
+      dialog?.focus({ preventScroll: true });
+    }
+  }, [busy]);
   const [typedDirty, setTypedDirty] = useState(false);
   useEffect(() => { if (!typedDirty) setError(previous => previous === "Save or cancel the unfinished feedback before closing this package review." ? "" : previous); }, [typedDirty]);
   const nameLimitId = useId();
@@ -839,6 +852,7 @@ function PackageDialog({
   }
   async function run(action: () => Promise<void>) {
     if (busy) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const controller = new AbortController();
     operation.current = controller;
     setBusy(true);
@@ -860,7 +874,12 @@ function PackageDialog({
             : "The package operation failed.",
       );
     } finally {
-      if (active.current) setBusy(false);
+      if (active.current) {
+        if (controller.signal.aborted && document.activeElement === cancelOperationButton.current) {
+          canceledOperationFocus.current = { trigger };
+        }
+        setBusy(false);
+      }
     }
   }
   async function modify(members: PackageMember[], staged?: readonly import("@/lib/documentsDb").StoredAttachment[], didSave?: (next: ActionPackage) => void) {
@@ -1137,6 +1156,10 @@ function PackageDialog({
           {library ? <span className="text-sm">Packages</span> : <Button variant="ghost" size="sm" aria-label="Back to packages" disabled={busy} onClick={showLibrary}><ArrowLeft aria-hidden="true" className="size-4" />Packages</Button>}
           <Button variant="ghost" size="sm" className="ml-auto" onClick={close}>Close<X aria-hidden="true" className="size-4" /></Button>
         </div>
+        {busy && <div className="package-workspace-progress flex flex-wrap items-center gap-3 rounded-md border bg-background px-3 py-2 shadow-md">
+          <span role="status" className="text-sm">Preparing package content…</span>
+          <Button ref={cancelOperationButton} variant="outline" size="sm" onClick={() => operation.current?.abort()}>Cancel operation</Button>
+        </div>}
         <div className="package-workspace-layout" style={library || creating ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
           <aside hidden={library || creating} className="package-workspace-sidebar">
             <PackageWorkspaceNavigation active={workspaceSection} hasPackage={!!record && !library && !creating} disabled={busy || library || creating} onNavigate={navigate} />
@@ -1165,7 +1188,6 @@ function PackageDialog({
                   })}>Restore from Trash</Button>
                   <Button size="sm" variant="ghost" onClick={() => setImportedPackageInTrash(undefined)}>Dismiss</Button>
                 </div>}
-                {busy && <div className="flex items-center justify-between gap-4"><span role="status" className="text-sm">Preparing package content…</span><Button variant="outline" size="sm" onClick={() => operation.current?.abort()}>Cancel operation</Button></div>}
               </div>
               <div hidden={!library} className="package-workspace-page">
                 {pendingPackageEdits && <div role="status" className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-md bg-muted px-4 py-3 text-sm"><span>Finish your edits before opening another package.</span><Button variant="outline" size="sm" onClick={continueEditing}>Continue editing</Button></div>}
