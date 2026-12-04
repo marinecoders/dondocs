@@ -19,12 +19,8 @@ import { useDocumentStore } from '@/stores/documentStore';
 
 const ALL_LEVELS = ['unclassified', 'cui', 'confidential', 'secret', 'top_secret', 'top_secret_sci'];
 
-vi.mock('@/lib/domainClassification', () => ({
-  getDomainClassificationRestriction: () => ({ allowedLevels: ALL_LEVELS }),
-  getDomainRestrictionMessage: () => 'All levels permitted (test).',
-}));
-vi.mock('@/config/classification', () => ({
-  getClassificationConfig: () => Promise.resolve(null),
+vi.mock('@/hooks/useClassificationPolicy', () => ({
+  useClassificationPolicy: () => ({ status: 'ready', allowedLevels: ALL_LEVELS, message: 'All levels permitted (test).' }),
 }));
 
 function setLevel(level: string) {

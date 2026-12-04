@@ -11,6 +11,9 @@ import { Label } from '@/components/ui/label';
 import { useUIStore } from '@/stores/uiStore';
 import { getEditorSections } from '@/lib/editorSections';
 import { deriveOverallClassLevel } from '@/lib/overallClassification';
+import type { ClassificationLevel } from '@/lib/domainClassification';
+import { isPortionMarkingAllowed } from '@/lib/portionMarkings';
+import { useClassificationPolicy } from '@/hooks/useClassificationPolicy';
 import { unfilled } from '@/lib/requiredField';
 import { PUBLICATION_SECTIONS, publicationSection, type PublicationSection } from '@/data/techpub/sections';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -82,15 +85,16 @@ function setBlockKind(value: BlockKind): Partial<Paragraph> {
 }
 
 // Per-paragraph portion marks (official CNSI/ISOO palette; brighter variants in
-// dark mode). The gutter chip opens a menu to pick any marking directly — no
-// more clicking through the whole cycle to step back one level.
+// dark mode). The gutter chip opens a menu with the deployment's choices.
 const PORTION_MARKS: { value: PortionMarking; label: string; name: string; color: string }[] = [
   { value: 'U', label: '(U)', name: 'Unclassified', color: 'text-[#007A33] dark:text-[#3DBE6B]' },
   { value: 'CUI', label: '(CUI)', name: 'Controlled Unclassified', color: 'text-[#502B85] dark:text-[#9572D4]' },
   { value: 'C', label: '(C)', name: 'Confidential', color: 'text-[#0033A0] dark:text-[#5B7FD9]' },
   { value: 'S', label: '(S)', name: 'Secret', color: 'text-[#C8102E] dark:text-[#E74C5C]' },
-  { value: 'TS', label: '(TS)', name: 'Top Secret', color: 'text-[#FF8C00] dark:text-[#FFA940]' },
+  { value: 'TS', label: '(TS)', name: 'Top Secret', color: 'text-[#B45309] dark:text-[#FFA940]' },
 ];
+
+const UNMARKED = { label: 'Mark', name: 'Unmarked', color: 'text-muted-foreground' };
 
 function countWords(text: string): number {
   if (!text || !text.trim()) return 0;
@@ -111,6 +115,9 @@ interface BlockRowProps {
   label: string;
   autoFocus: boolean;
   showPortionMarking: boolean;
+  availablePortionMarks: readonly (typeof PORTION_MARKS)[number][];
+  allowedLevels: readonly ClassificationLevel[];
+  markingPolicyReady: boolean;
   showBlockKind: boolean;
   allowBusinessFigure: boolean;
   allowDictation: boolean;
@@ -140,6 +147,9 @@ const BlockRow = memo(function BlockRow({
   label,
   autoFocus,
   showPortionMarking,
+  availablePortionMarks,
+  allowedLevels,
+  markingPolicyReady,
   showBlockKind,
   allowBusinessFigure,
   allowDictation,
@@ -249,11 +259,15 @@ const BlockRow = memo(function BlockRow({
   // The table this paragraph carries, by the name the template gives it.
   const attachedTable = tableKey ? tableSpec(tableKey)?.name ?? tableKey : undefined;
 
-  // Fall back to rendering the raw stored value (never the (U) palette default),
-  // so a marking outside the palette is shown honestly rather than mislabeled.
-  const mark =
-    PORTION_MARKS.find((m) => m.value === (portionMarking ?? 'U')) ??
-    { value: portionMarking as PortionMarking, label: `(${portionMarking})`, name: String(portionMarking), color: PORTION_MARKS[1].color };
+  const mark = portionMarking
+    ? PORTION_MARKS.find(m => m.value === portionMarking) ??
+      { label: `(${portionMarking})`, name: portionMarking, color: PORTION_MARKS[1].color }
+    : UNMARKED;
+  const retainedMark = !!portionMarking && !availablePortionMarks.some(m => m.value === portionMarking);
+  const graphicMark = figure?.portionMarking;
+  const retainedGraphicMark = !!graphicMark && !availablePortionMarks.some(m => m.value === graphicMark);
+  const markUnavailable = markingPolicyReady && !!portionMarking && !isPortionMarkingAllowed(portionMarking, allowedLevels);
+  const graphicMarkUnavailable = markingPolicyReady && !!graphicMark && !isPortionMarkingAllowed(graphicMark, allowedLevels);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -355,13 +369,13 @@ const BlockRow = memo(function BlockRow({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          {showPortionMarking && (
+          {(showPortionMarking || portionMarking) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label={`Portion marking: ${mark.name}. Change`}
-                  title="Set portion marking"
+                  aria-label={`Portion marking: ${mark.name}.${markUnavailable ? ' Outside this deployment’s configured levels.' : ''} Change`}
+                  title={markUnavailable ? 'Marking unavailable on this deployment' : 'Set portion marking'}
                   className={cn(
                     'shrink-0 rounded-sm font-serif text-serif-body font-semibold outline-none transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
                     mark.color
@@ -372,10 +386,18 @@ const BlockRow = memo(function BlockRow({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-48">
                 <DropdownMenuRadioGroup
-                  value={portionMarking ?? 'U'}
-                  onValueChange={(v) => updateParagraph(index, { portionMarking: v as PortionMarking })}
+                  value={portionMarking ?? ''}
+                  onValueChange={(value) => {
+                    if (value === '' || availablePortionMarks.some(m => m.value === value)) {
+                      updateParagraph(index, { portionMarking: value ? value as PortionMarking : undefined });
+                    }
+                  }}
                 >
-                  {PORTION_MARKS.map((m) => (
+                  <DropdownMenuRadioItem value="">Unmarked</DropdownMenuRadioItem>
+                  {retainedMark && <DropdownMenuRadioItem value={portionMarking} disabled>
+                    {mark.label}{markUnavailable ? ' · Unavailable on this deployment' : ''}
+                  </DropdownMenuRadioItem>}
+                  {availablePortionMarks.map((m) => (
                     <DropdownMenuRadioItem key={m.value} value={m.value} className="gap-2">
                       <span className={cn('w-12 shrink-0 font-serif font-semibold', m.color)}>{m.label}</span>
                       <span className="text-muted-foreground">{m.name}</span>
@@ -436,10 +458,19 @@ const BlockRow = memo(function BlockRow({
                 <span className="truncate">{figure.name ?? 'No image yet'}</span>
                 <label className="flex items-center gap-1">
                   Graphic marking
-                  <select aria-label="Graphic portion marking" value={figure.portionMarking ?? ''}
-                    onChange={(e) => updateParagraph(index, { figure: { ...figure, portionMarking: (e.target.value || undefined) as PortionMarking | undefined } })}>
+                  <select aria-label="Graphic portion marking" value={graphicMark ?? ''}
+                    aria-invalid={graphicMarkUnavailable || undefined}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (value === '' || availablePortionMarks.some(m => m.value === value)) {
+                        updateParagraph(index, { figure: { ...figure, portionMarking: value ? value as PortionMarking : undefined } });
+                      }
+                    }}>
                     <option value="">Same as caption</option>
-                    {PORTION_MARKS.map((mark) => <option key={mark.value} value={mark.value}>{mark.label}</option>)}
+                    {retainedGraphicMark && <option value={graphicMark} disabled>
+                      ({graphicMark}){graphicMarkUnavailable ? ' · Unavailable on this deployment' : ''}
+                    </option>}
+                    {availablePortionMarks.map((mark) => <option key={mark.value} value={mark.value}>{mark.label}</option>)}
                   </select>
                 </label>
                 {figureError && <span role="alert" className="text-destructive">{figureError}</span>}
@@ -634,6 +665,8 @@ export function BlockParagraphsEditor() {
   );
 
   const showPortionMarking = !!classLevel && classLevel !== 'unclassified';
+  const { allowedLevels, status: policyStatus } = useClassificationPolicy();
+  const availablePortionMarks = useMemo(() => PORTION_MARKS.filter(mark => isPortionMarkingAllowed(mark.value, allowedLevels)), [allowedLevels]);
   const allowDictation = useMemo(() => documentCategory === 'correspondence'
     && !['i_type', 'technical_volume', 'tm_ietm_front_matter', 'sl3', 'sl4'].includes(docType)
     && deriveOverallClassLevel(classLevel, paragraphs) === 'unclassified', [documentCategory, docType, classLevel, paragraphs]);
@@ -715,6 +748,9 @@ export function BlockParagraphsEditor() {
               label={disableNumbered ? '' : labels[i]}
               autoFocus={focusIndex === i}
               showPortionMarking={showPortionMarking}
+              availablePortionMarks={availablePortionMarks}
+              allowedLevels={allowedLevels}
+              markingPolicyReady={policyStatus === 'ready'}
               showBlockKind={showBlockKind}
               allowBusinessFigure={allowBusinessFigure}
             allowDictation={allowDictation}

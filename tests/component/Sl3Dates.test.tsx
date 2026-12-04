@@ -7,9 +7,8 @@ import { Sl3InventorySection } from '@/components/editor/Sl3Sections';
 import { useDocumentStore } from '@/stores/documentStore';
 import { sl3Fixture } from '../_helpers/sl3Fixture';
 
-vi.mock('@/config/classification', () => ({
-  getClassificationConfig: async () => null,
-  getClassificationConfigSync: () => null,
+vi.mock('@/hooks/useClassificationPolicy', () => ({
+  useClassificationPolicy: () => ({ status: 'ready', allowedLevels: ['unclassified'], message: 'Unclassified deployment.' }),
 }));
 
 beforeEach(() => {

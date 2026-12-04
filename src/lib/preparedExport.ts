@@ -18,6 +18,7 @@ import { mapCapturedText } from './documentFields';
 import { buildNavmc11811DefaultValues, replacePlaceholders, type PlaceholderValues } from './placeholders';
 import { assertExportDeploymentPolicy, type ExportDeploymentPolicy, type PolicyResolution } from './exportDeploymentPolicy';
 import { classificationRank, deriveOverallClassLevel } from './overallClassification';
+import { disallowedPortionMarkings } from './portionMarkings';
 import { classificationBannerLevel, detectClassification } from './detectClassification';
 import { publicationMarking } from './publicationMarking';
 import { publicationExportErrors } from './publicationPreflight';
@@ -234,6 +235,14 @@ export function prepareExport(input: {
         return error('The SECNAV directives system excludes Top Secret material.');
       }
       if (!input.policy.policy.allowedLevels.includes(effectiveLevel)) return error(`The prepared ${effectiveLevel.replaceAll('_', ' ').toUpperCase()} marking is outside this deployment's configured levels.`);
+      const declaredLevel = level === 'custom' ? selectedLevel : original.document.formData.classLevel || 'unclassified';
+      if (!input.policy.policy.allowedLevels.includes(declaredLevel as ClassificationLevel)) {
+        return error(`The selected ${declaredLevel.replaceAll('_', ' ').toUpperCase()} document marking is outside this deployment's configured levels.`);
+      }
+      const disallowedPortions = disallowedPortionMarkings(portions, input.policy.policy.allowedLevels);
+      if (disallowedPortions.length) {
+        return error(`Portion markings outside this deployment's configured levels: ${disallowedPortions.map(marking => `(${marking})`).join(', ')}.`);
+      }
       signingIssue = classifiedLetterSerialIssue(snapshot.docType, snapshot.formData, effectiveLevel);
       if (signingIssue) {
         notices.push(`${signingIssue} Until then, export this correspondence as a draft.`);

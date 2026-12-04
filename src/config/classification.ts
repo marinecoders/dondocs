@@ -33,21 +33,37 @@ export function getClassificationConfigSync(): Partial<ClassificationConfig> | n
 
 let runtime: RuntimePolicyState = { status: 'not-loaded' };
 let loading: Promise<void> | undefined;
+const runtimeListeners = new Set<() => void>();
+
+export function getRuntimeDeploymentPolicyState(): RuntimePolicyState {
+  return runtime;
+}
+
+export function subscribeToDeploymentPolicy(listener: () => void): () => void {
+  runtimeListeners.add(listener);
+  return () => { runtimeListeners.delete(listener); };
+}
+
+function setRuntimePolicy(state: RuntimePolicyState) {
+  runtime = state;
+  runtimeListeners.forEach(listener => listener());
+}
+
 async function loadRuntimePolicy(retry: boolean): Promise<void> {
   if (loading) return loading;
   if (!retry && runtime.status !== 'not-loaded') return;
-  runtime = { status: 'loading' };
+  setRuntimePolicy({ status: 'loading' });
   loading = (async () => {
     try {
       const releaseQuery = __RELEASE_ID__ ? `&appRelease=${encodeURIComponent(__RELEASE_ID__)}` : '';
       const response = await fetch(`/classification.config.json?deployment-policy=runtime${releaseQuery}`, { cache: 'no-cache' });
-      if (response.status === 404) runtime = { status: 'absent' };
-      else if (!response.ok) runtime = { status: 'failed' };
+      if (response.status === 404) setRuntimePolicy({ status: 'absent' });
+      else if (!response.ok) setRuntimePolicy({ status: 'failed' });
       else {
         const config: unknown = await response.json();
-        runtime = config === null ? { status: 'absent' } : { status: 'loaded', config };
+        setRuntimePolicy(config === null ? { status: 'absent' } : { status: 'loaded', config });
       }
-    } catch { runtime = { status: 'failed' }; }
+    } catch { setRuntimePolicy({ status: 'failed' }); }
   })();
   try { await loading; } finally { loading = undefined; }
 }

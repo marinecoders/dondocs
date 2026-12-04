@@ -1,5 +1,6 @@
 import type { Paragraph, PortionMarking } from '@/types/document';
-import { paragraphPortionMarkings } from './portionMarkings';
+import { paragraphPortionMarkings, portionClassificationLevel } from './portionMarkings';
+import { classificationRank } from './overallClassification';
 
 /**
  * Consistency checks between a document's overall classification (the banner)
@@ -19,33 +20,10 @@ export interface ClassificationFinding {
   message: string;
 }
 
-// Overall banner level → rank. 'custom' is the unaccredited, unclassified-only
-// path, so it ranks with unclassified; an unknown value is treated the same.
-const BANNER_RANK: Record<string, number> = {
-  unclassified: 0,
-  custom: 0,
-  cui: 1,
-  confidential: 2,
-  secret: 3,
-  top_secret: 4,
-  top_secret_sci: 5,
-};
-
-// Portion marking → rank. FOUO is legacy CUI, so it ranks with CUI. There is no
-// portion abbreviation for the SCI control system, so TS is the ceiling here.
-const PORTION_RANK: Record<PortionMarking, number> = {
-  U: 0,
-  CUI: 1,
-  FOUO: 1,
-  C: 2,
-  S: 3,
-  TS: 4,
-};
-
 const RANK_LABEL = ['UNCLASSIFIED', 'CUI', 'CONFIDENTIAL', 'SECRET', 'TOP SECRET', 'TOP SECRET//SCI'];
 
 function bannerRank(classLevel: string): number {
-  return BANNER_RANK[classLevel] ?? 0;
+  return classificationRank(classLevel) ?? 0;
 }
 
 function bannerLabel(classLevel: string): string {
@@ -56,8 +34,9 @@ function bannerLabel(classLevel: string): string {
 function highestPortion(marked: PortionMarking[]): { marking: PortionMarking; rank: number } | null {
   let best: { marking: PortionMarking; rank: number } | null = null;
   for (const m of marked) {
-    const rank = PORTION_RANK[m];
-    if (!best || rank > best.rank) best = { marking: m, rank };
+    const level = portionClassificationLevel(m);
+    const rank = level && classificationRank(level);
+    if (rank !== undefined && (!best || rank > best.rank)) best = { marking: m, rank };
   }
   return best;
 }
