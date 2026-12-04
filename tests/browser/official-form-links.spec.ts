@@ -84,7 +84,10 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await accused.fill('Local spelling');
   await expect(editor.getByText(/Shared values: Marine name/)).toBeVisible();
   await editor.getByRole('button', { name: 'Open shared package details' }).click();
-  await details.getByRole('button', { name: 'Edit details' }).click();
+  await expect(editor).toBeHidden();
+  await expect(details).toBeFocused();
+  await details.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await expect(name).toBeEditable();
   await name.fill('De La Cruz, Ana Maria');
   await review.click();
   const conflict = punishmentBook.filter({ hasText: 'Local spelling' });

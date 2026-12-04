@@ -47,7 +47,7 @@ type Props = Pick<ComponentProps<typeof PackageDocumentPreview>, 'ports' | 'expo
   reviewIssue?: boolean;
   onFinishFinding?(advance: boolean): Promise<void>;
   returnToSigner?: boolean;
-  onSharedDetails(): void;
+  onSharedDetails(): () => boolean;
   onSign?(field?: string): void | Promise<void>;
   navigationError?: string;
 };
@@ -69,6 +69,7 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
   const [sectionId, setSection] = useState(() => correction?.kind === 'edit' && correction.sectionId || readFormLocation(position));
   const [expanded, setExpanded] = useState(() => (readFormLocation(position + '/sections') || (defaultLayout === 'scroll' ? 'marine,content,signatures' : 'marine')).split(','));
   const focusRequest = useRef(correction);
+  const focusAfterClose = useRef<(() => boolean) | undefined>(undefined);
   useEffect(() => {
     if (!editor.ready || focusRequest.current?.kind !== 'edit') return;
     const { fieldKey, sectionId } = focusRequest.current;
@@ -101,7 +102,10 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
   const navigation = { revision, names, memberId: member.id, disabled: leaving,
     onSelect: (id: string) => void navigate(() => onNavigate(id)) };
   return <Dialog open onOpenChange={open => { if (!open) void navigate(() => onFinishFinding ? onFinishFinding(false) : onNavigate()); }}>
-    <DialogContent onKeyDown={event => handlePackageSaveShortcut(event, save)} fullscreen showCloseButton={false} aria-labelledby={titleId} className="flex flex-col gap-0">
+    <DialogContent onCloseAutoFocus={event => {
+      // The parent panel can receive focus once this modal releases it.
+      if (focusAfterClose.current?.()) event.preventDefault();
+    }} onKeyDown={event => handlePackageSaveShortcut(event, save)} fullscreen showCloseButton={false} aria-labelledby={titleId} className="flex flex-col gap-0">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
         <Button size="sm" variant="ghost" disabled={leaving} onClick={() => void navigate(() => onFinishFinding ? onFinishFinding(false) : onNavigate())}><ArrowLeft />{returnToSigner ? 'Back to signing' : onFinishFinding ? (reviewIssue ? 'Back to Review' : 'Back to Delivery') : 'Back to package'}</Button>
         <div className="min-w-0 max-w-full">
@@ -132,7 +136,7 @@ export default function PackageFormEditor({ record, member, onFieldReview, onSav
             <div className="text-sm">
               {sharedLabels.length > 0 && <p className="text-muted-foreground">Shared values: {sharedLabels.join(' · ')}</p>}
               <Button size="sm" variant="link" className="h-auto px-0" disabled={leaving}
-                onClick={() => void navigate(onSharedDetails)}>Open shared package details</Button>
+                onClick={() => void navigate(() => { focusAfterClose.current = onSharedDetails(); })}>Open shared package details</Button>
             </div>
             <fieldset onFocusCapture={event => setRegions(packageFieldRegions(event.target, definition, values))}
               onChangeCapture={event => {

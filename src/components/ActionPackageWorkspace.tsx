@@ -1153,7 +1153,7 @@ function PackageDialog({
             onSharedDetails={() => {
               openMemberEditor();
               navigate('overview');
-              requestAnimationFrame(() => focusPackageDestination(dialogRoot.current, 'data-package-panel', 'information'));
+              return () => focusPackageDestination(dialogRoot.current, 'data-package-panel', 'information');
             }}
             onNavigate={openMemberEditor} />
         </Suspense>}
