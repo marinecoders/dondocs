@@ -163,7 +163,7 @@ describe('captured package update plans', () => {
     const connected = await applyPreparedPackageUpdate(await prepare(record, 'Updated subject', { link_0: 'reconnect' }), policy, true);
     expect(connected.record.revisions.at(-1)?.bindings!.items[0].mode).toBe('linked');
     const detached = await preparePackageUpdate(connected.record, undefined, undefined, {}, policy);
-    expect(detached.changes[0].state).toBe('detach');
+    expect(detached.changes[0]).toMatchObject({ state: 'detach', label: 'Subject' });
     const result = await applyPreparedPackageUpdate(detached, policy, true);
     expect(getPackageRevision(result.record).members).toEqual(getPackageRevision(connected.record).members);
     expect(getPackageRevision(result.record).information).toBeUndefined();

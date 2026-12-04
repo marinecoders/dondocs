@@ -134,7 +134,11 @@ it('links an explicit field, previews the exact change, requires a fresh review 
   await user.click(screen.getByRole('button', { name: 'Link value 1' }));
   await user.click(screen.getByRole('button', { name: 'Preview package changes' }));
   const preview = await screen.findByRole('region', { name: 'Package changes preview' });
-  expect(preview).toHaveTextContent('Current: ORIGINAL SUBJECT'); expect(preview).toHaveTextContent('Package value: SHARED SUBJECT');
+  const documents = within(preview).getByRole('region', { name: 'Document changes' });
+  expect(within(documents).getAllByRole('heading', { name: 'Document 1' })).toHaveLength(1);
+  expect(documents).toHaveTextContent('Current: ORIGINAL SUBJECT');
+  expect(documents).toHaveTextContent('Package value: SHARED SUBJECT');
+  expect(within(preview).queryByRole('button', { name: 'Show unchanged items' })).toBeNull();
   await user.click(screen.getByRole('checkbox', { name: /^I reviewed the package values/ }));
   await user.type(screen.getByLabelText('Value 1'), ' REVISED');
   expect(screen.queryByRole('button', { name: 'Apply package changes' })).toBeNull();
