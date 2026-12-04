@@ -126,7 +126,7 @@ for (const theme of ['light', 'dark', 'classic'] as const) {
       await blocks.nth(index).getByPlaceholder('Heading', { exact: true }).fill(heading);
     }
     for (const index of [0, 1, 2, 3]) {
-      await blocks.nth(index).getByRole('button', { name: 'Portion marking: Unclassified. Change', exact: true }).click();
+      await blocks.nth(index).getByRole('button', { name: /Portion marking: (?:Unmarked|Unclassified)\. Change/ }).click();
       await page.getByRole('menuitemradio', { name: '(U) Unclassified', exact: true }).click();
     }
     await page.getByLabel('Graphic portion marking', { exact: true }).selectOption('CUI');

@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.438]
+
+### Fixed
+
+- Apply deployment classification settings to paragraph, graphic, and publication portion markings. Keep stored markings visible for review and flag disallowed portions before export.
+
 ## [1.3.437]
 
 ### Fixed

@@ -13,8 +13,8 @@
  * so a custom document keeps its custom banner unchanged.
  */
 import type { ClassificationLevel } from '@/lib/domainClassification';
-import type { Paragraph, PortionMarking } from '@/types/document';
-import { paragraphPortionMarkings } from './portionMarkings';
+import type { Paragraph } from '@/types/document';
+import { paragraphPortionMarkings, portionClassificationLevel } from './portionMarkings';
 
 const LEVEL_RANK: Record<string, number> = {
   unclassified: 0,
@@ -29,17 +29,6 @@ export const CLASSIFICATION_LEVELS: readonly ClassificationLevel[] = Object.free
 export function classificationRank(level: string): number | undefined {
   return Object.hasOwn(LEVEL_RANK, level) ? LEVEL_RANK[level] : undefined;
 }
-
-/** Portion mark → the document-level classification it implies.
- *  FOUO maps to CUI (FOUO was retired into the CUI program, DoDI 5200.48). */
-const PORTION_TO_LEVEL: Record<PortionMarking, ClassificationLevel> = {
-  U: 'unclassified',
-  CUI: 'cui',
-  FOUO: 'cui',
-  C: 'confidential',
-  S: 'secret',
-  TS: 'top_secret',
-};
 
 /**
  * Returns the higher of the document-level classification and the highest
@@ -57,10 +46,10 @@ export function deriveOverallClassLevel(
   let maxLevel = docLevel;
   for (const para of paragraphs) {
     for (const mark of paragraphPortionMarkings(para)) {
-      if (!mark) continue;
-      const level = PORTION_TO_LEVEL[mark];
-      const rank = level ? LEVEL_RANK[level] : undefined;
-      if (rank !== undefined && rank > maxRank) {
+      const level = portionClassificationLevel(mark);
+      if (!level) continue;
+      const rank = LEVEL_RANK[level];
+      if (rank > maxRank) {
         maxRank = rank;
         maxLevel = level;
       }

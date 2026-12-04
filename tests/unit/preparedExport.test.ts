@@ -106,6 +106,20 @@ it('carries custom banner text into assembly and rejects disallowed effective ma
   const restricted = resolveExportDeploymentPolicy({ hostname: 'example.test', environment: null, runtime: { status: 'absent' } });
   expect(prepareExport({ ...request(snapshot({ paragraphs: [{ text: 'Body', level: 0, portionMarking: 'S' }] })), policy: restricted })).toMatchObject({ status: 'error', issues: [expect.stringContaining('SECRET')] });
 });
+it('rejects each portion outside a sparse allowlist even when the banner is allowed', () => {
+  const restricted = resolveExportDeploymentPolicy({ hostname: 'example.test', environment: {
+    maxLevel: 'secret', allowedLevels: ['unclassified', 'secret'],
+  }, runtime: { status: 'absent' } });
+  const result = prepareExport({ ...request(snapshot({
+    formData: { classLevel: 'secret', officeCode: 'QA', serial: 'S20' },
+    paragraphs: [
+      { text: 'Structured confidential portion', level: 0, portionMarking: 'C' },
+      { text: '(CUI) Imported portion', level: 0 },
+      { text: 'Graphic caption', level: 0, figure: { placement: 'body', portionMarking: 'FOUO' } },
+    ],
+  })), policy: restricted });
+  expect(result).toMatchObject({ status: 'error', issues: [expect.stringMatching(/\(C\), \(CUI\), \(FOUO\)/)] });
+});
 it('does not issue a job while policy is unresolved or invalid', () => {
   expect(prepareExport({ ...request(), policy: { status: 'not-ready', message: 'Loading policy' } })).toEqual({ status: 'not-ready', issues: ['Loading policy'] });
   expect(prepareExport({ ...request(), policy: { status: 'error', message: 'Bad policy' } })).toEqual({ status: 'error', issues: ['Bad policy'] });
