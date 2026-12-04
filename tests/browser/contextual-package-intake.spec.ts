@@ -183,7 +183,8 @@ for (const theme of ['light', 'dark', 'classic']) test.describe(theme, () => {
     await decision.selectOption('keep');
     await panel.getByRole('button', { name: /^(Review changes|Review document updates)$/ }).click();
     await expect(panel).toHaveAttribute('aria-busy', 'false');
-    await panel.getByRole('button', { name: 'Field options', exact: true }).click();
+    const fieldOptions = panel.getByRole('button', { name: 'Field options', exact: true });
+    if (await fieldOptions.isVisible()) await fieldOptions.click();
     await panel.getByRole('combobox', { name: /^Field decision.*In-person location/ }).selectOption('keep-local');
     await panel.getByRole('combobox', { name: /^Field decision.*In-person participation.*Attendance/ }).selectOption('keep-local');
     await apply(panel);

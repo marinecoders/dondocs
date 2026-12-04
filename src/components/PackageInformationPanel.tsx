@@ -6,6 +6,7 @@ import { OfficialFormLinks } from './OfficialFormLinks';
 import { linkOfficialFormDetail } from '@/lib/officialFormFieldLinks';
 import { Button } from './ui/button';
 import { PackageChangeImpactSummary } from './PackageChangeImpactSummary';
+import { PackageProposedDocuments } from './PackageProposedDocuments';
 import { getExportDeploymentPolicy, getExportDeploymentPolicySync } from '@/config/classification';
 import { newPackageId, type ActionPackage, type PackageRevision } from '@/lib/actionPackages';
 import { packageFactSchema, packageFactSourceSchema, packageParticipantSchema, packageInformationSchema, type PackageFact, type PackageFactSource, type PackageInformation, type PackageParticipant } from '@/lib/packageInformation';
@@ -448,17 +449,22 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
       <h4 className="font-medium">Review package changes</h4>
       <p className="break-all text-xs text-muted-foreground">Based on saved revision {preview.revisionId}. Previous revisions and source documents are preserved.</p>
       {!fresh && <p role="status" className="text-sm">Decisions changed. Preview again before applying.</p>}
-      {preview.impact && <PackageChangeImpactSummary impact={preview.impact} disabled={locked} compact={workspace} />}
+      {preview.impact && <PackageChangeImpactSummary impact={preview.impact} disabled={locked} proposed />}
       {!preview.impact && !preview.ready && <p className="text-xs text-muted-foreground">Resolve the field decisions and preview again to see complete package impact.</p>}
-      {preview.changes.length === 0 && <p className="text-sm">Package information changes only; no linked document fields change.</p>}
-      {preview.changes.map(change => <article key={change.bindingId} className="min-w-0 space-y-2 border-t pt-2 text-sm">
-        <p className="break-words font-medium">{memberLabel(change.memberId)} · {change.label}</p>
-        <p>{change.state} · {change.message}</p>
-        {change.state !== 'signed-original' && <div className="grid min-w-0 gap-2 sm:grid-cols-2"><p className="whitespace-pre-wrap break-words">Current: {displayValue(change.before)}</p><p className="whitespace-pre-wrap break-words">Package value: {displayValue(change.after)}</p></div>}
+      {preview.ready && preview.changed && preview.impact && !preview.impact.limited && !preview.impact.summary.changedMembers && !preview.impact.summary.movedMembers &&
+        <p className="text-sm">Only the package information changes.</p>}
+      <PackageProposedDocuments impact={preview.impact} fields={preview.changes} fieldChoices={choices} disabled={locked}
+        memberLabel={memberLabel} renderField={change => <div key={change.bindingId} className="min-w-0 space-y-2 border-t pt-2 text-sm">
+        <p className="break-words font-medium">{change.label}</p>
+        {change.state !== 'update' && <p>{change.message}</p>}
+        {(change.state === 'update' || change.state === 'conflict' || change.state === 'override') && <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+          <p className="whitespace-pre-wrap break-words rounded-sm bg-muted px-2 py-1">Current: {displayValue(change.before)}</p>
+          <p className="whitespace-pre-wrap break-words rounded-sm bg-muted px-2 py-1">Package value: {displayValue(change.after)}</p>
+        </div>}
         {change.state !== 'detach' && <label className="block">Decision<select aria-label={`Preview decision ${change.bindingId}`} className={inputClass} disabled={locked} value={choices[change.bindingId] ?? ''} onChange={event => decision(change.bindingId, event.target.value)}>
           <option value="">Keep planned behavior</option>{change.state !== 'unavailable' && change.state !== 'signed-original' && <><option value="apply-package">Apply package value</option><option value="keep-local">Keep document value as a local override</option><option value="reconnect">Reconnect and apply package value</option></>}<option value="detach">Detach and preserve document value</option>
         </select></label>}
-      </article>)}
+      </div>} />
       {preview.issues.map((issue, index) => <p key={index} className="break-words text-sm text-destructive">{issue}</p>)}
       <div className="space-y-2 text-xs" aria-label="Package privacy and deployment review">
         {preview.reviews.map((review, index) => <div key={index} className="space-y-1">
@@ -468,7 +474,7 @@ export function PackageInformationPanel({ record, revision, disabled, busy, run,
           {review.markingReview && <p>Review the classification markings before applying.</p>}
         </div>)}
       </div>
-      {!preview.changed && <p className="text-sm">No saved changes are needed.</p>}
+      {preview.ready && !preview.changed && <p className="text-sm">No saved changes are needed.</p>}
       {!workspace && <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={locked || !fresh || !preview.ready || !preview.changed} checked={reviewed} onChange={event => setReviewed(event.target.checked)} />I reviewed the package values, linked field changes, local decisions and privacy findings.</label>}
       <Button disabled={locked || !fresh || !preview.ready || !preview.changed || !workspace && !reviewed} onClick={() => void perform(async current => {
         const policy = await getExportDeploymentPolicy();

@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.438]
+
+### Fixed
+
+- Group proposed package changes by document and show only changes and findings that require review.
+
 ## [1.3.437]
 
 ### Fixed
