@@ -90,7 +90,11 @@ it.each([true, false])('opens only the requested field on a partially signed PDF
   render(<OfficialFormSigning record={record} initialField={name} onSave={vi.fn()} beforeSign={async () => { throw issue; }} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Fill notice date' }));
   if (editable) {
-    expect(await screen.findByRole('textbox', { name: 'Notice date' })).toHaveFocus();
+    const date = await screen.findByRole('textbox', { name: 'Notice date' });
+    await waitFor(() => {
+      expect(date).toBeEnabled();
+      expect(date).toHaveFocus();
+    });
     expect(screen.getByRole('combobox', { name: 'Field' })).toHaveValue('date');
   } else {
     expect(await screen.findByRole('alert')).toHaveTextContent('cannot be edited');
