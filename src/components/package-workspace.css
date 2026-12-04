@@ -31,6 +31,13 @@
 .package-workspace-content { max-width: 1440px; margin: 0 auto; }
 .package-workspace-feedback { position: sticky; top: -30px; z-index: 10; background: var(--background); }
 .package-workspace-feedback:not(:empty) { padding: 12px 0; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+.package-workspace-progress {
+  position: absolute;
+  inset-inline-end: 1rem;
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+  max-width: calc(100% - 2rem);
+  z-index: 20;
+}
 .package-workspace-page { min-width: 0; }
 .package-workspace-page > section[data-package-panel], .package-workspace-page > section[aria-label="Action intake"] { border: 0; padding: 0; background: transparent; border-radius: 0; }
 .package-workspace-member { min-width: 0; }
