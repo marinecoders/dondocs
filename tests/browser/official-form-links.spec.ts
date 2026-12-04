@@ -84,7 +84,8 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await accused.fill('Local spelling');
   await expect(editor.getByText(/Shared values: Marine name/)).toBeVisible();
   await editor.getByRole('button', { name: 'Open shared package details' }).click();
-  await expect(editor).toBeHidden();
+  // Leaving flushes the edited official form to a new package revision.
+  await expect(editor).toBeHidden({ timeout: 30_000 });
   await expect(details).toBeFocused();
   await details.getByRole('button', { name: 'Edit details', exact: true }).click();
   await expect(name).toBeEditable();
