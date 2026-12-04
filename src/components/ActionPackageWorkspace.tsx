@@ -1138,11 +1138,11 @@ function PackageDialog({
           <aside hidden={library || creating} className="package-workspace-sidebar">
             <PackageWorkspaceNavigation active={workspaceSection} hasPackage={!!record && !library && !creating} disabled={busy || library || creating} onNavigate={navigate} />
             {reviewingIssue && !library && workspaceSection !== 'review' && <div className="flex flex-wrap gap-1">
-              <Button variant="ghost" size="sm" disabled={busy || pendingPackageEdits} onClick={() => returnToReview(false)}>Back to Review</Button>
+              <Button variant="ghost" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5" disabled={busy || pendingPackageEdits} onClick={() => returnToReview(false)}>Back to Review</Button>
               <Button variant="outline" size="sm" disabled={busy || pendingPackageEdits} onClick={() => returnToReview(true)}>Next issue</Button>
             </div>}
             {!reviewingIssue && record && !library && deliveryReturnPackage === record.id && workspaceSection !== 'delivery' &&
-              <Button variant="ghost" size="sm" disabled={busy || pendingPackageEdits} onClick={() => navigate('delivery')}>Return to delivery</Button>}
+              <Button variant="ghost" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5" disabled={busy || pendingPackageEdits} onClick={() => navigate('delivery')}>Return to delivery</Button>}
             {record && !library && <Button variant="ghost" className="package-workspace-history" onClick={() => setHistoryOpen(true)}>Version history</Button>}
           </aside>
           <div ref={mainScroll} className="package-workspace-main">
