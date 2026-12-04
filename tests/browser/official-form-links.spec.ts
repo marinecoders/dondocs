@@ -63,8 +63,11 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await openPackageWorkspace(page);
   await choosePackage(workspace, 'Identity sharing');
   await packageSection(workspace, 'Documents');
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Identity sharing', exact: true });
+  const editForm = workspace.getByRole('button', { name: 'Edit form', exact: true });
+  await expect(editForm).toBeEnabled();
+  await editForm.press('Enter');
+  await expect(editor).toBeVisible();
   const picker = editor.getByRole('combobox', { name: 'Package document' });
   await picker.selectOption({ label: '1. Page 11' });
   await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('De La Cruz');
@@ -92,7 +95,9 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   await apply.click();
   await expect(details.getByText('Package changes saved as a new revision.')).toBeVisible();
   await packageSection(workspace, 'Documents');
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
+  await expect(editForm).toBeEnabled();
+  await editForm.press('Enter');
+  await expect(editor).toBeVisible();
   await picker.selectOption({ label: '2. Unit Punishment Book · Copy 1' });
   await expect(accused).toHaveValue('Local spelling');
   await picker.selectOption({ label: '1. Page 11' });
