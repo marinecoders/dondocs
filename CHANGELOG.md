@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.448]
+
+### Fixed
+
+- Print the DoW and black-and-white letterhead seals at a full 1 inch, 0.5 inch from the top and left edges, in PDF and Word.
+
 ## [1.3.447]
 
 ### Fixed
