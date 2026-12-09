@@ -442,7 +442,7 @@ function buildLetterhead(data: Partial<DocumentData>, config: DocTypeConfig, doc
   const sealColIn = (LAYOUT.letterhead.sealCol * TEXT_WIDTH_IN).toFixed(2);
   return `\\noindent
 \\begin{tabularx}{\\textwidth}{@{}p{${sealColIn}in}@{}X@{}p{${sealColIn}in}@{}}
-\\includegraphics[width=1.09in]{${sealFile}} & ${centerContent} & \\\\
+\\includegraphics[width=1in]{${sealFile}} & ${centerContent} & \\\\
 \\end{tabularx}
 
 ${trailingSpace ? '\\vspace{12pt}' : ''}

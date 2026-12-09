@@ -491,7 +491,7 @@ export async function postProcessDocx(
   // US Letter = 12240 × 15840 twips (8.5in × 11in)
   // Top margin depends on whether the document has a letterhead with seal:
   //   - WITH seal: 720 twips (0.5in) per SECNAV App C ¶1b — seal is 0.5in from top edge.
-  //     The letterhead table (~1.09in tall) pushes content past the 1.0in mark naturally.
+  //     The letterhead table (1in tall) pushes content past the 1.0in mark naturally.
   //   - WITHOUT seal: 1440 twips (1.0in) standard margin per SECNAV Ch 7 ¶1.
   // Side/bottom margins = 1440 twips (1in) in all cases.
   const topMargin = stock.small ? 1440 : hasLetterheadSeal || letterheadMode === 'title-only' || letterheadMode === 'preprinted' ? 720 : 1440;
@@ -530,30 +530,6 @@ export async function postProcessDocx(
   const colorHex = getLetterheadColorHex(letterheadColor);
   debug.log('DOCX', `Step 6: Applying letterhead styling (color=#${colorHex})`);
   if (letterheadMode !== 'preprinted' && letterheadMode !== 'plain') xml = applyLetterheadStyling(xml, colorHex, 0, dlaLetterhead);
-
-  // --- 6+. Fix seal image dimensions ---
-  // The DoW/DoD seal PNGs have transparent padding (~8%) around the artwork.
-  // At width=1in the visible seal is only ~0.92in. Compensate by scaling to
-  // 1.09in (= 1.0 / 0.919) so the printed artwork measures ~1.0in per SECNAV
-  // App C ¶1b "1-inch diameter DoD seal". The flat-generator already sets
-  // \includegraphics[width=1.09in] but pandoc converts this to EMU using the
-  // image's native DPI, which may not produce the correct output size.
-  // Force the DOCX extent to exactly 1.09in = 996696 EMU.
-  if (!dlaLetterhead) {
-    const SEAL_EMU = Math.round(1.09 * 914400); // 996696
-    const old914 = xml.match(/<wp:extent cx="914400"/);
-    if (old914) {
-      xml = xml.replace(
-        /<wp:extent cx="914400" cy="914400"\/>/g,
-        `<wp:extent cx="${SEAL_EMU}" cy="${SEAL_EMU}"/>`
-      );
-      xml = xml.replace(
-        /<a:ext cx="914400" cy="914400"\/>/g,
-        `<a:ext cx="${SEAL_EMU}" cy="${SEAL_EMU}"/>`
-      );
-      debug.verbose('DOCX', `Seal image scaled: 914400 → ${SEAL_EMU} EMU (1.0in → 1.09in)`);
-    }
-  }
 
   // NOTE: 2-column table widths (SSIC, address, signature, dual-sig) are
   // handled by the Lua filter (dondocs.lua Pass 2) which classifies tables

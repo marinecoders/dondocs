@@ -254,7 +254,7 @@ export function perfectLetterheadCentering(xml: string, textWidthTwips: number, 
   // Note: No vertical spacer paragraph is needed after the letterhead table.
   // The page top margin is reduced to 720 twips (0.5in) so the seal starts at
   // 0.5in from the top edge per SECNAV App C ¶1b. The letterhead table itself
-  // is ~1.09in tall (driven by the seal image), which already places the content
+  // is 1in tall (driven by the seal image), which already places the content
   // past the 1.0in mark. The flat-generator emits \vspace{1\baselineskip} after
   // the letterhead, which pandoc converts to a spacing paragraph (~240 twips),
   // providing exactly 1 line of space before the SSIC block.
