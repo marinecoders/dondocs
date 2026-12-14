@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.453]
+
+### Fixed
+
+- Wrap form names in the picker and remove duplicate titles from catalog entries.
+
 ## [1.3.452]
 
 ### Fixed

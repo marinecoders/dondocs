@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { fuzzyMatch } from '@/lib/fuzzyMatch';
-import { useFormCatalog } from '@/services/formCatalog';
+import { splitFormName, useFormCatalog } from '@/services/formCatalog';
 import { useFormStore } from '@/stores/formStore';
 import type { FormType } from '@/types/document';
 
@@ -45,7 +45,7 @@ function FormCardCover({ src }: { src: string }) {
 function FormCardLabel({ number, title }: { number: string; title: string }) {
   return (
     <span className="block w-full wrap-anywhere">
-      <span className="block text-2xs text-muted-foreground">{number}</span>
+      {number && <span className="block text-2xs text-muted-foreground">{number}</span>}
       <span className="mt-0.5 block text-sm font-medium leading-snug">{title}</span>
     </span>
   );
@@ -157,7 +157,7 @@ export function FormCatalogModal({
             </p>
           )}
           {downloads.map((form) => {
-            const [number, ...title] = form.name.replace(/\.pdf$/i, '').split(' - ');
+            const { number, title } = splitFormName(form.name.replace(/\.pdf$/i, ''));
             return (
               <a
                 key={form.id}
@@ -166,7 +166,7 @@ export function FormCatalogModal({
                 className={cn(formCardActionClass, 'border border-border bg-card transition-colors hover:border-muted-foreground/40')}
               >
                 <FormCardCover src={formAssetUrl(form.directory, 'thumb.png')} />
-                <FormCardLabel number={number} title={title.join(' - ')} />
+                <FormCardLabel number={number} title={title} />
                 <span className="mt-auto block text-xs text-muted-foreground">
                   <span className="flex items-center gap-1 font-medium">
                     <Download className="size-3 shrink-0" aria-hidden />
@@ -203,8 +203,8 @@ export function FormCatalogModal({
                   type="button"
                   aria-label={
                     isFavorite
-                      ? `Remove ${f.number} from favorites`
-                      : `Add ${f.number} to favorites`
+                      ? `Remove ${f.number || f.title} from favorites`
+                      : `Add ${f.number || f.title} to favorites`
                   }
                   aria-pressed={isFavorite}
                   onClick={() => toggleFavorite(f.formType)}

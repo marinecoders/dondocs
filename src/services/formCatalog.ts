@@ -47,13 +47,22 @@ const BUILTIN_FORMS: CatalogForm[] = [
   },
 ];
 
+export function splitFormName(name: string): Pick<CatalogForm, 'number' | 'title'> {
+  const trimmed = name.trim();
+  const divider = /\s+-\s+|\s*[–—]\s*/.exec(trimmed);
+  if (divider) {
+    const number = trimmed.slice(0, divider.index).trim();
+    const title = trimmed.slice(divider.index + divider[0].length).trim();
+    if (number && title) return { number, title };
+  }
+  return { number: '', title: trimmed };
+}
+
 function fromEntry(e: ConfigFormEntry): CatalogForm {
-  const [number, ...rest] = e.name.split(' - ');
   return {
     formType: e.id,
     name: e.name,
-    number: number ?? e.name,
-    title: rest.join(' - ') || e.name,
+    ...splitFormName(e.name),
     category: e.category,
     keywords: e.keywords,
     directory: e.sourceDirectory ?? e.directory,
