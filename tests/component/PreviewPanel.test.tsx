@@ -268,3 +268,26 @@ it('explains the large-document navigation limit while preserving the PDF toolba
   expect(screen.queryByRole('button', { name: /^Follow$/ })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /^Download PDF$/ })).toBeEnabled();
 });
+
+it('labels the displayed example page until the replacement paints and keeps the toggle reachable', async () => {
+  const onChange = vi.fn();
+  const options = (pdfUrl: string, hasHints: boolean, checked: boolean) => <TooltipProvider>
+    <PreviewPanel pdfUrl={pdfUrl} documentId="draft" hasHints={hasHints}
+      starterExamples={{ checked, hiddenSections: [], onChange }} isCompiling={false} error={null} onDownloadPdf={() => {}} />
+  </TooltipProvider>;
+  const label = 'Preview contains sample text';
+  const { rerender } = render(options('blob:initial-examples', true, true));
+  expect(await screen.findByText(label, undefined, LAZY_TIMEOUT)).toBeVisible();
+  const toggle = screen.getByRole('button', { name: 'Show starter examples', pressed: true });
+  fireEvent.click(toggle);
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+
+  const next = 'blob:manual-paint-no-examples';
+  rerender(options(next, false, false));
+  await waitFor(() => expect(pendingPaints.has(next)).toBe(true), LAZY_TIMEOUT);
+  expect(screen.getByText(label)).toBeVisible();
+  act(() => pendingPaints.get(next)!());
+  await waitFor(() => expect(screen.queryByText(label)).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'Show starter examples', pressed: false }));
+  expect(onChange).toHaveBeenLastCalledWith(true);
+});

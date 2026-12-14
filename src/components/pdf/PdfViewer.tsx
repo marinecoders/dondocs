@@ -20,6 +20,7 @@ export interface PdfViewerProps {
   fieldRegions?: readonly PdfFieldRegion[];
   follow?: PreviewFollow;
   starterExamples?: StarterExamplesControl;
+  hasStarterExamples?: boolean;
   sourceNavigationMessage?: string;
   sourceToReveal?: PreviewSource;
   onManualNavigation?: () => void;
@@ -62,7 +63,7 @@ export interface PdfViewerProps {
  *   3. the old gen N layer sticks around ~180ms with a fade-out class (skipped
  *      under prefers-reduced-motion), then unmounts.
  */
-export default function PdfViewer({ fieldRegions, follow, starterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, onPageDisplay, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
+export default function PdfViewer({ fieldRegions, follow, starterExamples, hasStarterExamples, sourceNavigationMessage, sourceToReveal, onManualNavigation, onSourcesInView, sources, sourceSubject, onNavigateSource, pdfUrl, className, showFullscreen = true, documentId, onDownloadPdf, onPagePaint, onPageDisplay, pageRequest, entryEdge, documentBoundary, toolbarLabel, allowOpenInTab = true }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
   const setRoot = useCallback((node: HTMLDivElement | null) => {
@@ -78,9 +79,9 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
   const deviceInfo = useDeviceInfo();
   const dprCap = getDprCap(deviceInfo.isIOS);
 
-  const { state, onIncomingLoaded, onIncomingReady, onIncomingFailed } = usePdfDocumentSwap(pdfUrl);
+  const { state, onDocMeta, onIncomingLoaded, onIncomingReady, onIncomingFailed } = usePdfDocumentSwap(pdfUrl, hasStarterExamples);
 
-  const [docMeta, setDocMeta] = useState<{ numPages: number; baseWidth: number; baseAspect: number } | null>(null);
+  const docMeta = state.active?.meta;
   const [entry] = useState(entryEdge);
   const [initialPosition] = useState(() => documentId ? useUIStore.getState().documentPositions[documentId] : undefined);
   useEffect(() => {
@@ -119,6 +120,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
   // then promote. Pixel offsets do not survive paper-size changes.
   const handleIncomingReady = useCallback(
     (gen: number) => {
+      if (state.incoming?.gen !== gen) return;
       const position = activeLayerRef.current?.getScrollAnchor();
       if (position) {
         setStagedAnchor(position);
@@ -131,7 +133,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
       }
       onIncomingReady(gen);
     },
-    [onIncomingReady, reducedMotion, state.active]
+    [onIncomingReady, reducedMotion, state.active, state.incoming?.gen]
   );
 
   useEffect(
@@ -148,16 +150,6 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
       setStagedAnchor(activeLayerRef.current?.getScrollAnchor() ?? null);
     }
   }, [incomingGen]);
-
-  // Meta comes from whichever layer loaded most recently (the incoming layer
-  // reports during pre-render, so a page-count change is reflected by the time
-  // it's promoted).
-  const handleDocMeta = useCallback(
-    (_gen: number, meta: { numPages: number; baseWidth: number; baseAspect: number }) => {
-      setDocMeta(meta);
-    },
-    []
-  );
 
   const handleActiveFailed = (gen: number) => {
     if (state.active?.gen !== gen) return;
@@ -360,6 +352,16 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
           onEdit: editSource,
         } : undefined}
       />
+      {starterExamples && <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-border bg-background px-3 py-0.5 text-xs">
+        <span aria-live="polite" className="font-medium">
+          {(state.active?.hasStarterExamples || (showFading && fadingSlot.hasStarterExamples)) && 'Preview contains sample text'}
+        </span>
+        <Button type="button" variant="ghost" size="sm" className="ml-auto h-8 px-2 text-xs"
+          aria-pressed={starterExamples.checked}
+          title="Changes optional examples. Missing fields can still show sample text." onClick={() => starterExamples.onChange(!starterExamples.checked)}>
+          Show starter examples
+        </Button>
+      </div>}
       <div className="flex min-h-0 flex-1">
         {thumbsOpen && (docMeta?.numPages ?? 0) >= 2 && (
           <div
@@ -406,7 +408,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
               initialAnchor={state.active.gen !== 1 ? stagedAnchor : entry || initialPosition?.previewFraction === undefined ? null : { page: initialPage, fraction: initialPosition.previewFraction }}
               thumbPortalTarget={thumbTarget}
               currentPage={pageInView}
-              onDocMeta={handleDocMeta}
+              onDocMeta={onDocMeta}
               onPageInView={rememberPage}
               onPaint={onPagePaint}
               onPageDisplay={currentPdf ? onPageDisplay : undefined}
@@ -425,7 +427,7 @@ export default function PdfViewer({ fieldRegions, follow, starterExamples, sourc
               visible={false}
               initialScrollTop={stagedScrollTop}
               initialAnchor={stagedAnchor}
-              onDocMeta={handleDocMeta}
+              onDocMeta={onDocMeta}
               onLoaded={onIncomingLoaded}
               onReady={handleIncomingReady}
               onFailed={handleIncomingFailed}

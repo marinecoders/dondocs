@@ -130,6 +130,7 @@ export function MobilePreviewModal({ pdfUrl, hasHints = false, starterExamples, 
             pdfUrl={pdfUrl}
             showFullscreen={false}
             allowOpenInTab={canDeliver && !hasHints}
+            hasStarterExamples={hasHints}
             starterExamples={starterExamples}
             onDownloadPdf={canDeliver ? handleDownload : undefined}
             sourceNavigationMessage={navigation.unavailableMessage}

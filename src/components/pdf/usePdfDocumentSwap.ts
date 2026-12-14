@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer } from 'react';
 
 /**
  * Double-buffered document swap — the machinery behind the flicker-free
@@ -15,8 +15,13 @@ import { useEffect, useReducer, useRef } from 'react';
  * (tests/unit/pdfSwapMachine.test.ts).
  */
 
+export interface PdfDocumentMeta { numPages: number; baseWidth: number; baseAspect: number }
+
 export interface DocSlot {
   url: string;
+  hasStarterExamples?: boolean;
+  loaded?: boolean;
+  meta?: PdfDocumentMeta;
   /** Monotonic generation — stale async events (loads/renders/timeouts from a
    *  superseded document) are ignored by comparing generations. */
   gen: number;
@@ -30,7 +35,8 @@ export interface SwapState {
 }
 
 export type SwapEvent =
-  | { type: 'URL_CHANGED'; url: string }
+  | { type: 'URL_CHANGED'; url: string; hasStarterExamples?: boolean }
+  | { type: 'DOC_META'; gen: number; meta: PdfDocumentMeta }
   | { type: 'INCOMING_LOADED'; gen: number }
   | { type: 'INCOMING_READY'; gen: number }
   | { type: 'READY_TIMEOUT'; gen: number }
@@ -41,15 +47,20 @@ export const initialSwapState: SwapState = { active: null, incoming: null, gen: 
 export function swapReducer(state: SwapState, event: SwapEvent): SwapState {
   switch (event.type) {
     case 'URL_CHANGED': {
+      const hasStarterExamples = event.hasStarterExamples || undefined;
+      if (state.active?.url === event.url) {
+        const active = state.active.hasStarterExamples === hasStarterExamples
+          ? state.active : { ...state.active, hasStarterExamples };
+        return active === state.active && !state.incoming ? state : { ...state, active, incoming: null };
+      }
+      if (state.incoming?.url === event.url) {
+        return state.incoming.hasStarterExamples === hasStarterExamples
+          ? state : { ...state, incoming: { ...state.incoming, hasStarterExamples } };
+      }
       const gen = state.gen + 1;
-      const slot = { url: event.url, gen };
-      // First document: no old content to protect — activate directly and let
-      // the layer render with the surface's normal loading state.
-      if (!state.active) return { active: slot, incoming: null, gen };
-      // Same URL re-emitted (e.g. parent re-render): nothing to do.
-      if (state.active.url === event.url && !state.incoming) return state;
-      // Replace any in-flight incoming — newest wins.
-      return { ...state, incoming: slot, gen };
+      const slot = { url: event.url, gen, hasStarterExamples };
+      // First document activates directly. Later URLs stage the new page.
+      return state.active ? { ...state, incoming: slot, gen } : { active: slot, incoming: null, gen };
     }
     case 'INCOMING_READY':
     case 'READY_TIMEOUT': {
@@ -65,10 +76,13 @@ export function swapReducer(state: SwapState, event: SwapEvent): SwapState {
       if (!state.incoming || state.incoming.gen !== event.gen) return state;
       return { ...state, incoming: null };
     }
-    case 'INCOMING_LOADED':
-      // Structural no-op in the reducer (the layer drives pre-rendering), but
-      // kept as an event so the hook can arm the READY_TIMEOUT from it.
+    case 'DOC_META':
+      if (state.active?.gen === event.gen) return { ...state, active: { ...state.active, meta: event.meta } };
+      if (state.incoming?.gen === event.gen) return { ...state, incoming: { ...state.incoming, meta: event.meta } };
       return state;
+    case 'INCOMING_LOADED':
+      if (state.incoming?.gen !== event.gen || state.incoming.loaded) return state;
+      return { ...state, incoming: { ...state.incoming, loaded: true } };
     default:
       return state;
   }
@@ -78,35 +92,26 @@ export function swapReducer(state: SwapState, event: SwapEvent): SwapState {
  *  promoting anyway — keeps a pathological render from pinning stale content. */
 export const READY_TIMEOUT_MS = 1200;
 
-export function usePdfDocumentSwap(pdfUrl: string) {
+export function usePdfDocumentSwap(pdfUrl: string, hasStarterExamples = false) {
   const [state, dispatch] = useReducer(swapReducer, initialSwapState);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    dispatch({ type: 'URL_CHANGED', url: pdfUrl });
-  }, [pdfUrl]);
+    dispatch({ type: 'URL_CHANGED', url: pdfUrl, hasStarterExamples });
+  }, [pdfUrl, hasStarterExamples]);
 
-  // Arm the promote-anyway timeout when an incoming document finishes loading.
-  const onIncomingLoaded = (gen: number) => {
-    dispatch({ type: 'INCOMING_LOADED', gen });
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => dispatch({ type: 'READY_TIMEOUT', gen }), READY_TIMEOUT_MS);
-  };
-  const onIncomingReady = (gen: number) => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    dispatch({ type: 'INCOMING_READY', gen });
-  };
-  const onIncomingFailed = (gen: number) => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    dispatch({ type: 'INCOMING_FAILED', gen });
-  };
+  // Only the current incoming generation owns a timeout. A callback from a
+  // superseded layer cannot disarm or restart it.
+  const loadedGeneration = state.incoming?.loaded ? state.incoming.gen : undefined;
+  useEffect(() => {
+    if (loadedGeneration === undefined) return;
+    const timeout = setTimeout(() => dispatch({ type: 'READY_TIMEOUT', gen: loadedGeneration }), READY_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [loadedGeneration]);
 
-  useEffect(
-    () => () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    },
-    []
-  );
+  const onDocMeta = useCallback((gen: number, meta: PdfDocumentMeta) => dispatch({ type: 'DOC_META', gen, meta }), []);
+  const onIncomingLoaded = useCallback((gen: number) => dispatch({ type: 'INCOMING_LOADED', gen }), []);
+  const onIncomingReady = useCallback((gen: number) => dispatch({ type: 'INCOMING_READY', gen }), []);
+  const onIncomingFailed = useCallback((gen: number) => dispatch({ type: 'INCOMING_FAILED', gen }), []);
 
-  return { state, onIncomingLoaded, onIncomingReady, onIncomingFailed };
+  return { state, onDocMeta, onIncomingLoaded, onIncomingReady, onIncomingFailed };
 }

@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.452]
+
+### Fixed
+
+- Label previews containing starter examples and make the examples toggle directly available.
+
 ## [1.3.451]
 
 ### Fixed
