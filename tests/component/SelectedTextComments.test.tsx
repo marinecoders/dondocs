@@ -27,7 +27,7 @@ function post() {
 describe('actual paragraph editor selections create precise discussions', () => {
   it('captures native editor positions, displays exact quote, replies and resolves', async () => {
     const dom = await setup();
-    expect(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' })).toHaveAttribute('aria-disabled', 'true');
     act(() => { dom.editor.commands.setTextSelection({ from: 8, to: 22 }); });
     const launch = screen.getByRole('button', { name: 'Comment on selection in paragraph 1' });
     expect(launch).toBeEnabled();
@@ -46,14 +46,22 @@ describe('actual paragraph editor selections create precise discussions', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Resolved (1)' }));
     expect(screen.getByLabelText('Commented text')).toHaveTextContent('selected words');
   });
-  it('cancels without a mutation, rejects stale selection and shows unsupported instructions without hover', async () => {
+  it('cancels without a mutation, rejects stale selection and keeps unavailable selection help on the control', async () => {
     const dom = await setup();
-    expect(screen.getByText(/Formatting, variables and structured blocks need a paragraph comment/)).toBeVisible();
+    const unavailable = screen.getByRole('button', { name: 'Comment on selection in paragraph 1' });
+    expect(unavailable).toHaveAccessibleDescription(/Select text in one plain paragraph/);
+    const description = document.getElementById(unavailable.getAttribute('aria-describedby')!);
+    expect(description).toHaveClass('sr-only');
+    fireEvent.click(unavailable);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     act(() => { dom.editor.commands.setTextSelection({ from: 8, to: 22 }); });
-    fireEvent.click(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' }));
+    const launcher = screen.getByRole('button', { name: 'Comment on selection in paragraph 1' });
+    fireEvent.mouseDown(launcher);
+    fireEvent.click(launcher);
     fireEvent.change(screen.getByLabelText('Comment', { exact: true }), { target: { value: 'Unposted text.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Close comments' }));
     expect(useDocumentStore.getState().reviewComments).toBeUndefined();
+    await waitFor(() => expect(launcher).toHaveFocus());
     act(() => { dom.editor.commands.setTextSelection({ from: 8, to: 22 }); });
     fireEvent.click(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' }));
     fireEvent.change(screen.getByLabelText('Reviewer name'), { target: { value: 'Chief' } });
@@ -83,7 +91,7 @@ describe('actual paragraph editor selections create precise discussions', () => 
   it('rejects marked editor text and closes a selection form across document owners', async () => {
     const dom = await setup();
     act(() => { dom.editor.commands.setTextSelection({ from: 8, to: 22 });dom.editor.commands.toggleBold(); });
-    expect(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' })).toHaveAttribute('aria-disabled', 'true');
     act(() => { dom.editor.commands.toggleBold();dom.editor.commands.setTextSelection({ from: 9, to: 20 }); });
     fireEvent.click(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' }));
     expect(screen.getByRole('dialog', { name: 'Document comments' })).toBeVisible();
