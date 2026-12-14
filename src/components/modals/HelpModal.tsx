@@ -111,7 +111,7 @@ export function HelpModal() {
       </Tabs>
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-t border-border px-3 py-1.5 sm:px-4">
         <Button variant="ghost" className="min-h-11 px-3 text-xs text-muted-foreground" onClick={() => navigate(() => useUIStore.getState().setAboutModalOpen(true))}>About DonDocs</Button>
-        <Button variant="ghost" className="min-h-11 px-3 text-xs text-muted-foreground" onClick={() => navigate(() => useUIStore.getState().setWelcomeOpen(true))}>Welcome letter</Button>
+        <Button variant="ghost" className="min-h-11 px-3 text-xs text-muted-foreground" onClick={() => navigate(() => useUIStore.getState().setWelcomeOpen(true, true))}>Welcome letter</Button>
       </div>
     </DialogContent>
   </Dialog>;

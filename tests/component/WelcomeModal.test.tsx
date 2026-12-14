@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { WelcomeModal, showWelcomeOnFirstVisit } from '@/components/modals/WelcomeModal';
 import { useUIStore } from '@/stores/uiStore';
+import { useTourStore } from '@/stores/tourStore';
 
 const visit = vi.hoisted(() => ({ first: true, inApp: false }));
 vi.mock('@/lib/firstVisit', () => ({ isFirstVisit: () => visit.first }));
@@ -46,4 +47,35 @@ describe('first-visit welcome', () => {
     showWelcomeOnFirstVisit();
     expect(useUIStore.getState().welcomeOpen).toBe(false);
   });
+});
+
+it('keeps the full letter optional on first visit and hands off to Templates after close', async () => {
+  useUIStore.setState({ templateLoaderOpen: false });
+  render(<WelcomeModal />);
+  act(() => showWelcomeOnFirstVisit());
+  const details = screen.getByText('Read the welcome letter', { selector: 'summary' }).closest('details')!;
+  expect(details.open).toBe(false);
+  await userEvent.click(screen.getByRole('button', { name: 'Browse templates' }));
+  await vi.waitFor(() => expect(useUIStore.getState().templateLoaderOpen).toBe(true));
+  expect(useUIStore.getState().welcomeOpen).toBe(false);
+});
+
+it('opens the full letter when requested from Help', () => {
+  render(<WelcomeModal />);
+  act(() => useUIStore.getState().setWelcomeOpen(true, true));
+  expect(screen.getByText('Read the welcome letter', { selector: 'summary' }).closest('details')?.open).toBe(true);
+});
+
+it('starts an explicitly requested replay after the welcome dialog closes', async () => {
+  localStorage.setItem('dondocs-tour-completed', '2');
+  try {
+    render(<WelcomeModal />);
+    act(() => useUIStore.getState().setWelcomeOpen(true, true));
+    await userEvent.click(screen.getByRole('button', { name: 'Take a quick tour' }));
+    await vi.waitFor(() => expect(useTourStore.getState().active).toBe(true));
+    expect(screen.queryByRole('dialog', { name: 'Welcome aboard DonDocs' })).toBeNull();
+  } finally {
+    act(() => useTourStore.getState().end());
+    localStorage.removeItem('dondocs-tour-completed');
+  }
 });

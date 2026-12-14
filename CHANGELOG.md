@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.454]
+
+### Fixed
+
+- Shorten the first-run welcome, add a Templates shortcut and keep the welcome letter available on demand.
+
 ## [1.3.453]
 
 ### Fixed

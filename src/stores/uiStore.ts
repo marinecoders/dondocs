@@ -197,7 +197,8 @@ interface UIState {
   helpOpen: boolean;
   setHelpOpen: (open: boolean) => void;
   welcomeOpen: boolean;
-  setWelcomeOpen: (open: boolean) => void;
+  welcomeLetterExpanded: boolean;
+  setWelcomeOpen: (open: boolean, expandLetter?: boolean) => void;
   documentPositions: Record<string, { top: number; section: string | null; previewPage?: number; previewFraction?: number; layout?: EditorLayout }>;
   rememberPosition: (id: string, top: number, section: string | null, layout?: EditorLayout) => void;
   rememberPreviewPage: (id: string, page: number, fraction?: number) => void;
@@ -360,7 +361,8 @@ export const useUIStore = create<UIState>()(
       helpOpen: false,
       setHelpOpen: (open) => set({ helpOpen: open }),
       welcomeOpen: false,
-      setWelcomeOpen: (open) => set({ welcomeOpen: open }),
+      welcomeLetterExpanded: false,
+      setWelcomeOpen: (open, expandLetter = false) => set({ welcomeOpen: open, welcomeLetterExpanded: expandLetter }),
       documentPositions: {},
       rememberPosition: (id, top, section, layout) => set((s) => {
         const positions = { ...s.documentPositions };

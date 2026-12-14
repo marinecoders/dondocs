@@ -1287,7 +1287,7 @@ function App() {
             <SettingsModal />
             <HelpModal />
 
-            <main id={commandPaletteOpen ? undefined : 'main-content'} ref={mainContainerRef} className="workspace-main flex flex-1 min-w-0 overflow-hidden">
+            <main id={commandPaletteOpen ? undefined : 'main-content'} ref={mainContainerRef} tabIndex={-1} className="workspace-main flex flex-1 min-w-0 overflow-hidden">
               {/* Form Panel - takes remaining space when preview is visible */}
               <div className="workspace-form-panel min-w-0 flex-1 overflow-hidden" onInput={event => {
                 // Buffered and shared fields need the editor's input event to identify the edit.
@@ -1373,7 +1373,14 @@ function App() {
       <TemplateLoaderModal />
       <DocumentGuideModal />
       <ProofreadModal />
-      <WelcomeModal />
+      <WelcomeModal onStartWriting={() => {
+        const workspace = mainContainerRef.current;
+        if (!workspace) return false;
+        const subject = isMobile ? null : workspace.querySelector<HTMLInputElement>('#body-subject');
+        const target = subject?.getClientRects().length && !subject.disabled ? subject : workspace;
+        target.focus();
+        return document.activeElement === target;
+      }} />
       <TourOverlay />
       <ActivationChecklist />
       <PIIWarningModal
