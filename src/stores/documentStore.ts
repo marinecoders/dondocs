@@ -1009,14 +1009,14 @@ export function resumeSessionSaves(): void { sessionSavesSuspended = false; }
  * Saves the current document state to localStorage for session restore.
  * Excludes non-serializable data like file ArrayBuffers.
  */
-export function saveSessionToStorage(state: DocumentState): void {
+export function saveSessionToStorage(state: DocumentState, recoveryDocumentId?: string): void {
   try {
     // Create serializable session (excluding file data)
     const session = serializeSession(state);
 
     // Compressed write, prefixed so the read path can tell it from legacy
     // plain-JSON sessions.
-    localStorage.setItem(SESSION_STORAGE_KEY, compressedStringify(session));
+    localStorage.setItem(SESSION_STORAGE_KEY, compressedStringify({ ...session, recoveryDocumentId }));
     localStorage.setItem(SESSION_TIMESTAMP_KEY, Date.now().toString());
     debug.log('Store', 'Session saved to localStorage');
   } catch (err) {
@@ -1066,10 +1066,18 @@ export function hasSavedSession(): boolean {
  * Gets the saved session data.
  */
 export function getSavedSession(): SerializedSession | null {
+  return getSavedSessionRecovery()?.session ?? null;
+}
+
+/** The owner travels with the snapshot so another tab's fallback cannot stand in for this draft. */
+export function getSavedSessionRecovery(): { session: SerializedSession; documentId?: string } | null {
   try {
     const sessionData = localStorage.getItem(SESSION_STORAGE_KEY);
     if (!sessionData) return null;
-    return compressedParse<SerializedSession>(sessionData);
+    const decoded = compressedParse<SerializedSession & { recoveryDocumentId?: unknown }>(sessionData);
+    if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) return null;
+    const { recoveryDocumentId, ...session } = decoded;
+    return { session, documentId: typeof recoveryDocumentId === 'string' ? recoveryDocumentId : undefined };
   } catch {
     return null;
   }

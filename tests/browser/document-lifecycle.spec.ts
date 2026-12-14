@@ -308,3 +308,23 @@ test('a reset built-in form keeps its signature defaults through Undo and Redo',
   await expect(redo).toBeEnabled(); await redo.click();
   await expect(subject).toHaveValue('FORM HISTORY EDIT');
 });
+
+test('a reload during a first draft save does not offer the same clause twice through recovery', async ({ page }) => {
+  await page.goto('/');
+  const text = 'Fictional clamp storage training.';
+  const paragraph = (number: number) => page.getByRole('textbox', { name: 'Paragraph ' + number, exact: true });
+  const clauses = page.getByRole('button', { name: 'Clause library', exact: true });
+  await paragraph(1).fill(text);
+  await clauses.click();
+  await page.getByRole('button', { name: 'Save last paragraph as a clause', exact: true }).click();
+  await clauses.click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Fictional clamp storage training/ }).click();
+  await expect(paragraph(2)).toHaveText(text);
+
+  await page.reload();
+  await expect(paragraph(2)).toHaveText(text);
+  await expect(page.getByRole('alertdialog', { name: 'Recovered edits need your review' })).toHaveCount(0);
+  await expect.poll(() => savedSubjects(page)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Document actions', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: /^Open recovered copies/ })).toHaveCount(0);
+});

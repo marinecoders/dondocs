@@ -24,6 +24,7 @@ import {
   getSerializedSession,
   serializeSession,
   getSavedSession,
+  getSavedSessionRecovery,
   prepareSessionState,
   installSessionState,
   createBlankSession,
@@ -1118,11 +1119,14 @@ async function migrateLegacyForms(): Promise<void> {
 }
 
 const RECOVERY_KEY = 'dondocs-recovery-copies';
-interface RecoveryCopy { copyId: string; after: StoredDocument }
+interface RecoveryCopy { copyId: string; after: StoredDocument; interruptedFirstSave?: true }
 let recoveryCopies: RecoveryCopy[] = [];
 function retainRecoveryCopy(after: StoredDocument): void {
   const existing = recoveryCopies.find(copy => copy.after.id === after.id);
-  if (existing) existing.after = after;
+  if (existing) {
+    existing.after = after;
+    delete existing.interruptedFirstSave;
+  }
   else recoveryCopies.push({ copyId: newId(), after });
   try { sessionStorage.setItem(RECOVERY_KEY, JSON.stringify(recoveryCopies)); } catch { /* The write journal remains available. */ }
   useDocumentsStore.setState({ recoveryCount: recoveryCopies.length });
@@ -1164,9 +1168,10 @@ async function recoverInterruptedSave(): Promise<void> {
 
       if (result === 'committed') broadcastDocs({ type: 'put', id: after.id });
       if (result === 'conflict' || result === 'missing-document' || result === 'failed') {
-        if (!recoveryCopies.some(copy => JSON.stringify(copy.after) === JSON.stringify(prepared))) {
-          recoveryCopies.push({ copyId: newId(), after: prepared });
-        }
+        const existing = recoveryCopies.find(copy => sameRecoveryRevision(copy.after, prepared));
+        const copy = existing ?? { copyId: newId(), after: prepared };
+        if (!existing) recoveryCopies.push(copy);
+        if (!item.before && result === 'missing-document') copy.interruptedFirstSave = true;
       }
     }
     // Preserve conflicts before removing the write journal, including on quota errors.
@@ -1198,6 +1203,9 @@ async function recoverInterruptedSave(): Promise<void> {
     showAppAlert({ title: 'Recovery needs attention', message: 'An interrupted edit could not be recovered. Its recovery data remains in this tab. Keep this tab open and retry after storage is available.' });
   }
   useDocumentsStore.setState({ recoveryCount: recoveryCopies.length });
+}
+
+function announceRecoveredCopies(): void {
   if (recoveryCopies.length) showAppAlert({ title: 'Recovered edits need your review', message: 'A saved document changed or was deleted while edits were pending. Use Document actions → Open recovered copies to keep those edits as separate documents.' });
 }
 
@@ -1269,7 +1277,7 @@ let initPromise: Promise<boolean> | null = null;
 function ensureHydrated(
   set: (partial: Partial<DocumentsState>) => void,
   get: () => DocumentsState
-): Promise<string | null> {
+): NonNullable<typeof hydratePromise> {
   if (get().hydrated) return Promise.resolve(get().currentId);
   if (!hydratePromise) {
     hydratePromise = (async () => {
@@ -1392,7 +1400,7 @@ function initAfterHydration(
   set: (partial: Partial<DocumentsState>) => void,
   get: () => DocumentsState,
   currentId: string | null,
-): boolean {
+): boolean | Promise<boolean> {
   const { docs } = get();
   if (currentId && docs[currentId]) {
     let session = docs[currentId].session;
@@ -1408,14 +1416,46 @@ function initAfterHydration(
     const prepared = tryPrepareSavedSession(session, docs[currentId].meta.nativeReviewText === true && supportsReviewComments(session));
     if (prepared && installDocument(prepared, { id: currentId, save: false }) === 'applied') return true;
   } else {
-    const legacy = getSavedSession();
+    const fallback = getSavedSessionRecovery();
+    const legacy = fallback?.session;
     if (legacy && (legacy.documentCategory !== 'forms' || legacy.genericForm) && isMeaningful(legacy)) {
       const prepared = tryPrepareSavedSession(legacy);
-      if (prepared && installDocument(prepared) === 'applied') return true;
+      if (prepared && installDocument(prepared) === 'applied') {
+        const id = get().currentId;
+        const restored = id ? get().docs[id] : undefined;
+        if (restored) {
+          // Reopening a first save through the session fallback creates a new
+          // record. Keep the journal copy until that record is durably saved.
+          const matching = recoveryCopies.filter(copy => copy.interruptedFirstSave === true
+            && fallback?.documentId === copy.after.id
+            && (currentId === null || currentId === copy.after.id)
+            && sameRecoveryRevision(copy.after, {
+              id: copy.after.id,
+              meta: { ...restored.meta, id: copy.after.id, updatedAt: copy.after.meta.updatedAt },
+              session: { ...restored.session, timestamp: copy.after.session.timestamp },
+            }));
+          const duplicate = matching.length === 1 ? matching[0] : undefined;
+          if (duplicate) return discardRecoveredFirstSave(restored, duplicate);
+        }
+        return true;
+      }
     }
   }
   installDocument(prepareBlankDocument(), { save: false, resume: false });
   return false;
+}
+
+async function discardRecoveredFirstSave(restored: DocumentEntry, duplicate: typeof recoveryCopies[number]): Promise<boolean> {
+  const id = restored.meta.id;
+  if (!await writes.flush(id) || !writes.matches(writes.latestReceipt(id), storedEntry(restored))) return true;
+  const remaining = recoveryCopies.filter(copy => copy.copyId !== duplicate.copyId);
+  try {
+    if (remaining.length) sessionStorage.setItem(RECOVERY_KEY, JSON.stringify(remaining));
+    else sessionStorage.removeItem(RECOVERY_KEY);
+    recoveryCopies = remaining;
+    useDocumentsStore.setState({ recoveryCount: remaining.length });
+  } catch { /* Keep the recovery copy available if its journal cannot be updated. */ }
+  return true;
 }
 
 export const useDocumentsStore = create<DocumentsState>((set, get) => ({
@@ -1445,9 +1485,11 @@ export const useDocumentsStore = create<DocumentsState>((set, get) => ({
       const epoch = get().activationEpoch;
       const sequence = editSequence;
       await materializeStoredSignatureFallbacks();
-      const currentId = await ensureHydrated(set, get);
-      if (get().activationEpoch !== epoch || editSequence !== sequence) return true;
-      return initAfterHydration(set, get, currentId);
+      try {
+        const currentId = await ensureHydrated(set, get);
+        if (get().activationEpoch !== epoch || editSequence !== sequence) return true;
+        return await initAfterHydration(set, get, currentId);
+      } finally { announceRecoveredCopies(); }
     };
     initPromise = (typeof navigator !== 'undefined' && navigator.locks?.request
       ? navigator.locks.request('dondocs-init', run)
@@ -1813,7 +1855,7 @@ function scheduleRecovery(): void {
     if (generation !== recoveryGeneration || !isCurrentDocumentScope(scope)) return;
     recoveryTimer = null;
     pendingRecovery = null;
-    if (isCurrentDocumentScope(scope) && !areSessionSavesSuspended()) saveSessionToStorage(useDocumentStore.getState());
+    if (isCurrentDocumentScope(scope) && !areSessionSavesSuspended()) saveSessionToStorage(useDocumentStore.getState(), scope.documentId);
   }, 2000);
 }
 
@@ -1889,7 +1931,7 @@ function flushOnLeave(): void {
   useDocumentsStore.getState().syncCurrent();
   if (recoveryTimer) clearTimeout(recoveryTimer);
   recoveryTimer = null;
-  if (isCurrentDocumentScope(pendingRecovery) && !areSessionSavesSuspended()) saveSessionToStorage(useDocumentStore.getState());
+  if (isCurrentDocumentScope(pendingRecovery) && !areSessionSavesSuspended()) saveSessionToStorage(useDocumentStore.getState(), scope.documentId);
   pendingRecovery = null;
 }
 if (typeof document !== 'undefined') {

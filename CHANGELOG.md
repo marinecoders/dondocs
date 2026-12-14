@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.449]
+
+### Fixed
+
+- Avoid offering a second recovery copy when an interrupted first save has already been restored to the workspace.
+
 ## [1.3.448]
 
 ### Fixed
