@@ -175,3 +175,59 @@ describe('find and replace scope', () => {
     expect(useDocumentStore.getState().paragraphs[0].text).toBe(source);
   });
 });
+
+it('identifies the active field and highlights the original text through navigation and replacement', async () => {
+  useDocumentStore.getState().updateParagraph(0, { text: 'Fruit: lemon. Fruit: lime.', header: 'Fruit choices' });
+  render(<FindReplaceModal />);
+  await userEvent.type(screen.getByLabelText('Find', { exact: true }), 'fruit');
+  expect(screen.getByText('Paragraph 1', { exact: true })).toBeVisible();
+  const highlight = () => screen.getByText('Fruit', { selector: 'mark', exact: true });
+  expect(highlight().parentElement).toHaveTextContent('Fruit: lemon. Fruit: lime.');
+  expect(highlight().previousSibling).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Next match' }));
+  expect(highlight().previousSibling?.textContent).toBe('Fruit: lemon. ');
+  await userEvent.type(screen.getByLabelText('Replace with'), 'Snack');
+  await userEvent.click(screen.getByRole('button', { name: /^Replace$/ }));
+  expect(useDocumentStore.getState().paragraphs[0].text).toBe('Fruit: lemon. Snack: lime.');
+  expect(screen.getByText('Paragraph 1 heading', { exact: true })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Previous match' }));
+  expect(screen.getByText('Paragraph 1', { exact: true })).toBeVisible();
+});
+
+it('advances past new matches inside a replacement to the next original occurrence', async () => {
+  useDocumentStore.getState().updateParagraph(0, { text: 'Apple pie. Apple tart.', header: '' });
+  render(<FindReplaceModal />);
+  await userEvent.type(screen.getByLabelText('Find', { exact: true }), 'apple');
+  await userEvent.type(screen.getByLabelText('Replace with'), 'Apple and apple');
+  await userEvent.click(screen.getByRole('button', { name: /^Replace$/ }));
+  expect(screen.getByText('3 of 3')).toBeVisible();
+  expect(screen.getByText('Apple', { selector: 'mark' }).nextSibling?.textContent).toBe(' tart.');
+  await userEvent.click(screen.getByRole('button', { name: /^Replace$/ }));
+  expect(useDocumentStore.getState().paragraphs[0].text).toBe('Apple and apple pie. Apple and apple tart.');
+});
+
+it('advances when the current match already has the replacement casing', async () => {
+  useDocumentStore.getState().updateParagraph(0, { text: 'Apple pie. apple tart.', header: '' });
+  render(<FindReplaceModal />);
+  await userEvent.type(screen.getByLabelText('Find', { exact: true }), 'apple');
+  await userEvent.type(screen.getByLabelText('Replace with'), 'Apple');
+  await userEvent.click(screen.getByRole('button', { name: /^Replace$/ }));
+  expect(screen.getByRole('status')).toHaveTextContent('No text changed.');
+  expect(screen.getByText('2 of 2')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: /^Replace$/ }));
+  expect(useDocumentStore.getState().paragraphs[0].text).toBe('Apple pie. Apple tart.');
+});
+
+it('stops at the end of a replacement pass before selecting newly inserted text', async () => {
+  useDocumentStore.getState().updateParagraph(0, { text: 'Apple tart.', header: '' });
+  render(<FindReplaceModal />);
+  await userEvent.type(screen.getByLabelText('Find', { exact: true }), 'apple');
+  await userEvent.type(screen.getByLabelText('Replace with'), 'Apple and apple');
+  await userEvent.click(screen.getByRole('button', { name: /^Replace$/ }));
+  expect(screen.getByText(/No later matches/)).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Replace$/ })).toBeDisabled();
+  expect(useDocumentStore.getState().paragraphs[0].text).toBe('Apple and apple tart.');
+  await userEvent.click(screen.getByRole('button', { name: 'Next match' }));
+  expect(screen.getByText('1 of 2')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Replace$/ })).toBeEnabled();
+});

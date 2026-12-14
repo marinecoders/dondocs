@@ -21,17 +21,48 @@ import type { AnswerField, Answers, FormInstance } from '@/services/forms/model'
 import type { DocumentData } from '@/types/document';
 
 type FormDraft = Pick<FormInstance, 'answers' | 'rows'>;
-type SearchTarget = { value: string } & (
+type SearchTarget = { label: string; value: string } & (
   { update: (value: string) => void } |
   { updateForm: (draft: FormDraft, value: string) => void }
 );
 type MatchRange = { start: number; end: number };
 
-function editableAnswers(fields: Record<string, AnswerField>, answers: Answers, destination: (draft: FormDraft) => Answers): SearchTarget[] {
+const correspondenceFields = { subject: 'Subject', from: 'From', to: 'To', via: 'Via' } satisfies Partial<Record<keyof DocumentData, string>>;
+const formFields = {
+  actionNo: 'Action number', ssicFileNo: 'SSIC / file number', date: 'Date', from: 'From', to: 'To',
+  via: 'Via', orgStation: 'Organization / station', natureOfAction: 'Nature of action', copyTo: 'Copy to',
+  references: 'References / authority', enclosures: 'Enclosures', supplementalInfo: 'Supplemental information',
+  proposedAction: 'Proposed action', lastName: 'Last name', firstName: 'First name', middleName: 'Middle name',
+  edipi: 'EDIPI', remarksText: 'Remarks', remarksTextRight: 'Remarks (right column)', entryDate: 'Entry date',
+  box11: 'Box 11 (SRB page)',
+} satisfies Record<Exclude<keyof Navmc11811Data | keyof NavmcForm10274Data, 'signatureBlocks'>, string>;
+
+function MatchExcerpt({ target, range }: { target: SearchTarget; range: MatchRange }) {
+  const { label, value } = target;
+  const { start, end } = range;
+  let left = Math.max(0, start - 48);
+  let right = Math.min(value.length, end + 48);
+  let matchEnd = Math.min(end, start + 96);
+  // Do not split a surrogate pair at the excerpt boundaries.
+  if ((value.codePointAt(left - 1) ?? 0) > 0xffff) left--;
+  if ((value.codePointAt(right - 1) ?? 0) > 0xffff) right++;
+  if ((value.codePointAt(matchEnd - 1) ?? 0) > 0xffff) matchEnd--;
+  const context = (from: number, to: number) => value.slice(from, to).replace(/(?:\r\n|[\r\n])+/g, ' ↵ ');
+  return <div className="rounded-md border border-border px-3 py-2">
+    <p className="mb-1 text-xs font-medium">{label}</p>
+    <p className="whitespace-pre-wrap break-words text-sm">
+      {left > 0 && '…'}{context(left, start)}
+      <mark className="rounded-sm bg-accent text-accent-foreground underline decoration-current decoration-2">{value.slice(start, matchEnd)}{matchEnd < end && '…'}</mark>
+      {context(end, right)}{right < value.length && '…'}
+    </p>
+  </div>;
+}
+
+function editableAnswers(fields: Record<string, AnswerField>, answers: Answers, destination: (draft: FormDraft) => Answers, groupLabel?: string): SearchTarget[] {
   return Object.entries(fields).flatMap(([key, field]) => {
     const value = answers[key];
     if (typeof value !== 'string' || !['text', 'identifier', 'decimal'].includes(field.kind)) return [];
-    return [{ value, updateForm: (draft, next) => { destination(draft)[key] = next; } }];
+    return [{ label: groupLabel ? groupLabel + ' · ' + field.label : field.label, value, updateForm: (draft, next) => { destination(draft)[key] = next; } }];
   });
 }
 
@@ -85,7 +116,7 @@ export function FindReplaceModal() {
           ...editableAnswers(genericForm.definition.fields, genericForm.answers, draft => draft.answers),
           ...Object.entries(genericForm.definition.rowGroups).flatMap(([key, group]) =>
             (genericForm.rows[key] ?? []).flatMap((row, index) =>
-              editableAnswers(group.columns, row.answers, draft => draft.rows[key][index].answers))),
+              editableAnswers(group.columns, row.answers, draft => draft.rows[key][index].answers, group.title + ', row ' + (index + 1)))),
         ];
       }
       if (formType !== 'navmc_118_11' && formType !== 'navmc_10274') return [];
@@ -95,8 +126,9 @@ export function FindReplaceModal() {
         else setNavmc10274Field(key as keyof NavmcForm10274Data, value);
       };
       const textFields = Object.entries(fields).flatMap(([key, value]) => typeof value === 'string'
-        ? [{ value, update: (next: string) => update(key, next) }] : []);
+        ? [{ label: formFields[key as keyof typeof formFields], value, update: (next: string) => update(key, next) }] : []);
       const signatures = fields.signatureBlocks.flatMap((block, index) => (['name', 'statement'] as const).map((key) => ({
+        label: 'Signer ' + (index + 1) + (key === 'name' ? ' name' : ' statement'),
         value: block[key] ?? '',
         update: (next: string) => {
           const current = useFormStore.getState();
@@ -108,12 +140,15 @@ export function FindReplaceModal() {
       })));
       return [...textFields, ...signatures];
     }
-    const fields: (keyof DocumentData)[] = ['subject', 'from', 'to', 'via'];
     return [
       ...paragraphs.flatMap((paragraph, index) => (['text', 'header'] as const).map((key) => ({
+        label: 'Paragraph ' + (index + 1) + (key === 'header' ? ' heading' : ''),
         value: paragraph[key] ?? '', update: (next: string) => updateParagraph(index, { [key]: next }),
       }))),
-      ...fields.map((key) => ({ value: (formData[key] as string) || '', update: (next: string) => setField(key, next) })),
+      ...Object.entries(correspondenceFields).map(([field, label]) => {
+        const key = field as keyof typeof correspondenceFields;
+        return { label, value: formData[key] || '', update: (next: string) => setField(key, next) };
+      }),
     ];
   }, [documentCategory, formType, genericForm, navmc10274, navmc11811, setNavmc10274Field, setNavmc11811Field, paragraphs, formData, setField, updateParagraph]);
 
@@ -129,7 +164,8 @@ export function FindReplaceModal() {
   }, [findText, targets, caseSensitive]);
 
   const totalMatches = matches.length;
-  const activeMatchIndex = Math.min(currentMatchIndex, Math.max(0, totalMatches - 1));
+  const activeMatchIndex = Math.min(currentMatchIndex, totalMatches - 1);
+  const activeMatch = matches[activeMatchIndex];
 
   // Reset current match when search changes. The match index is also
   // mutated by user navigation (next/prev buttons), so it can't be
@@ -150,10 +186,10 @@ export function FindReplaceModal() {
 
   const handleFindPrevious = useCallback(() => {
     if (totalMatches === 0) return;
-    setCurrentMatchIndex((activeMatchIndex - 1 + totalMatches) % totalMatches);
+    setCurrentMatchIndex(activeMatchIndex < 0 ? totalMatches - 1 : (activeMatchIndex - 1 + totalMatches) % totalMatches);
   }, [totalMatches, activeMatchIndex]);
 
-  const replaceMatches = (selected: typeof matches) => {
+  const replaceMatches = (selected: typeof matches, advance = false) => {
     const scope = captureDocumentScope();
     const document = useDocumentStore.getState();
     if (!isCurrentDocumentScope(scope) || scope.documentId !== documentId || scope.epoch !== activationEpoch
@@ -187,11 +223,27 @@ export function FindReplaceModal() {
           offset = range.end;
         }
         next += target.value.slice(offset);
+        if (advance) {
+          // Replacing one occurrence may insert the search text again. Move to
+          // the first match after the replacement, including in later fields.
+          const firstInTarget = matches.findIndex(match => match.target === target);
+          const replacementStart = ranges[0].start;
+          const replacementEnd = replacementStart + replaceText.length;
+          const replacementMatches = findRanges(next, findText, caseSensitive);
+          const nextInTarget = replacementMatches.findIndex(range => range.start >= replacementEnd);
+          const hasLaterField = matches.at(-1)?.target !== target;
+          const introducedMatch = replacementMatches.some(range => range.end > replacementStart && range.start < replacementEnd);
+          const nextIndex = nextInTarget < 0 && !hasLaterField && introducedMatch
+            ? -1 : firstInTarget + (nextInTarget < 0 ? replacementMatches.length : nextInTarget);
+          setCurrentMatchIndex(nextIndex);
+        }
         if ('updateForm' in target) formUpdates.push(draft => target.updateForm(draft, next));
         else target.update(next);
       }
       if (formUpdates.length) editForm(draft => formUpdates.forEach(update => update(draft)));
       else recordDocumentHistory(scope);
+    } else if (advance) {
+      handleFindNext();
     }
     setReplacedCount(count);
   };
@@ -236,12 +288,14 @@ export function FindReplaceModal() {
                 <ChevronDown className="h-4 w-4" />
               </Button>
             </div>
-            <div aria-live="polite" aria-atomic="true" className="flex items-center gap-2">
+            <div aria-live="polite" aria-atomic="true" className="space-y-2">
               {findText && (
                 <Badge variant={totalMatches > 0 ? 'default' : 'secondary'}>
-                  {totalMatches > 0 ? `${activeMatchIndex + 1} of ${totalMatches}` : 'No matches'}
+                  {totalMatches === 0 ? 'No matches' : activeMatch
+                    ? `${activeMatchIndex + 1} of ${totalMatches}` : 'No later matches. Use Next match to start again.'}
                 </Badge>
               )}
+              {activeMatch && <MatchExcerpt {...activeMatch} />}
             </div>
           </div>
 
@@ -255,7 +309,7 @@ export function FindReplaceModal() {
                 onChange={(e) => { setReplaceText(e.target.value); setReplacedCount(null); }}
                 placeholder="Replacement text…"
               />
-              <Button variant="outline" onClick={() => replaceMatches(matches.slice(activeMatchIndex, activeMatchIndex + 1))} disabled={totalMatches === 0}>
+              <Button variant="outline" onClick={() => { if (activeMatch) replaceMatches([activeMatch], true); }} disabled={!activeMatch}>
                 <Replace className="h-4 w-4 mr-1" />
                 Replace
               </Button>
