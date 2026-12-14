@@ -190,3 +190,31 @@ it('retains edits made while a profile proposal is being reviewed', async () => 
   expect(useDocumentStore.getState().formData.subject).toBe('Edited during review');
   expect(useProfileStore.getState().selectedProfile).toBe('Alpha');
 });
+
+it.each(['New profile', 'Edit Bravo'])('labels the Department / Service selector and nests profile sections for %s', action => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: action }));
+  const dialog = within(screen.getByRole('dialog', { name: action === 'New profile' ? 'Create New Profile' : 'Edit Profile' }));
+  const service = dialog.getByRole('combobox', { name: 'Department / Service' });
+  const label = dialog.getByText('Department / Service', { selector: 'label', exact: true }) as HTMLLabelElement;
+  expect(label.control).toBe(service);
+  expect(service).toHaveTextContent('United States Marine Corps');
+  for (const title of ['Letterhead Information', 'Default Document Info', 'Signature Block']) {
+    expect(dialog.getByRole('heading', { name: title, level: 3 })).toBeVisible();
+  }
+});
+
+it.each([
+  ['dow', 'Department of War'],
+  ['dla', 'Defense Logistics Agency'],
+  ['legacy-service', 'Saved service (legacy-service)'],
+])('shows and preserves the selected department for a saved %s profile', async (department, label) => {
+  useProfileStore.setState({ profiles: { Alpha: { ...alpha, department } } });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Alpha' }));
+  const service = screen.getByRole('combobox', { name: 'Department / Service' });
+  await waitFor(() => expect(service).toHaveTextContent(label));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Command Line 1' }), { target: { value: 'UPDATED UNIT' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+  await waitFor(() => expect(useProfileStore.getState().profiles.Alpha).toMatchObject({ department, unitLine1: 'UPDATED UNIT' }));
+});

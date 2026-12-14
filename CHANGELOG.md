@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.450]
+
+### Fixed
+
+- Name the Department / Service selector for assistive technology and correct heading levels in profile dialogs.
+
 ## [1.3.449]
 
 ### Fixed
