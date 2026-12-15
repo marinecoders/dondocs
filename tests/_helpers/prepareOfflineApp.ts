@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+import { startUpgradeServer } from '../browser/upgradeServer';
 
 /** Initialize only the published app, policy and ordinary preview resources.
  * No source documents, template catalogs or transfer assets are installed here.
@@ -42,4 +44,17 @@ export async function prepareOfflineApp(page: Page, url?: string): Promise<void>
   }, policyPath);
   await expect.poll(() => page.evaluate(async path => !!await caches.match(new URL(path, location.href)), policyPath)).toBe(true);
   if (mobile) await page.getByRole('button', { name: 'Close preview', exact: true }).click();
+}
+
+/** Give a recipient a real transport outage without affecting other test contexts. */
+export async function prepareDisconnectedApp(page: Page, whileOnline?: (origin: string) => Promise<void>): Promise<void> {
+  const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
+  const server = await startUpgradeServer({ root: () => dist });
+  try {
+    await prepareOfflineApp(page, server.origin);
+    await whileOnline?.(server.origin);
+  } finally {
+    await server.close();
+  }
+  await expect(page.request.get(server.origin, { timeout: 2_000 })).rejects.toThrow('ECONNREFUSED');
 }

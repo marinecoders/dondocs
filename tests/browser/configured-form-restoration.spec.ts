@@ -4,7 +4,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { prepareOfflineApp } from '../_helpers/prepareOfflineApp';
+import { prepareDisconnectedApp } from '../_helpers/prepareOfflineApp';
 
 test.use({ trace: 'retain-on-first-failure', serviceWorkers: 'block', actionTimeout: 15_000 });
 test.setTimeout(150_000);
@@ -99,7 +99,7 @@ async function expectUnpublishedTemplates(context: BrowserContext, origin: strin
 }
 
 for (const theme of ['light', 'dark', 'classic']) for (const mode of ['draft', 'backup']) {
-  test(`configured form ${mode} restores exact pages offline in ${theme}`, async ({ page, context, browser, baseURL }, info) => {
+  test(`configured form ${mode} restores exact pages offline in ${theme}`, async ({ page, context, browser }, info) => {
     await appearance(context, theme);const source = await fixture(theme);
     await page.route('**/templates/**', route => route.request().url().endsWith('/portable-fixture/page1.pdf')
       ? route.fulfill({ status: 200, contentType: 'application/pdf', body: source.bytes }) : route.fulfill({ status: 200, json: { templates: [] } }));
@@ -126,8 +126,9 @@ for (const theme of ['light', 'dark', 'classic']) for (const mode of ['draft', '
     const fresh = await browser.newContext({ viewport: page.viewportSize()!, userAgent: await page.evaluate(() => navigator.userAgent),
       isMobile: !!info.project.use.isMobile, hasTouch: !!info.project.use.hasTouch, serviceWorkers: 'allow' });
     try {
-      await appearance(fresh, theme);await expectUnpublishedTemplates(fresh, baseURL!, source.definition.pages[0].sha256);
-      const restored = await fresh.newPage();await prepareOfflineApp(restored, baseURL!);await fresh.setOffline(true);
+      await appearance(fresh, theme);
+      const restored = await fresh.newPage();
+      await prepareDisconnectedApp(restored, origin => expectUnpublishedTemplates(fresh, origin, source.definition.pages[0].sha256));
       if (mode === 'draft') await importDraft(restored, packet);
       else {
         await workspace(restored, 'Settings');await restored.getByLabel('Backup file', { exact: true }).setInputFiles({ name: 'portable-backup.json', mimeType: 'application/json', buffer: backup });
@@ -216,7 +217,7 @@ test('a slower prior form file cannot replace the latest reviewed import', async
   await expect(page.getByRole('textbox', { name: 'Fictional name', exact: true })).toHaveValue('LATEST FORM FILE');
 });
 
-test('encrypted configured forms retain exact templates in a fresh offline browser', async ({ page, context, browser, baseURL }, info) => {
+test('encrypted configured forms retain exact templates in a fresh offline browser', async ({ page, context, browser }, info) => {
   await appearance(context, 'light');const source = await fixture('encrypted');
   await page.route('**/templates/**', route => route.request().url().endsWith('/portable-fixture/page1.pdf')
     ? route.fulfill({ status: 200, contentType: 'application/pdf', body: source.bytes }) : route.fulfill({ status: 200, json: { templates: [] } }));
@@ -235,8 +236,9 @@ test('encrypted configured forms retain exact templates in a fresh offline brows
   const fresh = await browser.newContext({ viewport: page.viewportSize()!, userAgent: await page.evaluate(() => navigator.userAgent),
     isMobile: !!info.project.use.isMobile, hasTouch: !!info.project.use.hasTouch, serviceWorkers: 'allow' });
   try {
-    await appearance(fresh, 'light');await expectUnpublishedTemplates(fresh, baseURL!, source.definition.pages[0].sha256);
-    const recipient = await fresh.newPage();await prepareOfflineApp(recipient, baseURL!);await fresh.setOffline(true);
+    await appearance(fresh, 'light');
+    const recipient = await fresh.newPage();
+    await prepareDisconnectedApp(recipient, origin => expectUnpublishedTemplates(fresh, origin, source.definition.pages[0].sha256));
     await actions(recipient, 'Open from share link');
     const incoming = recipient.getByRole('dialog', { name: 'Open shared document', exact: true });
     await incoming.getByLabel('Encrypted share file', { exact: true }).setInputFiles({ name: 'encrypted-form.json', mimeType: 'application/json', buffer: encrypted });
