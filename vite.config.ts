@@ -355,6 +355,8 @@ export default defineConfig({
         globPatterns: [
           'classification.config.json',
           'assets/english-us-*.txt',
+          // The shell preloads this WebP, including on offline reloads.
+          'attachments/marine-coders-banner.webp',
           '**/*.{js,css,ico,png,svg,woff,woff2}',
           '{LICENSE,THIRD_PARTY_LICENSES,LICENSING,SOURCE}.txt',
         ],

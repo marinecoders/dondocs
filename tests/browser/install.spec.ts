@@ -233,4 +233,13 @@ test('production manifest, icons, and service worker are available', async ({ pa
     const registration = await navigator.serviceWorker.getRegistration();
     return registration?.active?.state;
   }), { timeout: 30_000, message: 'The service worker should activate after its initial asset cache is populated.' }).toBe('activated');
+
+  // A cold offline navigation can request the shell's eager images before the
+  // editor mounts. Do not rely on the browser's online HTTP cache for them.
+  const missingImages = await page.evaluate(async () => {
+    const images = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]'));
+    const cached = await Promise.all(images.map(image => caches.match(image.href, { ignoreSearch: true })));
+    return images.filter((_, index) => !cached[index]?.ok).map(image => new URL(image.href).pathname);
+  });
+  expect(missingImages).toEqual([]);
 });
