@@ -257,7 +257,9 @@ async function selectPackageMember(dialog: Locator, memberId: string) {
     await expect(picker).toHaveValue(memberId);
   } else {
     const button = navigation.locator(`button[aria-controls="${cardId}"]`);
-    await button.click();
+    await expect(button).toBeEnabled();
+    // Preview and document controls can change the layout while the card opens.
+    await button.press('Enter');
     await expect(button).toHaveAttribute('aria-current', 'true');
   }
   await expect(dialog.locator(`[id="${cardId}"]`)).toBeVisible();

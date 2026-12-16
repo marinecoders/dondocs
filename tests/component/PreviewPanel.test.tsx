@@ -121,13 +121,18 @@ it('announces the new preview only after its paint is promoted to the active lay
   expect(screen.queryByText(ready)).not.toBeInTheDocument();
   const canvas = screen.getByTestId(`doc:${second}`).querySelector('canvas')!;
   canvas.style.visibility = 'hidden';
-  act(() => pendingPaints.get(second)!());
-  expect(active()).toHaveAttribute('data-preview-blob', second);
-  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
-  expect(screen.queryByText(ready)).not.toBeInTheDocument();
-  canvas.style.visibility = '';
-  act(() => pendingPaints.get(second)!());
-  expect(await screen.findByText(ready)).toBeInTheDocument();
+  const getStyle = vi.spyOn(globalThis, 'getComputedStyle');
+  try {
+    act(() => pendingPaints.get(second)!());
+    expect(active()).toHaveAttribute('data-preview-blob', second);
+    await waitFor(() => expect(getStyle).toHaveBeenCalledWith(canvas));
+    expect(screen.queryByText(ready)).not.toBeInTheDocument();
+    // The promoted canvas can become visible without another PDF.js callback.
+    canvas.style.visibility = '';
+    expect(await screen.findByText(ready)).toBeInTheDocument();
+  } finally {
+    getStyle.mockRestore();
+  }
   expect(active()).toHaveAttribute('data-preview-blob', second);
   expect(screen.queryByTestId(`doc:${first}`)).not.toBeInTheDocument();
 });

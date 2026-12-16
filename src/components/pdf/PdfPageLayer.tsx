@@ -414,16 +414,20 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
     const index = currentPageAt(el.scrollTop, el.clientHeight, layout) - 1;
     const paint = pagePaints[index];
     if (!paint || index < first || index > last || layout[index]?.width !== paint.width || reportedPaint.current === paint.success) return;
-    // The canvas can be repainted as it moves from the hidden layer into the
-    // restored viewport. Check its visibility on the frame that will show it.
-    const frame = requestAnimationFrame(() => {
+    const reportVisiblePaint = () => {
       if (currentPageAt(el.scrollTop, el.clientHeight, layout) - 1 !== index) return;
       const canvas = el.querySelector<HTMLCanvasElement>(`[data-pdf-page="${index}"] canvas`);
       if (paint.success && (!canvas?.width || !canvas.height || getComputedStyle(canvas).visibility === 'hidden')) return;
+      observer.disconnect();
       reportedPaint.current = paint.success;
       onPageDisplay(url, paint.success);
-    });
-    return () => cancelAnimationFrame(frame);
+    };
+    // Promotion can leave a painted canvas temporarily hidden. Observe the
+    // canvas becoming visible even when the renderer has no new paint to report.
+    const observer = new MutationObserver(reportVisiblePaint);
+    observer.observe(el, { subtree: true, childList: true, attributeFilter: ['style', 'class', 'width', 'height'] });
+    reportVisiblePaint();
+    return () => observer.disconnect();
   }, [displayTransition, first, last, layout, onPageDisplay, pagePaints, scrollTop, url, viewportHeight, visible]);
 
   return (

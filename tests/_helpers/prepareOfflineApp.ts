@@ -31,7 +31,8 @@ export async function prepareOfflineApp(page: Page, url?: string): Promise<void>
     return false;
   }, script), { timeout: 15_000 }).toBe(true);
   const preview = page.getByRole('button', { name: 'Preview', exact: true });
-  await expect(preview).toBeVisible();
+  // A controlled document can have its shell cached before workspace restoration finishes.
+  await expect(preview).toBeVisible({ timeout: 30_000 });
   const mobile = await preview.getAttribute('aria-haspopup') === 'dialog';
   if (mobile || await preview.getAttribute('aria-pressed') !== 'true') await preview.click();
   await expect(page.locator('[data-pdf-layer="active"] canvas').first()).toBeVisible({ timeout: 60_000 });
