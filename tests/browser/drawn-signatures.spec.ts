@@ -180,10 +180,14 @@ for (const formType of ['navmc_10274', 'navmc_118_11']) {
       forms: { includeCoverPage: false, [key]: { signatureBlocks: [{ name: 'Synthetic signer', statement: '', style: 'image' }] } },
     })) });
     await page.getByRole('button', { name: 'Open as new document', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Review draft', exact: true, includeHidden: true })).toHaveCount(0);
     const signatures = page.getByRole('button', { name: /^Signatures/ }).first();
     if (await signatures.count() && await signatures.getAttribute('aria-expanded') === 'false') await signatures.click();
-    await page.getByRole('button', { name: 'Draw signature', exact: true }).first().click();
+    const draw = page.getByRole('button', { name: 'Draw signature', exact: true }).first();
+    await expect(draw).toBeEnabled();
+    await draw.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Draw signature', exact: true });
+    await expect(dialog).toBeVisible();
     const pad = dialog.getByRole('application');
     await pad.focus();
     await page.keyboard.press('Space');

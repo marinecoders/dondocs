@@ -55,7 +55,8 @@ export async function expandPackageTools(root: Locator) {
   for (let opened = 0; opened < 100; opened++) {
     const summary = root.locator('details:not([open]) > summary:visible').first();
     if (!await summary.count()) break;
-    await summary.click();
+    // Match openPackageDisclosure while lazy content can move the summary.
+    await summary.press('Enter');
   }
   // The package details toggle appears only after its lazy panel loads.
   const loadingInformation = root.getByRole('status').filter({ hasText: /^Loading package information…$/ });
