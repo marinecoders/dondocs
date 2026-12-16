@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { PDFDocument } from 'pdf-lib';
 import { docxImageFixture } from '../_helpers/docxImageFixture';
-import { prepareOfflineApp } from '../_helpers/prepareOfflineApp';
+import { prepareDisconnectedApp } from '../_helpers/prepareOfflineApp';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(90_000);
@@ -151,12 +151,13 @@ test('a fresh offline recipient opens native assets from an encrypted file witho
       localStorage.setItem('dondocs_ui', JSON.stringify({ state: { theme: 'light', editorLayout: 'scroll', previewVisible: false }, version: 1 }));
     });
     const receiving = await recipient.newPage();
-    await prepareOfflineApp(receiving, page.url().split('#')[0]);
-    await expect(receiving.getByRole('textbox', { name: 'Subject', exact: true })).toBeVisible();
-    const preview = receiving.getByRole('button', { name: 'Preview', exact: true });
-    if (await preview.getAttribute('aria-pressed') === 'true') await preview.click();
-    await receiving.getByRole('textbox', { name: 'Subject', exact: true }).fill('RECIPIENT EXISTING WORK');
-    await recipient.setOffline(true);
+    await prepareDisconnectedApp(receiving, async () => {
+      const subject = receiving.getByRole('textbox', { name: 'Subject', exact: true });
+      await expect(subject).toBeVisible();
+      const preview = receiving.getByRole('button', { name: 'Preview', exact: true });
+      if (await preview.getAttribute('aria-pressed') === 'true') await preview.click();
+      await subject.fill('RECIPIENT EXISTING WORK');
+    });
     await receiving.getByRole('button', { name: 'Document actions', exact: true }).click();
     await receiving.getByRole('menuitem', { name: 'Open from share link', exact: true }).click();
     const incoming = receiving.getByRole('dialog', { name: 'Open shared document', exact: true });
