@@ -340,12 +340,17 @@ test('administrative action forms edit and recover inside the package', async ({
   await newBlankPackage(workspace, 'Two action forms');
   await capturePackageDocument(workspace);
   await capturePackageDocument(workspace);
-  await workspace.getByRole('button', { name: 'Edit document', exact: true }).click();
+  const edit = workspace.getByRole('button', { name: 'Edit document', exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
   const editor = page.getByRole('dialog', { name: 'Two action forms', exact: true });
-  const picker = editor.locator('header').getByRole('combobox', { name: 'Package document' });
+  await expect(editor).toBeVisible({ timeout: 30_000 });
+  const picker = editor.locator('header').getByRole('combobox', { name: 'Package document', exact: true });
+  const options = picker.getByRole('option');
+  await expect(options).toHaveCount(2);
   const action = editor.locator('#actionNo');
   const first = await picker.inputValue();
-  const other = await picker.locator('option').evaluateAll(options =>
+  const other = await options.evaluateAll(options =>
     options.map(option => (option as HTMLOptionElement).value));
   await action.fill('ALPHA-01');
   await action.blur();
