@@ -9,6 +9,8 @@ for (const theme of ['light', 'dark', 'classic']) {
       test.use({ viewport });
 
       test('reviews current findings and opens the exact editor field without editing it', async ({ page }, testInfo) => {
+        // Wide WebKit runs render the live preview throughout three dialog visits and a screenshot.
+        if (viewport.width === 1440 && testInfo.project.use.browserName === 'webkit') testInfo.setTimeout(60_000);
         await page.addInitScript(theme => {
           localStorage.setItem('browser-test-visitor', 'returning');
           localStorage.setItem('dondocs_ui', JSON.stringify({ state: { theme, editorLayout: 'focused' }, version: 1 }));
