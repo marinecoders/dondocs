@@ -87,7 +87,10 @@ test('shares a Marine identity with selected forms and reviews subsequent local 
   // Leaving flushes the edited official form to a new package revision.
   await expect(editor).toBeHidden({ timeout: 30_000 });
   await expect(details).toBeFocused();
-  await details.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await expect(details).toHaveAttribute('aria-busy', 'false');
+  const editDetails = details.getByRole('button', { name: 'Edit details', exact: true });
+  await expect(editDetails).toBeEnabled();
+  await editDetails.press('Enter');
   await expect(name).toBeEditable();
   await name.fill('De La Cruz, Ana Maria');
   await review.click();
