@@ -524,8 +524,12 @@ test('an optional highlight follows the actual UPB widgets without changing the 
   await packageSection(workspace, 'Documents');
   await openAddDocuments(workspace);
   await workspace.getByRole('button', { name: 'Add Unit Punishment Book' }).click();
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Field location' });
+  await expect(workspace).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  const edit = workspace.getByRole('button', { name: 'Edit form', exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
+  const editor = page.getByRole('dialog', { name: 'Field location', exact: true });
+  await expect(editor).toBeVisible({ timeout: 30_000 });
   const layer = editor.locator('[data-pdf-layer="active"]');
   const marker = layer.locator('[data-active-form-field]');
   const toggle = editor.getByLabel('Highlight active field');
