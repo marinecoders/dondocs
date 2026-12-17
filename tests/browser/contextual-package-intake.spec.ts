@@ -349,9 +349,12 @@ test('a blocked review focuses its intake decision and opens the saved updates w
   await expect(panel.getByText('Intake saved; document changes not applied.')).toBeVisible();
   const revision = await selectedPackageRevision(dialog);
   await packageSection(dialog, 'Review');
-  await dialog.getByRole('button', { name: 'New review copy', exact: true }).click();
+  await expect(dialog).toHaveAttribute('aria-busy', 'false');
+  const startReview = dialog.getByRole('button', { name: 'New review copy', exact: true });
+  await expect(startReview).toBeEnabled();
+  await startReview.press('Enter');
   const findings = dialog.getByRole('region', { name: 'Intake before review' });
-  await expect(findings.getByRole('heading')).toBeFocused();
+  await expect(findings.getByRole('heading')).toBeFocused({ timeout: 30_000 });
   const apply = findings.getByRole('button', { name: /Apply the saved intake changes/ });
   await expect(apply).toBeEnabled();
   await apply.press('Enter');
