@@ -4,7 +4,7 @@ import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
 import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 import type { PackageDeliveryManifest } from '@/lib/packageDeliveryBundle';
-import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading, packageTool } from './_helpers/packageWorkspace';
+import { expandPackageTools, newPackage, openPackageWorkspace, packageHeading, packageTool, selectedPackageRevision } from './_helpers/packageWorkspace';
 
 async function startPackage(page: Page, name: string) {
   await page.goto('/');
@@ -79,7 +79,11 @@ test('delivers the attested application and written agreement as exact originals
     if (label === agreement) await expect(confirmation).toBeChecked();
     else await expect(confirmation).not.toBeChecked();
   }
-  await confirmation.click();
+  await expect(workspace).toHaveAttribute('aria-busy', 'false');
+  const replacedRevision = await selectedPackageRevision(workspace);
+  await expect(confirmation).toBeEnabled();
+  await confirmation.press('Space');
+  await expect(workspace).not.toHaveAttribute('data-revision-id', replacedRevision);
   await expect(confirmation).toBeChecked();
   await expect(workspace).toHaveAttribute('aria-busy', 'false');
   await packageTool(workspace, 'Recipient delivery');
