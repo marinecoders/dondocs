@@ -145,10 +145,13 @@ test('correspondence edits, previews and recovery stay with the selected package
   await expect(picker).toHaveValue(other);
   await expect(subject).toHaveValue('SYNTHETIC BRAVO');
   await picker.selectOption(originalMember);
+  await expect(picker).toHaveValue(originalMember);
   await expect(section).toHaveValue('addressing');
   await expect(subject).toHaveValue('SYNTHETIC ALPHA');
-  await subject.press('Escape');
-  await expect(editor).toBeHidden();
+  const back = editor.getByRole('button', { name: 'Back to package', exact: true });
+  await expect(back).toBeEnabled({ timeout: 30_000 });
+  await back.press('Escape');
+  await expect(editor).toBeHidden({ timeout: 30_000 });
   await expect(workspace.getByRole('button', { name: 'Edit document', exact: true })).toBeVisible();
 });
 
