@@ -171,11 +171,10 @@ export async function preparePackageExport(dialog: Locator, mode: 'pdf' | 'edita
     await dialog.getByRole('button', { name: mode === 'pdf' ? 'Prepare PDF' : 'Prepare editable package', exact: true }).click();
   } else {
     if (expandTools) await expandPackageTools(dialog);
-    else {
-      const saved = dialog.locator('details:not([open]) > summary').filter({ hasText: /^Saved files$/ });
-      if (await saved.isVisible()) await saved.click();
-    }
-    await dialog.getByRole('button', { name: mode === 'saved' ? 'Download retained PDF' : 'Preview retained PDF', exact: true }).click();
+    const saved = await openPackageDisclosure(dialog, 'Saved files');
+    const action = saved.getByRole('button', { name: mode === 'saved' ? 'Download retained PDF' : 'Preview retained PDF', exact: true });
+    await expect(action).toBeEnabled();
+    await action.click();
   }
   await expect(dialog).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
   await expect(dialog.getByRole('button', { name: 'Cancel export', exact: true })).toBeVisible();

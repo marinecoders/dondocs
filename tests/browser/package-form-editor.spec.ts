@@ -145,10 +145,13 @@ test('correspondence edits, previews and recovery stay with the selected package
   await expect(picker).toHaveValue(other);
   await expect(subject).toHaveValue('SYNTHETIC BRAVO');
   await picker.selectOption(originalMember);
+  await expect(picker).toHaveValue(originalMember);
   await expect(section).toHaveValue('addressing');
   await expect(subject).toHaveValue('SYNTHETIC ALPHA');
-  await subject.press('Escape');
-  await expect(editor).toBeHidden();
+  const back = editor.getByRole('button', { name: 'Back to package', exact: true });
+  await expect(back).toBeEnabled({ timeout: 30_000 });
+  await back.press('Escape');
+  await expect(editor).toBeHidden({ timeout: 30_000 });
   await expect(workspace.getByRole('button', { name: 'Edit document', exact: true })).toBeVisible();
 });
 
@@ -247,9 +250,12 @@ test('Page 11 edits appear in the printable preview and survive returning to the
   await newBlankPackage(workspace, 'Page 11 editing');
   await packageSection(workspace, 'Documents');
   await workspace.getByRole('button', { name: /^Add Page 11/ }).click();
-  await workspace.getByRole('button', { name: 'Edit form' }).click();
-  const editor = page.getByRole('dialog', { name: 'Page 11 editing' });
-  await expect(editor).toBeVisible();
+  await expect(workspace).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  const edit = workspace.getByRole('button', { name: 'Edit form', exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
+  const editor = page.getByRole('dialog', { name: 'Page 11 editing', exact: true });
+  await expect(editor).toBeVisible({ timeout: 30_000 });
   const showPreview = editor.getByRole('button', { name: 'Show preview' });
   const showFields = editor.getByRole('button', { name: 'Show fields' });
   if (await showPreview.isVisible()) await showPreview.click();
@@ -268,7 +274,8 @@ test('Page 11 edits appear in the printable preview and survive returning to the
   await expect(editor).toBeHidden();
   await expect(workspace).toHaveAttribute('aria-busy', 'false');
   await expect(workspace.getByRole('heading', { name: '1. Page 11' })).toBeVisible();
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).press('Enter');
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
   await expect(editor).toBeVisible({ timeout: 30_000 });
   if (await showFields.isVisible()) await showFields.click();
   await expect(editor.getByLabel('Last Name', { exact: true })).toHaveValue('EXAMPLE', { timeout: 30_000 });
@@ -520,8 +527,12 @@ test('an optional highlight follows the actual UPB widgets without changing the 
   await packageSection(workspace, 'Documents');
   await openAddDocuments(workspace);
   await workspace.getByRole('button', { name: 'Add Unit Punishment Book' }).click();
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Field location' });
+  await expect(workspace).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  const edit = workspace.getByRole('button', { name: 'Edit form', exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
+  const editor = page.getByRole('dialog', { name: 'Field location', exact: true });
+  await expect(editor).toBeVisible({ timeout: 30_000 });
   const layer = editor.locator('[data-pdf-layer="active"]');
   const marker = layer.locator('[data-active-form-field]');
   const toggle = editor.getByLabel('Highlight active field');

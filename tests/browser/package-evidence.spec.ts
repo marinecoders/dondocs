@@ -1,4 +1,4 @@
-import { packageTool, openPackagePreparation, importPackage, packageSection, packageHeading, openPackageWorkspace, choosePackageById } from './_helpers/packageWorkspace';
+import { packageTool, openPackagePreparation, importPackage, packageSection, packageHeading, openPackageWorkspace, choosePackageById, selectedPackageRevision } from './_helpers/packageWorkspace';
 import { projectBrowserContextOptions } from '../_helpers/projectBrowserContext';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { createHash } from 'node:crypto';
@@ -107,11 +107,14 @@ for (const { theme, width, format } of cases) test(`captured ${format} evidence 
   await scans.getByRole('button', { name: 'Review recognized package value', exact: true }).click();
   await scans.getByRole('checkbox', { name: /^I reviewed this excerpt/ }).check();
   const adopt = scans.getByRole('button', { name: 'Adopt reviewed package value', exact: true });
+  const sourceRevision = await selectedPackageRevision(dialog);
   await adopt.click();
   await expect(adopt).not.toBeVisible();
-  await packageSection(dialog, 'Overview', true);
-  const savedFact = dialog.getByRole('group', { name: 'Confirmed evidence note', exact: true });
-  await expect(savedFact.getByLabel('Value 1', { exact: true })).toHaveValue('package evidence excerpt');
+  await expect(dialog).not.toHaveAttribute('data-revision-id', sourceRevision);
+  await packageSection(dialog, 'Overview');
+  const details = dialog.getByRole('region', { name: 'Details', exact: true });
+  const label = details.getByRole('term').and(details.getByText('Confirmed evidence note', { exact: true }));
+  await expect(label.locator('..').getByRole('definition')).toHaveText('package evidence excerpt');
   await expect(dialog).toHaveAttribute('aria-busy', 'false');
   const search = await section(dialog, 'Search captured package'); await search.getByLabel('Search captured package text', { exact: true }).fill('User corrected'); await search.getByRole('button', { name: 'Search captured text', exact: true }).click(); await expect(search.getByText(/Saved corrected source page 1/).first()).toBeVisible();
   const delivery = await section(dialog, 'Recipient delivery'); await delivery.getByLabel('Delivery name', { exact: true }).fill('Scoped evidence copy');
