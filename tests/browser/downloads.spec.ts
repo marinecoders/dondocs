@@ -7,6 +7,7 @@ import { utils, write } from 'xlsx';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { downloadBrowserPdf } from './_helpers/browserPdfDownload';
 import { instructionWordSource } from '../_helpers/publicationWordQualification';
+import { replaceInputText } from '../_helpers/replaceInputText';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
@@ -345,8 +346,11 @@ test('additional endorsements and bottom page numbers reach both downloaded form
   await start(page);
   const section = page.getByRole('combobox', { name: 'Document section', exact: true });
   await section.selectOption('addressing');
-  await page.getByRole('textbox', { name: 'From', exact: true }).fill('Training Command');
-  await page.getByRole('textbox', { name: 'To', exact: true }).fill('Training Officer');
+  const from = page.getByRole('textbox', { name: 'From', exact: true });
+  const to = page.getByRole('textbox', { name: 'To', exact: true });
+  await replaceInputText(from, 'Training Command');
+  await replaceInputText(to, 'Training Officer');
+  await to.blur();
   await section.selectOption('signature');
   const enabled = page.getByRole('checkbox', { name: 'Add an acknowledgement endorsement' });
   await enabled.check();
@@ -358,6 +362,9 @@ test('additional endorsements and bottom page numbers reach both downloaded form
   const second = page.getByRole('region', { name: 'SECOND endorsement', exact: true });
   await second.getByRole('textbox', { name: /signer last name/i }).fill('REVIEWER');
 
+  await section.selectOption('addressing');
+  await expect(from).toHaveValue('Training Command');
+  await expect(to).toHaveValue('Training Officer');
   const wordPending = page.waitForEvent('download');
   await chooseExport(page, 'Download Word (.docx)');
   const zip = await JSZip.loadAsync(await downloadBytes(await wordPending), { checkCRC32: true });
