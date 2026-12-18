@@ -119,9 +119,14 @@ for (const theme of ['light', 'dark', 'classic']) test(`returned package feedbac
     await application.getByRole('button', { name: 'Review new package revision', exact: true }).click();
     const confirmation = application.getByRole('checkbox', { name: /^I reviewed the baseline/ });
     if (await confirmation.isVisible()) await confirmation.check();
+    const applyFeedback = application.getByRole('button', { name: 'Apply feedback as new package revision', exact: true });
+    await expect(applyFeedback).toBeEnabled();
+    const content = modal.getByRole('region', { name: 'Package content', exact: true });
+    await modal.getByRole('button', { name: 'Version history', exact: true }).press('Tab');
+    await expect(content).toBeFocused();
     expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
     const beforeApplication = await savedPackage(page, fixture.package.id);
-    await application.getByRole('button', { name: 'Apply feedback as new package revision', exact: true }).click();
+    await applyFeedback.click();
     await expect(modal.getByText('Reviewing exact saved package revision', { exact: true })).toBeHidden();
     const appliedPackage = await savedPackage(page, fixture.package.id);
     expect(appliedPackage.revisions).toHaveLength(beforeApplication.revisions.length + 1);
