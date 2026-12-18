@@ -121,15 +121,41 @@ it('announces the new preview only after its paint is promoted to the active lay
   expect(screen.queryByText(ready)).not.toBeInTheDocument();
   const canvas = screen.getByTestId(`doc:${second}`).querySelector('canvas')!;
   canvas.style.visibility = 'hidden';
-  act(() => pendingPaints.get(second)!());
-  expect(active()).toHaveAttribute('data-preview-blob', second);
-  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
-  expect(screen.queryByText(ready)).not.toBeInTheDocument();
-  canvas.style.visibility = '';
-  act(() => pendingPaints.get(second)!());
-  expect(await screen.findByText(ready)).toBeInTheDocument();
+  const getWidth = vi.spyOn(HTMLCanvasElement.prototype, 'width', 'get');
+  try {
+    act(() => pendingPaints.get(second)!());
+    expect(active()).toHaveAttribute('data-preview-blob', second);
+    await waitFor(() => expect(getWidth.mock.contexts).toContain(canvas));
+    expect(screen.queryByText(ready)).not.toBeInTheDocument();
+    // The promoted canvas can become visible without another PDF.js callback.
+    canvas.style.visibility = '';
+    expect(await screen.findByText(ready)).toBeInTheDocument();
+  } finally {
+    getWidth.mockRestore();
+  }
   expect(active()).toHaveAttribute('data-preview-blob', second);
   expect(screen.queryByTestId(`doc:${first}`)).not.toBeInTheDocument();
+});
+
+it('recognizes a visible canvas at the current layout without another render callback', async () => {
+  const url = 'blob:manual-paint-layout';
+  render(panelFor(url, 'draft'));
+  await waitFor(() => expect(pendingPaints.has(url)).toBe(true), LAZY_TIMEOUT);
+  const canvas = screen.getByTestId(`doc:${url}`).querySelector('canvas')!;
+  const width = parseFloat(canvas.parentElement!.style.width);
+  expect(width).toBeGreaterThan(0);
+  canvas.style.width = `${Math.floor(width / 2)}px`;
+  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+  expect(screen.queryByText(ready)).not.toBeInTheDocument();
+  canvas.style.visibility = 'hidden';
+  canvas.style.width = `${Math.floor(width)}px`;
+  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+  expect(screen.queryByText(ready)).not.toBeInTheDocument();
+
+  // A panel transition can hide an ancestor after the canvas has finished drawing.
+  canvas.closest('[data-pdf-layer="active"]')!.parentElement!.style.visibility = 'hidden';
+  canvas.style.visibility = '';
+  expect(await screen.findByText(ready)).toBeInTheDocument();
 });
 
 it('waits for a page paint after a timeout promotion and after changing documents', async () => {

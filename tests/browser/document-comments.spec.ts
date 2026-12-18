@@ -42,8 +42,14 @@ for (const theme of ['light', 'dark', 'classic']) {
     await expect(counted).toBeFocused();
 
     const workspace = page.getByRole('button', { name: 'Open workspace', exact: true });
-    if (await workspace.isVisible()) await workspace.click();
-    const packages = page.getByRole('button', { name: 'Packages', exact: true });
+    const drawer = page.getByRole('dialog', { name: 'Documents', exact: true });
+    const mobile = await workspace.isVisible();
+    if (mobile) {
+      await workspace.click();
+      await expect(drawer).toBeVisible();
+      await expect.poll(() => drawer.evaluate(root => root.contains(document.activeElement))).toBe(true);
+    }
+    const packages = (mobile ? drawer : page).getByRole('button', { name: 'Packages', exact: true });
     await expect(packages).toBeVisible();
     await page.screenshot({ path: info.outputPath(`navigation-${theme}.png`), scale: 'css' });
     await packages.click();
@@ -51,7 +57,7 @@ for (const theme of ['light', 'dark', 'classic']) {
     await expect(packageDialog).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await packageDialog.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(await workspace.isVisible() ? workspace : packages).toBeFocused();
+    await expect(mobile ? workspace : packages).toBeFocused();
     await expect(counted).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });

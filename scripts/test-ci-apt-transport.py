@@ -59,6 +59,28 @@ class AptTransportTests(unittest.TestCase):
         self.assertEqual(legacy.read_text(), "deb [signed-by=/keyring.gpg] https://archive.ubuntu.com/ubuntu noble main\n")
         self.assertEqual(third_party.read_text(), before)
 
+    def test_disables_only_the_microsoft_ubuntu_feed_in_legacy_sources(self):
+        enabled = "deb [arch=amd64 signed-by=/keyring.gpg] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n"
+        edge = "deb [arch=amd64] https://packages.microsoft.com/repos/edge stable main\n"
+        other = "deb-src https://packages.example.com/ubuntu/26.04/prod resolute main"
+        path = self.write("sources.list.d/vendor.list", "# Vendor packages\n" + enabled + edge + other)
+        result = self.configure()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(path.read_text(), "# Vendor packages\n" + edge + other)
+
+    def test_disables_microsoft_deb822_stanza_and_keeps_shared_uris(self):
+        microsoft = "https://packages.microsoft.com/ubuntu/26.04/prod/"
+        standalone = f"Types: deb\nURIs: {microsoft}\nEnabled: yes\nSigned-By: /microsoft.gpg\n"
+        mixed = f"Types: deb\nURIs:\n {microsoft}\n https://packages.microsoft.com/repos/edge\nSuites: stable\n"
+        path = self.write("sources.list.d/vendor.sources", standalone + "\n" + mixed)
+        result = self.configure()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = standalone.replace("Enabled: yes", "Enabled: no") + "\n"
+        expected += "Types: deb\nURIs: https://packages.microsoft.com/repos/edge\nSuites: stable\n"
+        self.assertEqual(path.read_text(), expected)
+        self.assertEqual(self.configure().returncode, 0)
+        self.assertEqual(path.read_text(), expected)
+
     def test_repeat_runs_are_idempotent_and_bound_network_retries(self):
         path = self.write("apt-mirrors.txt", "https://archive.ubuntu.com/ubuntu priority:1\n")
         self.assertEqual(self.configure().returncode, 0)

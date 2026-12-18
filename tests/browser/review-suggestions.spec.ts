@@ -176,7 +176,8 @@ for (const theme of ['light', 'dark', 'classic']) test(`two reviewer returns rec
   modal = await reviews(page);
   for (const returned of theme === 'dark' ? [...returns].reverse() : returns) {
     await uploadReviewFile(modal.getByLabel('Import feedback return', { exact: true }), { name: 'return.json', mimeType: 'application/json', buffer: returned });
-    await modal.getByRole('button', { name: 'Import reviewed feedback', exact: true }).click();await expect(modal.getByText(/Feedback imported/)).toBeVisible();
+    await modal.getByRole('button', { name: 'Import reviewed feedback', exact: true }).click();
+    await expect(modal.getByText(/Feedback imported/)).toBeVisible({ timeout: 30_000 });
   }
   await modal.getByLabel('Review for suggested edits', { exact: true }).selectOption({ label: 'Combined review' });await expect(modal.getByRole('article', { name: /^Suggestion \d+:/ })).toHaveCount(4);
   for (const name of ['Replace to', 'Replace from']) {

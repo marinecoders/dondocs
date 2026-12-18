@@ -352,7 +352,10 @@ test('a blocked review focuses its intake decision and opens the saved updates w
   await dialog.getByRole('button', { name: 'New review copy', exact: true }).click();
   const findings = dialog.getByRole('region', { name: 'Intake before review' });
   await expect(findings.getByRole('heading')).toBeFocused();
-  await findings.getByRole('button', { name: /Apply the saved intake changes/ }).click();
+  const apply = findings.getByRole('button', { name: /Apply the saved intake changes/ });
+  await expect(apply).toBeEnabled();
+  await apply.press('Enter');
+  await expect(panel).toBeVisible();
   const review = panel.getByRole('button', { name: 'Review document updates' });
   await review.click();
   const preview = panel.getByRole('region', { name: 'Action changes preview' });

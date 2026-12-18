@@ -3,7 +3,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { expect, test, type BrowserContext, type Page, type Locator } from '@playwright/test';
 import { replaceInputText } from '../_helpers/replaceInputText';
 import { capturePackageDocument } from '../_helpers/capturePackageDocument';
-import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection, selectedPackageRevision } from './_helpers/packageWorkspace';
+import { openAddDocuments, newBlankPackage, openPackageWorkspace, packageSection, selectedPackageId, selectedPackageRevision } from './_helpers/packageWorkspace';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(150_000);
@@ -88,8 +88,10 @@ async function injectPackageWriteFailure(context: BrowserContext) {
     IDBObjectStore.prototype.put = function (value, ...args) {
       const request = put.call(this, value, ...args);
       if (sessionStorage.getItem('test-fail-package-write') && value?.key?.startsWith('action-package:')) {
+        this.transaction.addEventListener('abort', () => {
+          sessionStorage.setItem('test-aborted-package-write', value.key);
+        }, { once: true });
         this.transaction.abort();
-        sessionStorage.setItem('test-aborted-package-write', value.key);
       }
       return request;
     };
@@ -145,7 +147,8 @@ test('correspondence edits, previews and recovery stay with the selected package
   await picker.selectOption(originalMember);
   await expect(section).toHaveValue('addressing');
   await expect(subject).toHaveValue('SYNTHETIC ALPHA');
-  await page.keyboard.press('Escape');
+  await subject.press('Escape');
+  await expect(editor).toBeHidden();
   await expect(workspace.getByRole('button', { name: 'Edit document', exact: true })).toBeVisible();
 });
 
@@ -155,6 +158,7 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await page.goto('/');
   const workspace = await openPackageWorkspace(page);
   await newBlankPackage(workspace, 'Two form test');
+  const packageId = await selectedPackageId(workspace);
   await packageSection(workspace, 'Documents');
   const add = workspace.getByRole('button', { name: 'Add Unit Punishment Book' });
   await openAddDocuments(workspace);
@@ -207,9 +211,11 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await replaceInputText(remarks, 'Recover this exact input');
   await expect(editor.getByText('Unsaved changes', { exact: true })).toBeVisible();
   await picker.selectOption(first);
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-aborted-package-write')))
-    .toMatch(/^action-package:/);
-  await expect(editor.getByRole('button', { name: 'Retry save' })).toBeVisible({ timeout: 30_000 });
+  // Validate the package write after the save attempt settles. WebKit can still
+  // be validating the retained form assets when the default poll timeout expires.
+  await expect(editor.getByRole('button', { name: 'Retry save' })).toBeVisible({ timeout: 60_000 });
+  expect(await page.evaluate(() => sessionStorage.getItem('test-aborted-package-write')))
+    .toBe('action-package:' + packageId);
   await expect(picker).toHaveValue(second);
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
   page.once('dialog', dialog => dialog.accept());
@@ -277,8 +283,11 @@ for (const entry of ['document', 'field'] as const) {
     await packageSection(workspace, 'Documents');
     await workspace.getByRole('button', { name: 'Add Unit Punishment Book' }).click();
     await expect(workspace).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
-    await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
+    const edit = workspace.getByRole('button', { name: 'Edit form', exact: true });
+    await expect(edit).toBeEnabled();
+    await edit.press('Enter');
     const editor = page.getByRole('dialog', { name: 'Official signature test', exact: true });
+    await expect(editor).toBeVisible({ timeout: 30_000 });
     await editor.getByLabel('18 Accused full name', { exact: true }).fill('TRAINING EXAMPLE');
     if (entry === 'field') {
       await editor.getByRole('button', { name: 'Sign 9 NJP authority signature', exact: true }).click();

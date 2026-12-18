@@ -3,6 +3,7 @@ import { expect, test, type Download, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 import { replaceParagraphText } from '../_helpers/replaceParagraphText';
+import { replaceInputText } from '../_helpers/replaceInputText';
 import { fileURLToPath } from 'node:url';
 
 const fixturePath = fileURLToPath(new URL('../fixtures/package-render/baseline-1.3.98.dondocs-package.json', import.meta.url));
@@ -67,10 +68,15 @@ for (const theme of ['light', 'dark', 'classic']) test(`returned package feedbac
     await reviewModal.getByLabel('Package member comment', { exact: true }).fill('Synthetic native member question.');
     await reviewModal.getByRole('button', { name: 'Post member comment', exact: true }).click();
     await expect(reviewModal.getByText('Synthetic native member question.', { exact: true })).toBeVisible();
-    await reviewModal.getByLabel('Reviewer name for suggestion', { exact: true }).fill('Synthetic reviewer');
-    await reviewModal.getByLabel('Suggestion target', { exact: true }).selectOption({ label: 'Subject' });
-    await reviewModal.getByLabel('Proposed replacement', { exact: true }).fill('SYNTHETIC RETURNED SUBJECT');
-    await reviewModal.getByRole('button', { name: 'Add suggestion', exact: true }).click();
+    const suggestions = reviewModal.getByRole('region', { name: 'Review suggestions', exact: true });
+    const author = suggestions.getByLabel('Reviewer name for suggestion', { exact: true });
+    await replaceInputText(author, 'Synthetic reviewer');
+    await suggestions.getByLabel('Suggestion target', { exact: true }).selectOption({ label: 'Subject' });
+    await expect(suggestions.getByRole('region', { name: 'Suggestion baseline value' })).toBeVisible();
+    await replaceInputText(suggestions.getByLabel('Proposed replacement', { exact: true }), 'SYNTHETIC RETURNED SUBJECT');
+    const add = suggestions.getByRole('button', { name: 'Add suggestion', exact: true });
+    await expect(add).toBeEnabled();
+    await add.click();
     await expect(reviewModal.getByText('Suggestion submitted to this review.', { exact: true })).toBeVisible();
     await navigation.getByRole('button', { name: original.label, exact: true }).click();
     await expect(reviewModal.getByText(/Comments do not alter PDF bytes or signatures/)).toBeVisible();

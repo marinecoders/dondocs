@@ -412,18 +412,30 @@ export const PdfPageLayer = forwardRef<PdfPageLayerHandle, PdfPageLayerProps>(fu
     const el = containerRef.current;
     if (!onPageDisplay || !visible || displayTransition || !el || reportedPaint.current === true) return;
     const index = currentPageAt(el.scrollTop, el.clientHeight, layout) - 1;
+    const width = layout[index]?.width;
+    if (!width || index < first || index > last) return;
     const paint = pagePaints[index];
-    if (!paint || index < first || index > last || layout[index]?.width !== paint.width || reportedPaint.current === paint.success) return;
-    // The canvas can be repainted as it moves from the hidden layer into the
-    // restored viewport. Check its visibility on the frame that will show it.
-    const frame = requestAnimationFrame(() => {
+    const reportVisiblePaint = () => {
       if (currentPageAt(el.scrollTop, el.clientHeight, layout) - 1 !== index) return;
       const canvas = el.querySelector<HTMLCanvasElement>(`[data-pdf-page="${index}"] canvas`);
-      if (paint.success && (!canvas?.width || !canvas.height || getComputedStyle(canvas).visibility === 'hidden')) return;
-      reportedPaint.current = paint.success;
-      onPageDisplay(url, paint.success);
-    });
-    return () => cancelAnimationFrame(frame);
+      // React-PDF hides its canvas inline while drawing. Inherited visibility
+      // can change during a panel transition without changing the canvas.
+      const paintedAtWidth = paint?.success && paint.width === width;
+      const canvasAtWidth = canvas && Math.abs(parseFloat(canvas.style.width) - width) <= 1;
+      const success = !!(canvas?.width && canvas.height
+        && (paintedAtWidth || canvasAtWidth) && canvas.style.visibility !== 'hidden');
+      if (!success && (paint?.success !== false || paint.width !== width)) return;
+      if (reportedPaint.current === success) return;
+      observer.disconnect();
+      reportedPaint.current = success;
+      onPageDisplay(url, success);
+    };
+    // Promotion and resize can leave the canvas hidden temporarily. Its DOM
+    // state can settle without another callback for the current layout.
+    const observer = new MutationObserver(reportVisiblePaint);
+    observer.observe(el, { subtree: true, childList: true, attributeFilter: ['style', 'width', 'height'] });
+    reportVisiblePaint();
+    return () => observer.disconnect();
   }, [displayTransition, first, last, layout, onPageDisplay, pagePaints, scrollTop, url, viewportHeight, visible]);
 
   return (

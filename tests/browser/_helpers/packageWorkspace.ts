@@ -55,7 +55,8 @@ export async function expandPackageTools(root: Locator) {
   for (let opened = 0; opened < 100; opened++) {
     const summary = root.locator('details:not([open]) > summary:visible').first();
     if (!await summary.count()) break;
-    await summary.click();
+    // Match openPackageDisclosure while lazy content can move the summary.
+    await summary.press('Enter');
   }
   // The package details toggle appears only after its lazy panel loads.
   const loadingInformation = root.getByRole('status').filter({ hasText: /^Loading package information…$/ });
@@ -257,7 +258,9 @@ async function selectPackageMember(dialog: Locator, memberId: string) {
     await expect(picker).toHaveValue(memberId);
   } else {
     const button = navigation.locator(`button[aria-controls="${cardId}"]`);
-    await button.click();
+    await expect(button).toBeEnabled();
+    // Preview and document controls can change the layout while the card opens.
+    await button.press('Enter');
     await expect(button).toHaveAttribute('aria-current', 'true');
   }
   await expect(dialog.locator(`[id="${cardId}"]`)).toBeVisible();

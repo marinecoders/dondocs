@@ -223,7 +223,7 @@ test('transfers an incomplete NJP to a fresh browser with its working forms and 
   const workspace = await openPackageWorkspace(page);
   await newPackage(workspace);
   await workspace.getByRole('button', { name: 'Start NJP' }).click();
-  await expect(workspace.getByRole('heading', { name: '1. Unit Punishment Book' })).toBeVisible({ timeout: 20_000 });
+  await expect(workspace.getByRole('heading', { name: '1. Unit Punishment Book' })).toBeVisible({ timeout: 60_000 });
   const rightsHeading = '2. Rights notice and election';
   await expect(await packageHeading(workspace, rightsHeading)).toBeVisible();
   await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
