@@ -172,8 +172,11 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await add.click();
   await expect(workspace).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
   await expect(workspace.locator('li[id^="package-member-"]')).toHaveCount(2);
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
+  const edit = workspace.getByRole('button', { name: 'Edit form', exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
   const editor = page.getByRole('dialog', { name: 'Two form test', exact: true });
+  await expect(editor).toBeVisible({ timeout: 30_000 });
   const picker = editor.locator('header').getByRole('combobox', { name: 'Package document', exact: true });
   const section = editor.getByRole('combobox', { name: 'Form section', exact: true });
   await expect(picker.locator('option')).toHaveCount(2);
@@ -235,7 +238,9 @@ test('two Unit Punishment Books retain independent answers, previews and recover
   await history.getByRole('button', { name: 'Version 1 · Editable document' }).click();
   await expect(history.getByRole('button', { name: 'Version 1 · Editable document' })).toBeDisabled();
   await workspace.getByRole('button', { name: 'Back to current version' }).click();
-  await workspace.getByRole('button', { name: 'Edit form', exact: true }).click();
+  await expect(workspace).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
   await section.selectOption({ label: 'Full document' });
   await expect(remarks).toHaveValue('Recover this exact input', { timeout: 30_000 });
