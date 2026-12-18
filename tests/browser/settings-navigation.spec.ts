@@ -291,3 +291,44 @@ test('workspace backup downloads a restorable PDF enclosure and refuses an overs
   const pickerCalls = await page.evaluate(() => (window as Window & { backupPickerCalls?: string[] }).backupPickerCalls);
   expect(pickerCalls).toEqual(['folder with user gesture']);
 });
+
+test('a long imported profile department stays within the editor and remains selectable', async ({ page }) => {
+  const department = 'legacy-department-'.repeat(40);
+  const label = `Saved service (${department})`;
+  await openWorkspaceTool(page, 'Profiles');
+  const profiles = page.getByRole('dialog', { name: 'Profiles', exact: true });
+  await profiles.getByLabel('Import profiles').setInputFiles({
+    name: 'training-profiles.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ profiles: { 'Training Profile': {
+      department, unitLine1: 'EXAMPLE UNIT', unitLine2: '', unitAddress: '', ssic: '', from: '',
+      sigFirst: '', sigMiddle: '', sigLast: '', sigRank: '', sigTitle: '',
+    } } })),
+  });
+
+  await profiles.getByRole('button', { name: 'Edit Training Profile' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Profile' });
+  const service = editor.getByRole('combobox', { name: 'Department / Service' });
+  await expect(service).toHaveText(label);
+  await expect.poll(() => editor.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+  const fits = () => service.evaluate(control => {
+    const bounds = control.getBoundingClientRect();
+    const dialog = control.closest('[role="dialog"]')!.getBoundingClientRect();
+    return bounds.left >= dialog.left && bounds.right <= dialog.right;
+  });
+  await expect.poll(fits).toBe(true);
+  await service.press('Enter');
+  const options = page.getByRole('listbox');
+  await expect(options.getByRole('option', { name: label, exact: true })).toBeVisible();
+  await expect.poll(() => options.evaluate(list => {
+    const { left, right } = list.getBoundingClientRect();
+    return left >= 0 && right <= window.innerWidth && list.scrollWidth <= list.clientWidth;
+  })).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await editor.getByRole('textbox', { name: 'Command Line 1' }).fill('UPDATED UNIT');
+  await editor.getByRole('button', { name: 'Save profile' }).click();
+  await profiles.getByRole('button', { name: 'Edit Training Profile' }).click();
+  await expect(service).toHaveText(label);
+  await expect(editor.getByRole('textbox', { name: 'Command Line 1' })).toHaveValue('UPDATED UNIT');
+});

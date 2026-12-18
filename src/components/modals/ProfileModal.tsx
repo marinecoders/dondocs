@@ -91,6 +91,13 @@ const EMPTY_PROFILE: Profile = {
   signatureImage: undefined,
 };
 
+const profileDepartments = {
+  usmc: 'United States Marine Corps',
+  navy: 'Department of the Navy',
+  dod: 'Department of Defense',
+  dow: 'Department of War',
+} as const;
+
 export function ProfileModal() {
   // Individual selectors so the modal only re-renders on its own flag changing.
   const profileModalOpen = useUIStore((s) => s.profileModalOpen);
@@ -104,6 +111,10 @@ export function ProfileModal() {
   const [profileName, setProfileName] = useState('');
   const [applyToDocument, setApplyToDocument] = useState(false);
   const [formState, setFormState] = useState<Profile>(EMPTY_PROFILE);
+  const department = formState.department || 'usmc';
+  const savedDepartment = !Object.hasOwn(profileDepartments, department)
+    ? department === 'dla' ? 'Defense Logistics Agency' : `Saved service (${department})`
+    : null;
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   const [showUnitLookup, setShowUnitLookup] = useState(false);
   const [showSSICLookup, setShowSSICLookup] = useState(false);
@@ -397,7 +408,7 @@ export function ProfileModal() {
 
               <div data-tour="profile-letterhead" className="border-t pt-4">
                 <div className="flex items-center justify-between mb-3">
-                  <h4 className="text-sm font-medium">Letterhead Information</h4>
+                  <h3 className="text-sm font-medium">Letterhead Information</h3>
                   <Button
                     type="button"
                     variant="outline"
@@ -410,18 +421,22 @@ export function ProfileModal() {
                 </div>
                 <div className="space-y-3">
                   <div className="space-y-2">
-                    <Label>Department / Service</Label>
+                    <Label htmlFor={fieldId('department')}>Department / Service</Label>
                     <Select
-                      value={formState.department || 'usmc'}
+                      value={department}
                       onValueChange={(v) => updateField('department', v)}
                     >
-                      <SelectTrigger>
-                        <SelectValue />
+                      <SelectTrigger id={fieldId('department')} className="max-w-full [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:truncate"
+                        title={savedDepartment ?? undefined}>
+                        <SelectValue>{savedDepartment ?? undefined}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="usmc">United States Marine Corps</SelectItem>
-                        <SelectItem value="navy">Department of the Navy</SelectItem>
-                        <SelectItem value="dod">Department of Defense</SelectItem>
+                      <SelectContent position="popper" align="start" className="max-w-[var(--radix-select-content-available-width)]">
+                        {Object.entries(profileDepartments).map(([value, label]) =>
+                          <SelectItem key={value} value={value}>{label}</SelectItem>
+                        )}
+                        {savedDepartment && <SelectItem value={department}>
+                          <span className="min-w-0 whitespace-normal wrap-anywhere">{savedDepartment}</span>
+                        </SelectItem>}
                       </SelectContent>
                     </Select>
                   </div>
@@ -456,7 +471,7 @@ export function ProfileModal() {
               </div>
 
               <div className="border-t pt-4">
-                <h4 className="text-sm font-medium mb-3">Default Document Info</h4>
+                <h3 className="text-sm font-medium mb-3">Default Document Info</h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label htmlFor={fieldId('ssic')}>Default SSIC</Label>
@@ -493,7 +508,7 @@ export function ProfileModal() {
               </div>
 
               <div data-tour="profile-signature" className="border-t pt-4">
-                <h4 className="text-sm font-medium mb-3">Signature Block</h4>
+                <h3 className="text-sm font-medium mb-3">Signature Block</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-2">
                     <Label htmlFor={fieldId('sigFirst')}>First Name</Label>
@@ -681,7 +696,7 @@ export function ProfileModal() {
               </div>
 
               <div className="border-t pt-4">
-                <h4 className="text-sm font-medium mb-3">CUI Information</h4>
+                <h3 className="text-sm font-medium mb-3">CUI Information</h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label htmlFor={fieldId('cuiControlledBy')}>Controlled By</Label>
