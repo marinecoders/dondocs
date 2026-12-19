@@ -1,3 +1,4 @@
+import { permanentlyDeleteTrashedDocument } from '../_helpers/permanentlyDeleteTrashedDocument';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -110,8 +111,7 @@ for (const theme of ['light', 'dark', 'classic']) {
     await page.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();
     await workspace(page, 'Trash');
     const trash = page.getByRole('dialog', { name: 'Trash', exact: true });
-    await trash.getByRole('button', { name: 'Delete permanently', exact: true }).click();
-    await page.getByRole('alertdialog', { name: 'Permanently delete this document?', exact: true }).getByRole('button', { name: 'Delete permanently', exact: true }).click();
+    await permanentlyDeleteTrashedDocument(trash);
     await expect(trash.getByText('Trash is empty.', { exact: true })).toBeVisible();
     await trash.getByRole('button', { name: 'Close', exact: true }).click();
     await page.reload();
