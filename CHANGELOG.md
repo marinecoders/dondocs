@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.451]
+
+### Fixed
+
+- Show the field and highlight the selected occurrence in Find and replace.
+
 ## [1.3.450]
 
 ### Fixed
