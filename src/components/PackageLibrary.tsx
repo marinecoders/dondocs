@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { ActionPackage, PackageRevision } from '@/lib/actionPackages';
 import { packageSectionLabels, type PackageWorkspaceContext } from '@/lib/packageWorkspaceContext';
 import { getPackageRevision, packageDocumentName } from '@/lib/actionPackages';
+import { cn } from '@/lib/utils';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -83,8 +84,14 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
   lastWorkspace?: PackageWorkspaceContext | null;
   onContinue?(record: ActionPackage, location: PackageWorkspaceContext): void;
 }) {
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<PackageStatus>('All packages');
+  const empty = loaded && records.length === 0;
+  if (empty && (query || status !== 'All packages')) {
+    setQuery('');
+    setStatus('All packages');
+  }
   const rows = useMemo(() => records.map(record => {
     const revision = getPackageRevision(record);
     const handoffs = revision.signing?.handoffs ?? [];
@@ -106,11 +113,16 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
   const resumeReference = lastRevision ? caseReference(lastRevision) : recent?.reference;
   const lastMember = lastRevision?.members.find(member => member.id === lastWorkspace?.memberId);
   return <section aria-labelledby="package-library-title" className="space-y-7">
-    <div className="flex items-center justify-between gap-4">
+    <div className={cn('flex flex-wrap gap-4', empty ? 'flex-col items-start' : 'items-center justify-between')}>
       <h1 id="package-library-title" className="text-2xl font-semibold tracking-tight">Packages</h1>
-      <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}><Plus aria-hidden="true" />New package</Button>
+      <div className={cn(empty && 'rounded-lg border border-border bg-card p-5')}>
+        {empty && <p className="mb-4 text-sm text-muted-foreground">Keep the documents and supporting files for an action together in a package.</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button data-new-package disabled={!loaded || disabled} onClick={onCreate}><Plus aria-hidden="true" />New package</Button>
+          {onImport && <Button variant="outline" disabled={!loaded || disabled} onClick={onImport}>Import package</Button>}
+        </div>
+      </div>
     </div>
-    {onImport && <Button variant="link" className="h-auto p-0" disabled={!loaded || disabled} onClick={onImport}>Import package</Button>}
     {recent && lastWorkspace && onContinue && !search && status === 'All packages' && <div className="space-y-1">
       <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal break-words text-left" disabled={!loaded || disabled} onClick={() => onContinue(recent.record, lastWorkspace)}>
         <span className="min-w-0 [overflow-wrap:anywhere]">Continue {recent.record.name}{resumeReference ? ' · ' + resumeReference : ''}</span>
@@ -121,12 +133,11 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
         {!lastRevision && ' · Current version'}</p>
     </div>}
     {onResume && <Button variant="outline" disabled={!loaded || disabled} onClick={onResume}>Resume unfinished action</Button>}
-    {!loaded ? <p role="status" className="text-sm text-muted-foreground">Loading packages…</p> : records.length === 0 ?
-      <p className="py-10 text-sm text-muted-foreground">No packages yet. Create one to bring your documents together.</p> : <>
+    {!loaded ? <p role="status" className="text-sm text-muted-foreground">Loading packages…</p> : !empty && <>
         <label className="flex items-center gap-2 rounded-md border bg-background px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
           <Search className="size-4 shrink-0" aria-hidden="true" />
           <span className="sr-only">Search packages</span>
-          <input type="search" placeholder="Search packages" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground outline-none"
+          <input ref={searchInput} type="search" placeholder="Search packages" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground outline-none"
             value={query} onChange={event => setQuery(event.target.value)} />
         </label>
         <label className="flex w-fit flex-wrap items-center gap-2 text-sm">
@@ -157,7 +168,14 @@ export function PackageLibrary({ records, loaded, disabled, onOpen, onCreate, on
             </li>;
           })}
         </ul>
-        {filtered.length === 0 && <p role="status" className="text-sm text-muted-foreground">No matching packages.</p>}
+        {filtered.length === 0 && <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="text-sm text-muted-foreground">No matching packages.</p>
+          <Button size="sm" variant="outline" onClick={() => {
+            setQuery('');
+            setStatus('All packages');
+            searchInput.current?.focus();
+          }}>Clear filters</Button>
+        </div>}
       </>}
   </section>;
 }

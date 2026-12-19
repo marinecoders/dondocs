@@ -38,7 +38,7 @@ for (const theme of ['light', 'dark', 'classic']) test.describe(`package workspa
       await expect(dialog).toBeHidden();
       dialog = await openPackageWorkspace(page);
       await expect(dialog.getByRole('heading', { name: 'Packages', exact: true, level: 1 })).toBeVisible();
-      await expect(dialog.getByText('No packages yet. Create one to bring your documents together.', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('Keep the documents and supporting files for an action together in a package.', { exact: true })).toBeVisible();
     }
   });
 
@@ -299,8 +299,20 @@ test('moves a named package to Trash, undoes removal and restores it after reloa
     await expect(workspace.getByRole('button', { name: 'Undo moving ' + name + ' to Trash' })).toBeFocused();
     await expect(row).toHaveCount(0);
   }
+  const search = workspace.getByRole('searchbox', { name: 'Search packages' });
+  const status = workspace.getByRole('combobox', { name: 'Status' });
+  await search.fill('wrong case');
+  await status.selectOption('Archived');
+  await workspace.getByRole('button', { name: 'Clear filters' }).press('Enter');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(status).toHaveValue('All packages');
+  await expect(row).toBeVisible();
+  await search.fill('case 104');
   await remove();
+  await expect(search).toBeHidden();
   await workspace.getByRole('button', { name: 'Undo moving ' + name + ' to Trash' }).click();
+  await expect(search).toHaveValue('');
   await expect(row.locator('button[data-package-id]')).toBeFocused();
   await remove();
   await page.reload();

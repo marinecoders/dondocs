@@ -7,6 +7,12 @@ Releases before 1.2.0 predate this file and are recorded only as git tags.
 
 ## [Unreleased]
 
+## [1.3.455]
+
+### Fixed
+
+- Put New package and Import package beside the guidance in an empty package library.
+
 ## [1.3.454]
 
 ### Fixed

@@ -69,3 +69,62 @@ it('confirms the selected case before moving either of two identically named pac
   await user.click(within(confirmation).getByRole('button', { name: 'Move to Trash' }));
   expect(onTrash).toHaveBeenCalledExactlyOnceWith(second);
 });
+
+it('keeps the create and import actions together through empty, loading and busy states', () => {
+  const onCreate = vi.fn(), onImport = vi.fn();
+  const props = { records: [], onOpen: vi.fn(), onCreate, onImport };
+  const view = render(<PackageLibrary {...props} loaded={false} disabled={false} />);
+  const create = screen.getByRole('button', { name: 'New package' });
+  const load = screen.getByRole('button', { name: 'Import package' });
+  expect(create).toBeDisabled();
+  expect(load).toBeDisabled();
+
+  view.rerender(<PackageLibrary {...props} loaded disabled={false} />);
+  const explanation = screen.getByText(/Keep the documents and supporting files/);
+  expect(explanation.parentElement).toContainElement(create);
+  expect(create.parentElement).toContainElement(load);
+  fireEvent.click(create);
+  fireEvent.click(load);
+  expect(onCreate).toHaveBeenCalledOnce();
+  expect(onImport).toHaveBeenCalledOnce();
+
+  view.rerender(<PackageLibrary {...props} loaded disabled />);
+  expect(create).toBeDisabled();
+  expect(load).toBeDisabled();
+});
+
+it('clears hidden filters when the library becomes empty and preserves them while reloading', () => {
+  const initial = make('first', 'TRAIN-01');
+  const props = { loaded: true, disabled: false, onOpen: vi.fn(), onCreate: vi.fn() };
+  const view = render(<PackageLibrary {...props} records={[initial]} />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'TRAIN-01' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'Archived' } });
+
+  view.rerender(<PackageLibrary {...props} loaded={false} records={[]} />);
+  view.rerender(<PackageLibrary {...props} records={[initial]} />);
+  expect(screen.getByRole('searchbox')).toHaveValue('TRAIN-01');
+  expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('Archived');
+
+  view.rerender(<PackageLibrary {...props} records={[]} />);
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  view.rerender(<PackageLibrary {...props} records={[make('second', 'TRAIN-02')]} />);
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('All packages');
+  expect(screen.getByRole('button', { name: /Case reference TRAIN-02/ })).toBeVisible();
+});
+
+it('restores matching entries and moves focus to search when clearing both filters', async () => {
+  const user = userEvent.setup();
+  render(<PackageLibrary records={[make('first', 'TRAIN-01')]} loaded disabled={false} onOpen={vi.fn()} onCreate={vi.fn()} />);
+  const search = screen.getByRole('searchbox');
+  const status = screen.getByRole('combobox', { name: 'Status' });
+  await user.type(search, 'not in library');
+  await user.selectOptions(status, 'Archived');
+  expect(screen.getByRole('status')).toHaveTextContent('No matching packages.');
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue('');
+  expect(status).toHaveValue('All packages');
+  expect(screen.getByRole('button', { name: /Case reference TRAIN-01/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+});
