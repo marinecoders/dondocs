@@ -2,9 +2,10 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ParagraphCommentsButton } from '@/components/editor/ParagraphCommentsButton';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { DocumentComments } from '@/components/editor/DocumentComments';
 import { useDocumentStore } from '@/stores/documentStore';
-import { useDocumentsStore } from '@/stores/documentsStore';
+import { captureDocumentScope, useDocumentsStore } from '@/stores/documentsStore';
 import { freshParagraphs } from '@/lib/paragraphIdentity';
 
 beforeEach(() => {
@@ -22,7 +23,7 @@ function post() {
 describe('paragraph comment entry and context', () => {
   it('opens directly on the selected node and reports its current position after movement', () => {
     const id = useDocumentStore.getState().paragraphs[1].id!;
-    render(<ParagraphCommentsButton paragraphId={id} index={1} />);
+    render(<TooltipProvider><ParagraphCommentsButton paragraphId={id} index={1} /></TooltipProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Comment on paragraph 2' }));
     expect(screen.getByLabelText('Comment on')).toHaveValue(`paragraph:${id}`);
     post();
@@ -63,7 +64,7 @@ describe('paragraph comment entry and context', () => {
 
   it('closes a paragraph-launched editor on owner switch instead of reusing its target', () => {
     const id = useDocumentStore.getState().paragraphs[0].id!;
-    render(<ParagraphCommentsButton paragraphId={id} index={0} />);
+    render(<TooltipProvider><ParagraphCommentsButton paragraphId={id} index={0} /></TooltipProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Comment on paragraph 1' }));
     fireEvent.change(screen.getByLabelText('Comment', { exact: true }), { target: { value: 'Old document note.' } });
     act(() => useDocumentsStore.getState().newDocument());
@@ -74,8 +75,34 @@ describe('paragraph comment entry and context', () => {
   it('keeps very large paragraph targets explicit instead of capturing truncated context', () => {
     const id = useDocumentStore.getState().paragraphs[0].id!;
     act(() => useDocumentStore.getState().updateParagraph(0, { text: 'x'.repeat(20_001) }));
-    render(<ParagraphCommentsButton paragraphId={id} index={0} />);
+    render(<TooltipProvider><ParagraphCommentsButton paragraphId={id} index={0} /></TooltipProvider>);
     expect(screen.getByRole('button', { name: 'Comment on paragraph 1' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Comment on paragraph 1' })).toHaveAttribute('title', expect.stringContaining('20,000'));
+    expect(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' })).toHaveAccessibleDescription(expect.stringContaining('whole-document comment'));
+  });
+
+  it('requires the selected paragraph identity to match the current row even when text matches', () => {
+    const paragraphs = freshParagraphs([{ text: 'Same text', level: 0 }, { text: 'Same text', level: 0 }]);
+    useDocumentStore.setState({ paragraphs });
+    const selection = { context: 'Same text', start: 0, end: 4 };
+    const selectionOwner = captureDocumentScope();
+    const props = { paragraphId: paragraphs[0].id, selection, selectionOwner };
+    const view = render(<TooltipProvider><ParagraphCommentsButton {...props} index={0} /></TooltipProvider>);
+
+    expect(screen.getByRole('button', { name: 'Comment on selection in paragraph 1' })).toHaveAttribute('aria-disabled', 'false');
+    act(() => useDocumentStore.getState().reorderParagraphs(0, 1));
+    const wrongRow = screen.getByRole('button', { name: 'Comment on selection in paragraph 1' });
+    expect(wrongRow).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(wrongRow);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    view.rerender(<TooltipProvider><ParagraphCommentsButton {...props} index={1} /></TooltipProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Comment on selection in paragraph 2' }));
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(screen.getByLabelText('Comment on')).toHaveValue('selection');
+    post();
+    expect(useDocumentStore.getState().reviewComments?.threads[0].anchor).toMatchObject({
+      kind: 'range', paragraphId: paragraphs[0].id, start: 0, end: 4,
+    });
   });
 });
