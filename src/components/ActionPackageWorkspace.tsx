@@ -238,7 +238,7 @@ function PackageDialog({
   const [readerEntry, setReaderEntry] = useState<{ member: PackageMember; edge: "first" | "last" }>();
   const [activeMemberId, setActiveMemberId] = useState<string | null>(null);
   const overviewRef = useRef<HTMLDivElement>(null);
-  const mainScroll = useRef<HTMLDivElement>(null);
+  const mainScroll = useRef<HTMLElement>(null);
   const preparedResultRef = useRef<HTMLDivElement>(null);
   const dialogRoot = useRef<HTMLDivElement>(null), destinationOwner = useRef(''), destinationSequence = useRef(0);
   const cancelOperationButton = useRef<HTMLButtonElement>(null);
@@ -1178,7 +1178,7 @@ function PackageDialog({
               <Button variant="ghost" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5" disabled={busy || pendingPackageEdits} onClick={() => navigate('delivery')}>Return to delivery</Button>}
             {record && !library && <Button variant="ghost" className="package-workspace-history" onClick={() => setHistoryOpen(true)}>Version history</Button>}
           </aside>
-          <div ref={mainScroll} className="package-workspace-main">
+          <section ref={mainScroll} aria-label="Package content" tabIndex={0} className="package-workspace-main">
             <div className="package-workspace-content">
               <div className="package-workspace-feedback" aria-live="polite">
                 {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
@@ -2249,7 +2249,7 @@ function PackageDialog({
                 </>}
               </div>
             </div>
-          </div>
+          </section>
         </div>
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
           <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Version history</DialogTitle><DialogDescription>{record?.name}</DialogDescription></DialogHeader>

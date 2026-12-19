@@ -50,3 +50,33 @@ it('names an open saved form even when it has been retired from the catalog', ()
   render(<FormPicker value="fixture" onSelect={vi.fn()} />);
   expect(screen.getByRole('button', { name: 'Fixture form' })).toHaveTextContent('Fixture form');
 });
+
+it('keeps keyboard selection by form identity when favorites reorder the list', () => {
+  const onSelect = vi.fn();
+  render(<FormPicker value="alpha" onSelect={onSelect} />);
+  fireEvent.click(screen.getByRole('button', { name: 'FORM 1 - Alpha' }));
+  const search = screen.getByRole('combobox', { name: 'Search forms' });
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  act(() => useFormStore.setState({ favoriteForms: ['beta'] }));
+  expect(document.getElementById(search.getAttribute('aria-activedescendant')!)).toHaveTextContent('Alpha');
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(search).toBeVisible();
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('alpha');
+});
+
+it('renders each stored shortcut once and gives it a unique keyboard target', () => {
+  useFormStore.setState({ favoriteForms: ['removed', 'beta', 'beta'], recentForms: ['beta', 'alpha', 'alpha'] });
+  const onSelect = vi.fn();
+  render(<FormPicker value="alpha" onSelect={onSelect} />);
+  fireEvent.click(screen.getByRole('button', { name: 'FORM 1 - Alpha' }));
+  const options = screen.getAllByRole('option');
+  expect(options.map(option => option.textContent)).toEqual(['FORM 2 Beta', 'FORM 1 Alpha']);
+  expect(new Set(options.map(option => option.id)).size).toBe(2);
+  const search = screen.getByRole('combobox');
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('alpha');
+});

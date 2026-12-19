@@ -153,16 +153,26 @@ test('auto-backup keeps an existing file intact and writes updates to the new mi
   const settings = page.getByRole('region', { name: 'Backup & restore', exact: true });
   await settings.getByRole('button', { name: 'Choose auto-backup folder' }).click();
   await expect(settings.getByText(/Auto-backup file: dondocs-backup-2\.json/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Update backup file' }).click();
-  const savedFiles = await page.evaluate(async () => {
+  const updateBackup = settings.getByRole('button', { name: 'Update backup file' });
+  await updateBackup.click();
+  await expect(updateBackup).toBeEnabled();
+
+  const originalFile = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
-    async function readBackup(name: string) {
-      return (await (await root.getFileHandle(name)).getFile()).text();
-    }
-    return Promise.all([readBackup('dondocs-backup.json'), readBackup('dondocs-backup-2.json')]);
+    return (await (await root.getFileHandle('dondocs-backup.json')).getFile()).text();
   });
-  expect(savedFiles[0]).toBe(original);
-  expect(savedFiles[1]).toContain('BACKUP SAFETY TEST');
+  expect(originalFile).toBe(original);
+  await expect.poll(() => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const mirror = await root.getFileHandle('dondocs-backup-2.json');
+    try {
+      return await (await mirror.getFile()).text();
+    } catch (error) {
+      // A scheduled backup can replace the file after getFile snapshots it.
+      if (error instanceof DOMException && error.name === 'NotReadableError') return null;
+      throw error;
+    }
+  })).toContain('BACKUP SAFETY TEST');
 });
 
 test('reviews a backup without writing and restores only the selected document and its PDF', async ({ page }) => {

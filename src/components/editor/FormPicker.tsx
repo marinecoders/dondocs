@@ -32,7 +32,7 @@ export function FormPicker({
   const touchRecent = useFormStore((s) => s.touchRecentForm);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [activeFormType, setActiveFormType] = useState<FormType | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const openingCatalog = useRef(false);
@@ -47,11 +47,13 @@ export function FormPicker({
     const hit = catalog.filter(matches);
     const q = query.trim();
     const used = new Set<string>();
-    const take = (ids: string[]) =>
-      ids
-        .map((id) => hit.find((f) => f.formType === id))
-        .filter((f): f is CatalogForm => !!f && !used.has(f.formType))
-        .map((f) => (used.add(f.formType), f));
+    const byFormType = new Map(hit.map(form => [form.formType, form]));
+    const take = (ids: string[]) => ids.flatMap(id => {
+      const form = byFormType.get(id);
+      if (!form || used.has(form.formType)) return [];
+      used.add(form.formType);
+      return [form];
+    });
     const out: Array<{ label: string; forms: CatalogForm[] }> = [];
     // Published forms already passed review. Keep personal shortcuts first.
     if (!q) {
@@ -68,11 +70,12 @@ export function FormPicker({
   }, [catalog, favorites, recents, query]);
   const options = groups.flatMap(group => group.forms);
   const optionId = (form: CatalogForm) => `${listId}-${form.formType}`;
+  const activeIndex = options.findIndex(form => form.formType === activeFormType);
   const active = options[activeIndex];
 
   const moveActive = (index: number) => {
-    setActiveIndex(index);
     const form = options[index];
+    setActiveFormType(form?.formType ?? null);
     if (form) document.getElementById(optionId(form))?.scrollIntoView({ block: 'nearest' });
   };
 
@@ -89,7 +92,7 @@ export function FormPicker({
       onOpenChange={(o) => {
         openingCatalog.current = false;
         setOpen(o);
-        setActiveIndex(-1);
+        setActiveFormType(null);
         if (!o) setQuery('');
       }}
     >
@@ -100,13 +103,13 @@ export function FormPicker({
           ref={triggerRef}
           aria-description="Change form type"
           aria-expanded={open}
-          className="w-full justify-between font-normal"
+          className="h-auto min-h-9 w-full justify-between gap-2 font-normal"
         >
-          <span className="truncate">{current?.name ?? (pinned?.formId === value ? pinned.label : 'Select form type')}</span>
+          <span className="min-w-0 whitespace-normal text-left wrap-anywhere">{current?.name ?? (pinned?.formId === value ? pinned.label : 'Select form type')}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[max(18rem,var(--radix-popover-trigger-width))] max-w-[calc(100vw-2rem)] p-0" align="start" onCloseAutoFocus={event => {
+      <PopoverContent className="flex max-h-[var(--radix-popover-content-available-height)] w-[max(18rem,var(--radix-popover-trigger-width))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0" align="start" onCloseAutoFocus={event => {
         if (openingCatalog.current) {
           event.preventDefault();
           openingCatalog.current = false;
@@ -116,19 +119,19 @@ export function FormPicker({
         inputRef.current?.focus();
       }}>
         <FormCatalogStatus />
-        <div className="flex items-center gap-2 border-b border-border px-3">
+        <div className="flex shrink-0 items-center gap-2 border-b border-border px-3">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           <Input
             ref={inputRef}
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setActiveIndex(-1); }}
+            onChange={(e) => { setQuery(e.target.value); setActiveFormType(null); }}
             role="combobox"
             aria-expanded={open}
             aria-autocomplete="list"
             aria-controls={listId}
             aria-activedescendant={active ? optionId(active) : undefined}
             onKeyDown={event => {
-              if (!options.length) return;
+              if (event.nativeEvent.isComposing || !options.length) return;
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
                 moveActive(event.key === 'ArrowDown' ? (activeIndex + 1) % options.length : activeIndex <= 0 ? options.length - 1 : activeIndex - 1);
@@ -142,7 +145,7 @@ export function FormPicker({
             className="h-9 border-0 bg-transparent px-0 shadow-none dark:bg-transparent focus-visible:ring-0"
           />
         </div>
-        <div id={listId} className="max-h-72 overflow-y-auto p-1" role="listbox" aria-label="Forms">
+        <div id={listId} className="min-h-0 max-h-72 overflow-y-auto p-1" role="listbox" aria-label="Forms">
           {groups.length === 0 && (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">No forms match.</p>
           )}
@@ -159,10 +162,10 @@ export function FormPicker({
                   role="option"
                   tabIndex={-1}
                   aria-selected={f.formType === value}
-                  onMouseMove={() => setActiveIndex(options.indexOf(f))}
+                  onMouseMove={() => setActiveFormType(f.formType)}
                   onClick={() => pick(f)}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm outline-none',
+                    'flex min-h-11 w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm outline-none',
                     'hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent',
                     active === f && 'bg-accent text-accent-foreground'
                   )}
@@ -171,8 +174,8 @@ export function FormPicker({
                     className={cn('h-4 w-4 shrink-0', f.formType === value ? 'opacity-100' : 'opacity-0')}
                     aria-hidden
                   />
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="text-muted-foreground">{f.number}</span> {f.title}
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    {f.number && <><span className="text-muted-foreground">{f.number}</span>{' '}</>}{f.title}
                   </span>
                   {favorites.includes(f.formType) && (
                     <Star className="h-3 w-3 shrink-0 fill-current text-muted-foreground" aria-hidden />
@@ -182,7 +185,7 @@ export function FormPicker({
             </div>
           ))}
         </div>
-        {onBrowse && <div className="border-t border-border p-1">
+        {onBrowse && <div className="shrink-0 border-t border-border p-1">
           <Button variant="ghost" className="w-full justify-start" onClick={() => {
             openingCatalog.current = true;
             setOpen(false);
