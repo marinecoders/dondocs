@@ -6,8 +6,10 @@ import { documentIdentity } from './documentIdentity';
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
+test.beforeEach(async ({ page }, info) => {
+  if (!info.tags.includes('@first-visit')) {
+    await page.addInitScript(() => localStorage.setItem('browser-test-visitor', 'returning'));
+  }
 });
 
 test('document identity ignores clock jitter and history changes but detects a real reload', async ({ page }) => {
@@ -327,4 +329,23 @@ test('a reload during a first draft save does not offer the same clause twice th
   await expect.poll(() => savedSubjects(page)).toHaveLength(1);
   await page.getByRole('button', { name: 'Document actions', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: /^Open recovered copies/ })).toHaveCount(0);
+});
+
+test('starts a fresh draft with keyboard focus in the writing area', { tag: '@first-visit' }, async ({ page }) => {
+  await page.goto('/');
+  const welcome = page.getByRole('dialog', { name: 'Welcome aboard DonDocs' });
+  await expect(welcome).toBeVisible();
+  await welcome.getByRole('button', { name: 'Start writing' }).press('Enter');
+  await expect(welcome).toBeHidden();
+
+  const subject = page.getByRole('textbox', { name: 'Subject', exact: true });
+  const preview = page.getByRole('button', { name: 'Preview', exact: true });
+  await expect(preview).toBeVisible();
+  if (await preview.getAttribute('aria-haspopup') === 'dialog') {
+    await expect(page.getByRole('main')).toBeFocused();
+    await subject.click();
+  }
+  await expect(subject).toBeFocused();
+  await page.keyboard.type('New correspondence draft');
+  await expect(subject).toHaveValue('New correspondence draft');
 });

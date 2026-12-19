@@ -1,11 +1,14 @@
+import { useRef } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
 import { TourButton } from '@/components/tour/TourButton';
-import { useTourStore, hasCompletedTour } from '@/stores/tourStore';
+import { useTourStore } from '@/stores/tourStore';
 import { useUIStore } from '@/stores/uiStore';
 import { getDeviceInfo } from '@/utils/device';
 import { isFirstVisit } from '@/lib/firstVisit';
@@ -29,32 +32,42 @@ const SIG_FONT = "'Damion', cursive";
 // Fixed issue date: the welcome letter is dated once, not on every visit.
 const ISSUE_DATE = '29 Dec 2025';
 
-export function WelcomeModal() {
+export function WelcomeModal({ onStartWriting }: { onStartWriting?: () => boolean }) {
   const open = useUIStore((state) => state.welcomeOpen);
   const setOpen = useUIStore((state) => state.setWelcomeOpen);
-
-  const finish = (startTour: boolean) => {
+  const expandLetter = useUIStore((state) => state.welcomeLetterExpanded);
+  const nextAction = useRef<'templates' | 'write' | 'tour' | null>(null);
+  const finish = (action: NonNullable<typeof nextAction.current>) => {
+    nextAction.current = action;
     setOpen(false);
-    // The tour is now opt-in: only launch it when the user explicitly asks, so a
-    // new user isn't force-marched through a 7-step overlay before they can type.
-    // It stays one click away from the Help menu and the getting-started checklist.
-    if (startTour && !hasCompletedTour()) {
-      setTimeout(() => useTourStore.getState().start(), 350);
-    }
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={next => setOpen(next)}>
       <DialogContent
         className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col"
         showCloseButton={false}
+        onCloseAutoFocus={event => {
+          const action = nextAction.current;
+          nextAction.current = null;
+          if (action === 'templates') {
+            queueMicrotask(() => useUIStore.getState().setTemplateLoaderOpen(true));
+          } else if (action === 'tour') {
+            queueMicrotask(() => useTourStore.getState().start());
+          } else if (action === 'write' && onStartWriting?.()) {
+            event.preventDefault();
+          }
+        }}
       >
-        {/* The visible title is the letter's Subj line; this sr-only heading
-            keeps the dialog accessible without duplicating it. */}
-        <DialogTitle className="sr-only">Welcome aboard DonDocs</DialogTitle>
+        <DialogHeader className="shrink-0 px-5 pt-5 pb-3 text-left sm:px-6">
+          <DialogTitle>Welcome aboard DonDocs</DialogTitle>
+          <DialogDescription>Draft naval correspondence and forms with a live preview. Your work stays in this browser.</DialogDescription>
+        </DialogHeader>
 
-        {/* The welcome message, drafted as a naval letter on cream paper. */}
-        <div className="flex-1 overflow-y-auto min-h-0 p-4 pb-0">
+        <details open={expandLetter} className="min-h-0 overflow-y-auto px-5 sm:px-6">
+          <summary className="w-fit cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+            Read the welcome letter
+          </summary>
           <div
             className="rounded-[3px] px-6 py-6 sm:px-8 shadow-xl"
             style={{ backgroundColor: PAPER_BG, color: INK, fontFamily: SERIF }}
@@ -135,18 +148,18 @@ export function WelcomeModal() {
               />
             </div>
           </div>
-        </div>
+        </details>
 
-        {/* Controls live in the chrome below the letter. */}
-        <DialogFooter className="px-4 sm:px-6 py-3 sm:py-4 shrink-0 sm:items-center">
-          <div className="flex items-center gap-2">
-            <TourButton variant="ghost" size="default" onClick={() => finish(true)}>
-              Take a quick tour
-            </TourButton>
-            <TourButton size="default" arrow="next" onClick={() => finish(false)}>
-              Start writing
-            </TourButton>
-          </div>
+        <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 px-5 py-4 sm:px-6">
+          <TourButton variant="ghost" size="default" onClick={() => finish('tour')}>
+            Take a quick tour
+          </TourButton>
+          <TourButton variant="outline" size="default" onClick={() => finish('templates')}>
+            Browse templates
+          </TourButton>
+          <TourButton size="default" arrow="next" onClick={() => finish('write')}>
+            Start writing
+          </TourButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -155,7 +168,7 @@ export function WelcomeModal() {
 
 // Export helper to reset welcome modal (for settings/help menu)
 export function resetWelcomeModal() {
-  useUIStore.getState().setWelcomeOpen(true);
+  useUIStore.getState().setWelcomeOpen(true, true);
 }
 
 /**
