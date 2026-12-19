@@ -98,6 +98,7 @@ export function PreviewPanel({ pdfUrl, hasHints = false, starterExamples, isComp
                   documentId={documentId}
                   pdfUrl={pdfUrl}
                   allowOpenInTab={!hasHints}
+                  hasStarterExamples={hasHints}
                   starterExamples={starterExamples}
                   toolbarLabel={previewLabel}
                   onPageDisplay={handlePageDisplay}
