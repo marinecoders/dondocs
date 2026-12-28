@@ -34,6 +34,13 @@ AcroForm widget geometry is preferred; the limited positioned-XFA fallback
 rejects scripts, calculations and flowed layout. Pure dynamic XFA placeholders
 are refused and recorded in `docs/xfa-manual-queue.tsv` for manual handling.
 
+For a printable dynamic XFA form, an XFA-capable viewer can print a blank
+edition to static pages. Review the printed pages against the source before
+mapping answer boxes by hand. Record the official download URL, source
+checksum, and rendering decisions in `extraction.json`, then use the same
+candidate, review, and publication steps below. NAVMC 10476 uses this path.
+Its PDF export preserves the blank signature area for signing after export.
+
 Preparation writes `form.candidate.json`, `changes.json` and
 `placement-report.json`, alongside `extraction.json` and the draft files.
 `promote_form.py` is a compatibility wrapper for **prepare** only. Reharvesting
@@ -263,10 +270,9 @@ placing an answer in the wrong location. Definition dimensions must match the
 actual asset. Geometry is checked even when a field has no answer.
 
 CI rejects new failures and stale entries in `data/form-geometry-baseline.json`.
-Its empty inventory describes the current published source tree, which contains
-only the two built-in NAVMC template sets and no generic `form.json` files. It is
-not a geometry certification of the separate, unmerged form-library corpus.
-Passing bounds checks also does not prove alignment with printed labels; retain
+The baseline records accepted failures. The gate discovers the published form
+definitions from the catalog on each run.
+Passing bounds checks also does not prove alignment with printed labels. Retain
 rendered placement review when publishing a form.
 
 ## Placement rotation

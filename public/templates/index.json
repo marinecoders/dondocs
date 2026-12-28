@@ -107,6 +107,35 @@
       "pages": [
         "original.pdf"
       ]
+    },
+    {
+      "id": "navmc10476",
+      "name": "NAVMC 10476 - Reserve Qualification Summary",
+      "directory": "NAVMC10476 - Reserve Qualification Summary/revisions/8e969457a440a1bccb8d596bba94cb294befc0c3f60a9f618fac7cba2482bedc",
+      "status": "published",
+      "description": "Summarize military and civilian qualifications for Reserve matters.",
+      "category": "Personnel & Records",
+      "keywords": [
+        "RQS",
+        "reserve qualifications",
+        "reserve board"
+      ],
+      "pages": [
+        "page1.pdf",
+        "page2.pdf",
+        "page3.pdf"
+      ],
+      "pageLabels": [
+        "Privacy Act and continuation",
+        "Main form",
+        "Instructions"
+      ],
+      "sourceDirectory": "NAVMC10476 - Reserve Qualification Summary",
+      "config": true,
+      "renderer": "generic",
+      "verified": true,
+      "definitionRevision": "8e969457a440a1bccb8d596bba94cb294befc0c3f60a9f618fac7cba2482bedc",
+      "templateRevision": "5606669a40af5c11dc68d0376a8d0880eb34a50e47290b093d8e4afe5f478983"
     }
   ]
 }
