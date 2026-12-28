@@ -18,7 +18,7 @@ const placement = z.object({
   fieldId: id, optionId: z.string().min(1).optional(), page: z.number().int().positive(), box,
   rotation: z.literal(270).optional(),
   appearance: z.enum(['text', 'mark']), overflow: z.enum(['error', 'shrink']).default('shrink'),
-  dateFormat: z.enum(['iso', 'mdy', 'dmy']).optional(),
+  dateFormat: z.enum(['iso', 'mdy', 'dmy', 'yyyymmdd']).optional(),
 }).strict();
 const page = z.object({
   file: z.string().regex(/^[A-Za-z0-9_.-]+\.pdf$/),
@@ -49,6 +49,17 @@ export function formTemplateFiles(definition: FormDefinition) {
 
 export type AnswerField = z.infer<typeof field>;
 export type Placement = z.infer<typeof placement>;
+
+export function formatPlacedDate(isoDate: string, format: Placement['dateFormat']): string {
+  const [year, month, day] = isoDate.split('-');
+  switch (format) {
+    case 'mdy': return `${month}/${day}/${year}`;
+    case 'dmy': return `${day}/${month}/${year}`;
+    case 'yyyymmdd': return `${year}${month}${day}`;
+    default: return isoDate;
+  }
+}
+
 export type Answer = string | boolean | string[];
 export type Answers = Record<string, Answer>;
 export interface AnswerRow { id: string; answers: Answers }

@@ -36,10 +36,11 @@ are refused and recorded in `docs/xfa-manual-queue.tsv` for manual handling.
 
 For a printable dynamic XFA form, an XFA-capable viewer can print a blank
 edition to static pages. Review the printed pages against the source before
-mapping answer boxes by hand. Record the official download URL, source
-checksum, and rendering decisions in `extraction.json`, then use the same
-candidate, review, and publication steps below. NAVMC 10476 uses this path.
-Its PDF export preserves the blank signature area for signing after export.
+mapping answer boxes by hand. Record the source, checksum, and rendering
+decisions in `extraction.json`. Include the official download URL when
+available, then use the candidate, review, and publication steps below.
+NAVMC 10476 and NAVMC 799 use this path. Their PDF exports preserve the
+blank signature areas for signing after export.
 
 Preparation writes `form.candidate.json`, `changes.json` and
 `placement-report.json`, alongside `extraction.json` and the draft files.
@@ -278,6 +279,10 @@ rendered placement review when publishing a form.
 ## Placement rotation
 
 The v2 definition supports optional `rotation: 270` on ordinary and repeated-row text placements. This rotates a placement's text, not the template page. Page/source normalization is a separate import step. Regenerate the [schema](form-definition.schema.json) after model changes; `npm run docs:check` detects schema drift.
+
+Date answers use `YYYY-MM-DD` in the editor and saved draft. A placement with
+`dateFormat: "yyyymmdd"` prints the date as eight digits, as used in the
+NAVMC 799 certification blocks.
 
 ### Configured-form roster mapping
 

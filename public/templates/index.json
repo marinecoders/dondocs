@@ -136,6 +136,30 @@
       "verified": true,
       "definitionRevision": "8e969457a440a1bccb8d596bba94cb294befc0c3f60a9f618fac7cba2482bedc",
       "templateRevision": "5606669a40af5c11dc68d0376a8d0880eb34a50e47290b093d8e4afe5f478983"
+    },
+    {
+      "id": "navmc799",
+      "name": "NAVMC 799 - Voluntary Inactive Duty Training (IDT) Report",
+      "directory": "NAVMC799 - Voluntary Inactive Duty Training Report/revisions/e5e572c9ce85615ec19c84119e1ea6b5508d683cc8e5c36b830aeb5a04114363",
+      "status": "published",
+      "description": "Record voluntary inactive duty training for Reserve retirement points.",
+      "category": "Personnel & Records",
+      "keywords": [
+        "Voluntary IDT",
+        "Appropriate Duty",
+        "Associate Duty",
+        "retirement points",
+        "Equivalent Instruction Report"
+      ],
+      "pages": [
+        "page1.pdf"
+      ],
+      "sourceDirectory": "NAVMC799 - Voluntary Inactive Duty Training Report",
+      "config": true,
+      "renderer": "generic",
+      "verified": true,
+      "definitionRevision": "e5e572c9ce85615ec19c84119e1ea6b5508d683cc8e5c36b830aeb5a04114363",
+      "templateRevision": "73105f4f7c3231ca1140007744643dc57ecbf78c3fc35ccaff86b9533e3cdf18"
     }
   ]
 }

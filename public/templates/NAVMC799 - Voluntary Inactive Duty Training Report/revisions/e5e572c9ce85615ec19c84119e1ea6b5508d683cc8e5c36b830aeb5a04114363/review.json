@@ -1,0 +1,8 @@
+{
+  "status": "reviewed",
+  "candidateDigest": "e5e572c9ce85615ec19c84119e1ea6b5508d683cc8e5c36b830aeb5a04114363",
+  "reviewer": "Codex",
+  "notes": "Compared the blank and sample fills against the July 2026 printed layout. Mapped each field by its visible label, checked the three initial boxes and both certification blocks, and verified the clean PDF contains only the printable page.",
+  "acceptedWarnings": false,
+  "reviewedAt": "2026-12-28T23:55:24.512Z"
+}

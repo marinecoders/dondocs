@@ -1,6 +1,6 @@
 import { renderFormPdf, type PageLoader } from '@/services/pdf/genericFormRenderer';
 import type { FormConfig, FormValues } from '@/types/formConfig';
-import { compileFormDefinition, validateAnswers, diagnosticText, type FormInstance, type Placement, type AnswerField, type Answer, type FormDiagnostic } from './model';
+import { compileFormDefinition, validateAnswers, diagnosticText, formatPlacedDate, type FormInstance, type Placement, type AnswerField, type Answer, type FormDiagnostic } from './model';
 import { loadPackagePage } from './packages';
 
 export interface FormRenderResult { bytes: Uint8Array; diagnostics: FormDiagnostic[] }
@@ -28,10 +28,8 @@ export async function renderForm(instance: FormInstance, mode: 'preview' | 'expo
     if (p.appearance === 'mark') values[key] = p.optionId ? Array.isArray(answer) ? answer.includes(p.optionId) : answer === p.optionId : answer === true;
     else if (typeof answer === 'boolean') values[key] = answer ? 'Yes' : 'No';
     else if (field.options) values[key] = (Array.isArray(answer) ? answer : [answer]).map(v => field.options!.find(o => o.id === v)?.label ?? v).join(', ');
-    else if (field.kind === 'date' && typeof answer === 'string' && p.dateFormat && p.dateFormat !== 'iso') {
-      const [year, month, day] = answer.split('-');
-      values[key] = p.dateFormat === 'mdy' ? `${month}/${day}/${year}` : `${day}/${month}/${year}`;
-    } else values[key] = String(answer);
+    else if (field.kind === 'date' && typeof answer === 'string') values[key] = formatPlacedDate(answer, p.dateFormat);
+    else values[key] = String(answer);
   };
   for (const p of d.placements) add(p, d.fields[p.fieldId], instance.answers[p.fieldId], p.fieldId);
   for (const [key, group] of Object.entries(d.rowGroups)) for (const [i, row] of (instance.rows[key] ?? []).entries()) for (const p of group.rows[i] ?? []) add(p, group.columns[p.fieldId], row.answers[p.fieldId], `${key}.${i}.${p.fieldId}`);

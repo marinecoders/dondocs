@@ -220,7 +220,8 @@
             "enum": [
               "iso",
               "mdy",
-              "dmy"
+              "dmy",
+              "yyyymmdd"
             ]
           }
         },
@@ -456,7 +457,8 @@
                     "enum": [
                       "iso",
                       "mdy",
-                      "dmy"
+                      "dmy",
+                      "yyyymmdd"
                     ]
                   }
                 },
