@@ -2,9 +2,26 @@ import { it, expect } from 'vitest';
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { packageFolder, preparePackage, reviewPackage, publishPackage, retirePackage } from '../../scripts/form-package-lib';
 import { measurePlacements } from '../../scripts/form-quality';
 import { fixtureDefinition, fixturePage } from '../_helpers/formFixture';
+
+it('publishes only a clean printable page for NAVMC 799', async () => {
+  const root = resolve('public/templates');
+  const catalog = JSON.parse(readFileSync(join(root, 'index.json'), 'utf8'));
+  const entry = catalog.templates.find((form: { id: string }) => form.id === 'navmc799');
+  expect(entry).toMatchObject({ status: 'published', pages: ['page1.pdf'] });
+  const pdf = await PDFDocument.load(readFileSync(join(root, entry.directory, 'page1.pdf')), { updateMetadata: false });
+  expect(pdf.context.trailerInfo.Info).toBeUndefined();
+  expect(pdf.context.trailerInfo.ID).toBeUndefined();
+  expect(pdf.catalog.keys().map(String).sort()).toEqual(['/Pages', '/Type']);
+  expect(pdf.getPageCount()).toBe(1);
+  const page = pdf.getPage(0);
+  for (const key of ['Annots', 'Metadata', 'PieceInfo', 'AA', 'AF']) {
+    expect(page.node.has(PDFName.of(key))).toBe(false);
+  }
+});
 
 it('refuses built-in, published and symlinked publication destinations', () => {
   const root = mkdtempSync(join(tmpdir(), 'form-protected-'));

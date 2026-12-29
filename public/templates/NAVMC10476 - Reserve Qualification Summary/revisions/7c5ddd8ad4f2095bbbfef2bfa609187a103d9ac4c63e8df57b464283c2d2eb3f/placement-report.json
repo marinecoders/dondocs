@@ -1,0 +1,9 @@
+{
+  "tested": 4508,
+  "matched": 4508,
+  "signaturePlacements": 1,
+  "negativeTested": 28,
+  "failures": [],
+  "method": "rendered-bounds",
+  "independentlyReviewed": false
+}

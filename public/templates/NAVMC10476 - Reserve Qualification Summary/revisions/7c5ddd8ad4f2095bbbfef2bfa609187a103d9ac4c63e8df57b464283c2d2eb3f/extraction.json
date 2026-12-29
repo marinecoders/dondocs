@@ -1,0 +1,8 @@
+{
+  "sourceTitle": "NAVMC 10476 (Rev. Sep-2016)(EF)",
+  "sourceUrl": "https://www.sja.marines.mil/Portals/135/4%20JPI/RQS%20Form%20-%2010476.pdf?ver=HHxpGVcXbtKKCn3v3Nu5Dw%3d%3d",
+  "sourceSha256": "e69a25f7318e175f7a7227fae32d047248fd24c5c7cf68c3f554e1e9fb271a09",
+  "method": "Printed the blank XFA layout with PDF.js 5.4.296 and Chromium at US Letter size. Reinstated the printed signature caption and page numbers, and left the screen controls out of the print.",
+  "mapping": "Reviewed the numbered items against the printed labels. Rank, age, height and weight retain the source dropdown options. The two t8 widgets are distinguished by their page order. Signature is completed after export. The Privacy Act statement and instructions are included.",
+  "diagnostics": []
+}

@@ -1,0 +1,663 @@
+{
+  "schemaVersion": 2,
+  "formId": "navmc799",
+  "label": "NAVMC 799 - Voluntary Inactive Duty Training (IDT) Report",
+  "definitionRevision": "0cc0fdfaa975fe47ca8687a4f11a5a61d300a59481675949518e9b33fcdffa19",
+  "templateRevision": "73105f4f7c3231ca1140007744643dc57ecbf78c3fc35ccaff86b9533e3cdf18",
+  "directory": "NAVMC799 - Voluntary Inactive Duty Training Report/revisions/0cc0fdfaa975fe47ca8687a4f11a5a61d300a59481675949518e9b33fcdffa19",
+  "pages": [
+    {
+      "file": "page1.pdf",
+      "width": 612,
+      "height": 792,
+      "sha256": "3a632d67f340223e834e19f83312a4358f28e53965064ad6fd757110689aea51"
+    }
+  ],
+  "fields": {
+    "firstName": {
+      "kind": "text",
+      "label": "First name",
+      "sourceIds": [
+        "LASTNAME"
+      ]
+    },
+    "middleInitial": {
+      "kind": "text",
+      "label": "Middle initial",
+      "sourceIds": [
+        "MI"
+      ]
+    },
+    "lastName": {
+      "kind": "text",
+      "label": "Last name",
+      "sourceIds": [
+        "FIRSTNAME"
+      ]
+    },
+    "grade": {
+      "kind": "singleChoice",
+      "label": "Grade",
+      "options": [
+        {
+          "id": "E-1",
+          "label": "E-1"
+        },
+        {
+          "id": "E-2",
+          "label": "E-2"
+        },
+        {
+          "id": "E-3",
+          "label": "E-3"
+        },
+        {
+          "id": "E-4",
+          "label": "E-4"
+        },
+        {
+          "id": "E-5",
+          "label": "E-5"
+        },
+        {
+          "id": "E-6",
+          "label": "E-6"
+        },
+        {
+          "id": "E-7",
+          "label": "E-7"
+        },
+        {
+          "id": "E-8",
+          "label": "E-8"
+        },
+        {
+          "id": "E-9",
+          "label": "E-9"
+        },
+        {
+          "id": "W-1",
+          "label": "W-1"
+        },
+        {
+          "id": "W-2",
+          "label": "W-2"
+        },
+        {
+          "id": "W-3",
+          "label": "W-3"
+        },
+        {
+          "id": "W-4",
+          "label": "W-4"
+        },
+        {
+          "id": "W-5",
+          "label": "W-5"
+        },
+        {
+          "id": "O-1",
+          "label": "O-1"
+        },
+        {
+          "id": "O-2",
+          "label": "O-2"
+        },
+        {
+          "id": "O-3",
+          "label": "O-3"
+        },
+        {
+          "id": "O-4",
+          "label": "O-4"
+        },
+        {
+          "id": "O-5",
+          "label": "O-5"
+        },
+        {
+          "id": "O-6",
+          "label": "O-6"
+        },
+        {
+          "id": "O-7",
+          "label": "O-7"
+        },
+        {
+          "id": "O-8",
+          "label": "O-8"
+        },
+        {
+          "id": "O-9",
+          "label": "O-9"
+        },
+        {
+          "id": "O-10",
+          "label": "O-10"
+        },
+        {
+          "id": "N/A",
+          "label": "N/A"
+        }
+      ],
+      "sourceIds": [
+        "GRADE"
+      ]
+    },
+    "dodId": {
+      "kind": "identifier",
+      "label": "DoD ID number",
+      "sourceIds": [
+        "DoDID"
+      ]
+    },
+    "unit": {
+      "kind": "text",
+      "label": "Unit or organization",
+      "sourceIds": [
+        "UNITORG"
+      ]
+    },
+    "email": {
+      "kind": "text",
+      "label": "Marine email",
+      "sourceIds": [
+        "CITY1"
+      ]
+    },
+    "phone": {
+      "kind": "text",
+      "label": "Marine phone number",
+      "sourceIds": [
+        "STATE1"
+      ]
+    },
+    "retirementPointsInitials": {
+      "kind": "text",
+      "label": "Initials for retirement points and expenses",
+      "maxLength": 3,
+      "sourceIds": [
+        "intiialackfirst"
+      ]
+    },
+    "medicalReadinessInitials": {
+      "kind": "text",
+      "label": "Initials for medical readiness and duty coverage",
+      "maxLength": 3,
+      "sourceIds": [
+        "intiialack[0]"
+      ]
+    },
+    "ucmjInitials": {
+      "kind": "text",
+      "label": "Initials for Uniform Code of Military Justice jurisdiction",
+      "maxLength": 3,
+      "sourceIds": [
+        "intiialack[1]"
+      ]
+    },
+    "description": {
+      "kind": "text",
+      "label": "Description of voluntary IDT performed",
+      "multiline": true,
+      "sourceIds": [
+        "TextField9"
+      ]
+    },
+    "dutyDates": {
+      "kind": "text",
+      "label": "Duty date(s) (YYYYMMDD)",
+      "sourceIds": [
+        "dates"
+      ]
+    },
+    "hours": {
+      "kind": "decimal",
+      "label": "Hours performed",
+      "sourceIds": [
+        "HOURSPERF"
+      ]
+    },
+    "points": {
+      "kind": "decimal",
+      "label": "Retirement points claimed",
+      "sourceIds": [
+        "POINTSCLAIMED"
+      ]
+    },
+    "marineCertificationName": {
+      "kind": "text",
+      "label": "Marine certification name (First MI Last)",
+      "sourceIds": [
+        "TextField8"
+      ]
+    },
+    "marineSignature": {
+      "kind": "signature",
+      "label": "Marine signature",
+      "requiredAt": "sign",
+      "sourceIds": [
+        "SignatureFieldCBM"
+      ]
+    },
+    "marineSignatureDate": {
+      "kind": "date",
+      "label": "Marine signature date (if manually signed)",
+      "sourceIds": [
+        "DateTimeField1[0]"
+      ]
+    },
+    "supervisorName": {
+      "kind": "text",
+      "label": "Supervisor name (First MI Last)",
+      "sourceIds": [
+        "UNITORG2"
+      ]
+    },
+    "supervisorGradeOrTitle": {
+      "kind": "text",
+      "label": "Supervisor grade or title",
+      "sourceIds": [
+        "CITY2"
+      ]
+    },
+    "supervisorPhone": {
+      "kind": "text",
+      "label": "Supervisor phone",
+      "sourceIds": [
+        "STATE2"
+      ]
+    },
+    "supervisorUnit": {
+      "kind": "text",
+      "label": "Supervisor organization or unit",
+      "sourceIds": [
+        "organunit"
+      ]
+    },
+    "supervisorEmail": {
+      "kind": "text",
+      "label": "Supervisor email",
+      "sourceIds": [
+        "email"
+      ]
+    },
+    "supervisorSignature": {
+      "kind": "signature",
+      "label": "Supervisor signature",
+      "requiredAt": "sign",
+      "sourceIds": [
+        "signaturelast"
+      ]
+    },
+    "supervisorSignatureDate": {
+      "kind": "date",
+      "label": "Supervisor signature date (if manually signed)",
+      "sourceIds": [
+        "DateTimeField1[1]"
+      ]
+    }
+  },
+  "placements": [
+    {
+      "fieldId": "firstName",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 570.59,
+        "width": 213.13,
+        "height": 12.17
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "middleInitial",
+      "page": 1,
+      "box": {
+        "left": 253.44,
+        "top": 570.59,
+        "width": 25.92,
+        "height": 12.17
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "lastName",
+      "page": 1,
+      "box": {
+        "left": 282.23,
+        "top": 570.59,
+        "width": 133.92,
+        "height": 12.17
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "grade",
+      "page": 1,
+      "box": {
+        "left": 419.03,
+        "top": 570.59,
+        "width": 54.72,
+        "height": 12.17
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "dodId",
+      "page": 1,
+      "box": {
+        "left": 476.63,
+        "top": 570.59,
+        "width": 97.92,
+        "height": 12.17
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "unit",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 545.53,
+        "width": 213.13,
+        "height": 12.22
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "email",
+      "page": 1,
+      "box": {
+        "left": 253.44,
+        "top": 545.53,
+        "width": 162.72,
+        "height": 12.22
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "phone",
+      "page": 1,
+      "box": {
+        "left": 419.03,
+        "top": 545.53,
+        "width": 155.52,
+        "height": 12.22
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "retirementPointsInitials",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 515.16,
+        "width": 29.5,
+        "height": 34.95
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "medicalReadinessInitials",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 477.33,
+        "width": 29.5,
+        "height": 40.44
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "ucmjInitials",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 434.02,
+        "width": 29.5,
+        "height": 31.75
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "description",
+      "page": 1,
+      "box": {
+        "left": 38.83,
+        "top": 378.88,
+        "width": 533.14,
+        "height": 46.03
+      },
+      "appearance": "text",
+      "overflow": "error"
+    },
+    {
+      "fieldId": "dutyDates",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 318.56,
+        "width": 283.92,
+        "height": 11.31
+      },
+      "appearance": "text",
+      "overflow": "error"
+    },
+    {
+      "fieldId": "hours",
+      "page": 1,
+      "box": {
+        "left": 324.23,
+        "top": 318.55,
+        "width": 105.13,
+        "height": 11.31
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "points",
+      "page": 1,
+      "box": {
+        "left": 432.23,
+        "top": 318.56,
+        "width": 142.31,
+        "height": 11.31
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "marineCertificationName",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 234.77,
+        "width": 237.13,
+        "height": 13.91
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "marineSignature",
+      "page": 1,
+      "box": {
+        "left": 276.77,
+        "top": 235.1,
+        "width": 177.2,
+        "height": 14.8
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "marineSignatureDate",
+      "page": 1,
+      "box": {
+        "left": 456.83,
+        "top": 234.77,
+        "width": 117.72,
+        "height": 13.91
+      },
+      "appearance": "text",
+      "overflow": "shrink",
+      "dateFormat": "yyyymmdd"
+    },
+    {
+      "fieldId": "supervisorName",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 119.16,
+        "width": 213.11,
+        "height": 12.31
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "supervisorGradeOrTitle",
+      "page": 1,
+      "box": {
+        "left": 253.42,
+        "top": 119.16,
+        "width": 195.12,
+        "height": 12.31
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "supervisorPhone",
+      "page": 1,
+      "box": {
+        "left": 451.42,
+        "top": 119.16,
+        "width": 123.13,
+        "height": 12.31
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "supervisorUnit",
+      "page": 1,
+      "box": {
+        "left": 37.44,
+        "top": 93.95,
+        "width": 263.53,
+        "height": 12.31
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "supervisorEmail",
+      "page": 1,
+      "box": {
+        "left": 303.84,
+        "top": 93.95,
+        "width": 270.7,
+        "height": 12.31
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "supervisorSignature",
+      "page": 1,
+      "box": {
+        "left": 37.4,
+        "top": 67.1,
+        "width": 263.61,
+        "height": 20.8
+      },
+      "appearance": "text",
+      "overflow": "shrink"
+    },
+    {
+      "fieldId": "supervisorSignatureDate",
+      "page": 1,
+      "box": {
+        "left": 303.84,
+        "top": 66.77,
+        "width": 270.73,
+        "height": 19.91
+      },
+      "appearance": "text",
+      "overflow": "shrink",
+      "dateFormat": "yyyymmdd"
+    }
+  ],
+  "sections": [
+    {
+      "id": "marine",
+      "title": "Marine information",
+      "fields": [
+        "firstName",
+        "middleInitial",
+        "lastName",
+        "grade",
+        "dodId",
+        "unit",
+        "email",
+        "phone"
+      ]
+    },
+    {
+      "id": "acknowledgments",
+      "title": "Acknowledgments",
+      "fields": [
+        "retirementPointsInitials",
+        "medicalReadinessInitials",
+        "ucmjInitials"
+      ]
+    },
+    {
+      "id": "duty",
+      "title": "Voluntary IDT performed",
+      "fields": [
+        "description",
+        "dutyDates",
+        "hours",
+        "points"
+      ]
+    },
+    {
+      "id": "marine-certification",
+      "title": "Marine certification",
+      "fields": [
+        "marineCertificationName",
+        "marineSignature",
+        "marineSignatureDate"
+      ]
+    },
+    {
+      "id": "supervisor-certification",
+      "title": "Supervisory official certification",
+      "fields": [
+        "supervisorName",
+        "supervisorGradeOrTitle",
+        "supervisorPhone",
+        "supervisorUnit",
+        "supervisorEmail",
+        "supervisorSignature",
+        "supervisorSignatureDate"
+      ]
+    }
+  ],
+  "rowGroups": {}
+}

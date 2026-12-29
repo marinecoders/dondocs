@@ -1,0 +1,9 @@
+{
+  "sourceTitle": "NAVMC 799 (Rev. 07-26)(EF) — Voluntary Inactive Duty Training (IDT) Report (1610)",
+  "sourceAttribution": "The printed control block identifies USMC and MARFORRES. The blank source was supplied for this form integration.",
+  "sourceSha256": "3a632d67f340223e834e19f83312a4358f28e53965064ad6fd757110689aea51",
+  "sourceHashScope": "Sanitized blank print master.",
+  "method": "Printed the blank XFA layout with PDF.js and Chromium, preserving the July 2026 field positions and visible markings. Restored signature captions and pagination and adjusted Privacy Act spacing to fit the printed box. Copied only the printable page into a PDF with no document metadata, attachments, forms, actions or annotations.",
+  "mapping": "Used printed labels and geometry where legacy XFA names differ. Kept grade choices, separate initial boxes, and both certification blocks. Signatures are completed after export.",
+  "diagnostics": []
+}

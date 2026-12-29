@@ -12,13 +12,14 @@ const field = z.object({
   initialValue: z.string().optional(),
   label: z.string().min(1), requiredAt: z.enum(['export', 'sign']).optional(),
   options: z.array(option).optional(), multiline: z.boolean().optional(),
+  maxLength: z.number().int().positive().optional(),
   sourceIds: z.array(z.string()).optional(), legacyKeys: z.array(z.string()).optional(),
 }).strict();
 const placement = z.object({
   fieldId: id, optionId: z.string().min(1).optional(), page: z.number().int().positive(), box,
   rotation: z.literal(270).optional(),
   appearance: z.enum(['text', 'mark']), overflow: z.enum(['error', 'shrink']).default('shrink'),
-  dateFormat: z.enum(['iso', 'mdy', 'dmy']).optional(),
+  dateFormat: z.enum(['iso', 'mdy', 'dmy', 'yyyymmdd']).optional(),
 }).strict();
 const page = z.object({
   file: z.string().regex(/^[A-Za-z0-9_.-]+\.pdf$/),
@@ -49,6 +50,17 @@ export function formTemplateFiles(definition: FormDefinition) {
 
 export type AnswerField = z.infer<typeof field>;
 export type Placement = z.infer<typeof placement>;
+
+export function formatPlacedDate(isoDate: string, format: Placement['dateFormat']): string {
+  const [year, month, day] = isoDate.split('-');
+  switch (format) {
+    case 'mdy': return `${month}/${day}/${year}`;
+    case 'dmy': return `${day}/${month}/${year}`;
+    case 'yyyymmdd': return isoDate.replaceAll('-', '');
+    default: return isoDate;
+  }
+}
+
 export type Answer = string | boolean | string[];
 export type Answers = Record<string, Answer>;
 export interface AnswerRow { id: string; answers: Answers }
@@ -79,6 +91,7 @@ export function compileFormDefinition(input: unknown): FormDefinition {
       if (f.initialValue !== undefined && !f.options?.some(option => option.id === f.initialValue)) fail(path, 'invalid initial choice');
       if (f.options && new Set(f.options.map(o => o.id)).size !== f.options.length) fail(`${path}.${key}`, 'duplicate option IDs');
       if (f.kind === 'signature' && f.requiredAt === 'export') fail(`${path}.${key}`, 'signatures are required at signing');
+      if (f.maxLength !== undefined && !['text', 'identifier', 'decimal'].includes(f.kind)) fail(`${path}.${key}`, 'character limits require a text, identifier or decimal field');
     }
   };
   const checkPlacements = (items: Placement[], fields: Record<string, AnswerField>, path: string) => {
@@ -172,6 +185,9 @@ export function validateAnswers(d: FormDefinition, answers: Answers, rows: Answe
       if (typeof value !== 'string') {
         error(path, 'type', 'Expected text');
         continue;
+      }
+      if (field.maxLength !== undefined && value.length > field.maxLength) {
+        error(path, 'length', `Enter at most ${field.maxLength} characters`);
       }
       if (field.kind === 'singleChoice' && !isOption(value)) {
         error(path, 'option', 'Invalid selection');

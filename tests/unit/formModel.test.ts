@@ -15,6 +15,7 @@ describe('form contract', () => {
       (d: ReturnType<typeof fixtureDefinition>) => { d.placements[0].box.width = -1; },
       (d: ReturnType<typeof fixtureDefinition>) => { d.rowGroups.roster.rows[2][0].box.top = 2; },
       (d: ReturnType<typeof fixtureDefinition>) => { d.fields.decision.options![1].id = 'yes'; },
+      (d: ReturnType<typeof fixtureDefinition>) => { d.fields.decision.maxLength = 1; },
       (d: ReturnType<typeof fixtureDefinition>) => { d.placements[2].optionId = 'unknown'; },
       (d: ReturnType<typeof fixtureDefinition>) => { d.sections[0].fields = []; },
       (d: ReturnType<typeof fixtureDefinition>) => { d.sections[0].id = 'type'; },
@@ -42,6 +43,17 @@ describe('form contract', () => {
     expect(parseFormInstance(instance).rows).toEqual(instance.rows);
     instance.rows.roster = Array.from({ length: 4 }, (_, i) => ({ id: String(i), answers: { grade: 'e1' } }));
     expect(validateAnswers(instance.definition, instance.answers, instance.rows).some(i => i.code === 'capacity')).toBe(true);
+  });
+  it('reports an answer over its character limit without truncating the saved value', () => {
+    const instance = fixtureInstance();
+    instance.definition.fields.name.maxLength = 6;
+    expect(validateAnswers(instance.definition, instance.answers, instance.rows)).toEqual([]);
+    instance.answers.name = '0001234';
+    const restored = parseFormInstance(instance);
+    expect(restored.answers.name).toBe('0001234');
+    expect(validateAnswers(restored.definition, restored.answers, restored.rows)).toEqual([
+      { path: 'name', code: 'length', message: 'Enter at most 6 characters', severity: 'error' },
+    ]);
   });
   it('adapts legacy radio widgets and refuses conflicting legacy selections', () => {
     const f = { type: 'radio' as const, group: 'decision', page: 1, box: { left: 20, top: 200, width: 12, height: 12 } };

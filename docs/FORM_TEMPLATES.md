@@ -34,6 +34,14 @@ AcroForm widget geometry is preferred; the limited positioned-XFA fallback
 rejects scripts, calculations and flowed layout. Pure dynamic XFA placeholders
 are refused and recorded in `docs/xfa-manual-queue.tsv` for manual handling.
 
+For a printable dynamic XFA form, an XFA-capable viewer can print a blank
+edition to static pages. Review the printed pages against the source before
+mapping answer boxes by hand. Record the source, checksum, and rendering
+decisions in `extraction.json`. Include the official download URL when
+available, then use the candidate, review, and publication steps below.
+NAVMC 10476 and NAVMC 799 use this path. Their PDF exports preserve the
+blank signature areas for signing after export.
+
 Preparation writes `form.candidate.json`, `changes.json` and
 `placement-report.json`, alongside `extraction.json` and the draft files.
 `promote_form.py` is a compatibility wrapper for **prepare** only. Reharvesting
@@ -263,15 +271,22 @@ placing an answer in the wrong location. Definition dimensions must match the
 actual asset. Geometry is checked even when a field has no answer.
 
 CI rejects new failures and stale entries in `data/form-geometry-baseline.json`.
-Its empty inventory describes the current published source tree, which contains
-only the two built-in NAVMC template sets and no generic `form.json` files. It is
-not a geometry certification of the separate, unmerged form-library corpus.
-Passing bounds checks also does not prove alignment with printed labels; retain
+The baseline records accepted failures. The gate discovers the published form
+definitions from the catalog on each run.
+Passing bounds checks also does not prove alignment with printed labels. Retain
 rendered placement review when publishing a form.
 
 ## Placement rotation
 
 The v2 definition supports optional `rotation: 270` on ordinary and repeated-row text placements. This rotates a placement's text, not the template page. Page/source normalization is a separate import step. Regenerate the [schema](form-definition.schema.json) after model changes; `npm run docs:check` detects schema drift.
+
+Saved date answers use `YYYY-MM-DD`. A placement with
+`dateFormat: "yyyymmdd"` prints the date as eight digits, as used in the
+NAVMC 799 certification blocks.
+
+Use `maxLength` on text, identifier, and decimal fields with a source character
+limit. The editor uses the limit for entry and validates saved answers before
+export.
 
 ### Configured-form roster mapping
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
-import { compileFormDefinition, type AnswerField, type Answers, type FormDefinition, type Placement } from '../src/services/forms/model';
+import { compileFormDefinition, formatPlacedDate, type AnswerField, type Answers, type FormDefinition, type Placement } from '../src/services/forms/model';
 import { renderForm } from '../src/services/forms/render';
 
 export interface PlacementReport { tested: number; matched: number; signaturePlacements: number; negativeTested: number; failures: string[]; method: 'rendered-bounds'; independentlyReviewed: false }
@@ -78,10 +78,7 @@ export async function measurePlacements(definition: FormDefinition, directory: s
           return;
         }
         const expected = p.appearance === 'mark' ? 'X' : field.options ? (Array.isArray(answer) ? answer : [answer]).map(v => field.options!.find(o => o.id === v)?.label ?? '').join(', ') : typeof answer === 'boolean' ? answer ? 'Yes' : 'No' : String(answer);
-        let target = expected;
-        if (field.kind === 'date' && p.dateFormat && p.dateFormat !== 'iso') {
-          const [y, m, day] = expected.split('-'); target = p.dateFormat === 'mdy' ? `${m}/${day}/${y}` : `${day}/${m}/${y}`;
-        }
+        const target = field.kind === 'date' ? formatPlacedDate(expected, p.dateFormat) : expected;
         if (words.map(w => w.text).join(' ').includes(target)) report.matched++;
         else report.failures.push(`${path}: expected value is not contained by its box on page ${p.page}`);
       };

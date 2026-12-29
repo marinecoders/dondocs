@@ -31,7 +31,7 @@ it('exports multiline answers with line breaks and pasted tabs without losing te
   expect(instance.answers.name).toBe('First paragraph\r\n\tSecond paragraph');
 });
 
-it.each(['mdy', 'dmy'] as const)('leaves cleared %s dates blank in the exported PDF', async dateFormat => {
+it.each(['mdy', 'dmy', 'yyyymmdd'] as const)('leaves cleared %s dates blank in the exported PDF', async dateFormat => {
   const instance = fixtureInstance();
   for (const row of instance.definition.rowGroups.roster.rows) row[1].dateFormat = dateFormat;
   instance.rows.roster = [{ id: 'row', answers: { grade: 'e1', date: '' } }];
@@ -39,6 +39,17 @@ it.each(['mdy', 'dmy'] as const)('leaves cleared %s dates blank in the exported 
   const result = await renderForm(instance, 'export', async () => page.bytes);
   expect(result.diagnostics).toEqual([]);
   expect(pdfText(result.bytes)).not.toContain('undefined');
+});
+
+it('prints a YYYYMMDD date from a calendar-date answer', async () => {
+  const instance = fixtureInstance();
+  for (const row of instance.definition.rowGroups.roster.rows) row[1].dateFormat = 'yyyymmdd';
+  instance.rows.roster = [{ id: 'row', answers: { grade: 'e1', date: '2026-01-02' } }];
+  const page = await fixturePage();
+  const result = await renderForm(instance, 'export', async () => page.bytes);
+  expect(result.diagnostics).toEqual([]);
+  expect(pdfText(result.bytes)).toContain('20260102');
+  expect(instance.rows.roster[0].answers.date).toBe('2026-01-02');
 });
 
 it('never shrinks below the minimum font size to make an export pass', async () => {
