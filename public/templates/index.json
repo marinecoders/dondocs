@@ -111,7 +111,7 @@
     {
       "id": "navmc10476",
       "name": "NAVMC 10476 - Reserve Qualification Summary",
-      "directory": "NAVMC10476 - Reserve Qualification Summary/revisions/8e969457a440a1bccb8d596bba94cb294befc0c3f60a9f618fac7cba2482bedc",
+      "directory": "NAVMC10476 - Reserve Qualification Summary/revisions/7c5ddd8ad4f2095bbbfef2bfa609187a103d9ac4c63e8df57b464283c2d2eb3f",
       "status": "published",
       "description": "Summarize military and civilian qualifications for Reserve matters.",
       "category": "Personnel & Records",
@@ -134,13 +134,13 @@
       "config": true,
       "renderer": "generic",
       "verified": true,
-      "definitionRevision": "8e969457a440a1bccb8d596bba94cb294befc0c3f60a9f618fac7cba2482bedc",
+      "definitionRevision": "7c5ddd8ad4f2095bbbfef2bfa609187a103d9ac4c63e8df57b464283c2d2eb3f",
       "templateRevision": "5606669a40af5c11dc68d0376a8d0880eb34a50e47290b093d8e4afe5f478983"
     },
     {
       "id": "navmc799",
       "name": "NAVMC 799 - Voluntary Inactive Duty Training (IDT) Report",
-      "directory": "NAVMC799 - Voluntary Inactive Duty Training Report/revisions/e5e572c9ce85615ec19c84119e1ea6b5508d683cc8e5c36b830aeb5a04114363",
+      "directory": "NAVMC799 - Voluntary Inactive Duty Training Report/revisions/0cc0fdfaa975fe47ca8687a4f11a5a61d300a59481675949518e9b33fcdffa19",
       "status": "published",
       "description": "Record voluntary inactive duty training for Reserve retirement points.",
       "category": "Personnel & Records",
@@ -158,7 +158,7 @@
       "config": true,
       "renderer": "generic",
       "verified": true,
-      "definitionRevision": "e5e572c9ce85615ec19c84119e1ea6b5508d683cc8e5c36b830aeb5a04114363",
+      "definitionRevision": "0cc0fdfaa975fe47ca8687a4f11a5a61d300a59481675949518e9b33fcdffa19",
       "templateRevision": "73105f4f7c3231ca1140007744643dc57ecbf78c3fc35ccaff86b9533e3cdf18"
     }
   ]

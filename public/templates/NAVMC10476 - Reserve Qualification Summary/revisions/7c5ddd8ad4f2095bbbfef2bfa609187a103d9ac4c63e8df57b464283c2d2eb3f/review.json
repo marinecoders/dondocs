@@ -1,0 +1,8 @@
+{
+  "status": "reviewed",
+  "candidateDigest": "7c5ddd8ad4f2095bbbfef2bfa609187a103d9ac4c63e8df57b464283c2d2eb3f",
+  "reviewer": "Codex",
+  "notes": "Rechecked source widgets and printed locations. Matched every native field, dropdown choice, and character limit to the editor and its PDF placement.",
+  "acceptedWarnings": false,
+  "reviewedAt": "2026-12-29T00:02:08.713Z"
+}

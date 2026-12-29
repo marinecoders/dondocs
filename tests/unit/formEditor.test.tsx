@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -8,6 +10,7 @@ import { useHistoryStore } from '@/stores/historyStore';
 import { useUIStore } from '@/stores/uiStore';
 import { showAppConfirm } from '@/stores/alertStore';
 import { editForm, importForm, startForm } from '@/services/forms/documents';
+import { compileFormDefinition } from '@/services/forms/model';
 import { fixtureDefinition, fixtureInstance } from '../_helpers/formFixture';
 
 vi.mock('@/services/forms/packages', () => ({ loadDefinition: vi.fn(), loadPackagePage: vi.fn(), packageAvailableOffline: async () => false, removeUnusedPackages: vi.fn() }));
@@ -19,6 +22,47 @@ beforeEach(() => {
   useDocumentsStore.getState().newDocument();
   useDocumentStore.setState({ documentCategory: 'forms', formType: 'fixture', genericForm: fixtureInstance() });
   useHistoryStore.getState().clearHistory();
+});
+
+function openPublishedForm(formType: string) {
+  const root = 'public/templates';
+  const catalog = JSON.parse(readFileSync(join(root, 'index.json'), 'utf8'));
+  const entry = catalog.templates.find((form: { id: string }) => form.id === formType);
+  if (!entry || entry.status !== 'published') throw new Error(`Form is unavailable: ${formType}`);
+  const definition = compileFormDefinition(JSON.parse(readFileSync(join(root, entry.directory, 'form.json'), 'utf8')));
+  useDocumentStore.setState({ formType, genericForm: { definition, answers: {}, rows: {}, answerRevision: 0 } });
+  render(<GenericFormSection formType={formType} />);
+}
+
+it('uses the published RQS field limits and keeps decorations and remarks separate', async () => {
+  openPublishedForm('navmc10476');
+  const id = screen.getByRole('textbox', { name: 'EDIPI (DoD ID number)' });
+  await userEvent.type(id, '01234567890');
+  expect(id).toHaveValue('0123456789');
+  expect(screen.getByRole('textbox', { name: 'Primary MOS' })).toHaveAttribute('maxlength', '4');
+  expect(screen.getByRole('textbox', { name: 'PFT score' })).toHaveAttribute('maxlength', '3');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Decorations (award and date received)' }), { target: { value: 'Example award' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Remarks' }), { target: { value: 'Example remarks' } });
+  expect(useDocumentStore.getState().genericForm?.answers).toEqual({
+    edipi: '0123456789', decorations: 'Example award', remarks: 'Example remarks',
+  });
+});
+
+it('keeps the published NAVMC 799 name and acknowledgment fields distinct', async () => {
+  openPublishedForm('navmc799');
+  fireEvent.change(screen.getByRole('textbox', { name: 'First name' }), { target: { value: 'Casey' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Last name' }), { target: { value: 'Example' } });
+  for (const [label, input] of [
+    ['Initials for retirement points and expenses', 'ABCX'],
+    ['Initials for medical readiness and duty coverage', 'DEFX'],
+    ['Initials for Uniform Code of Military Justice jurisdiction', 'GHIX'],
+  ]) {
+    await userEvent.type(screen.getByRole('textbox', { name: label }), input);
+  }
+  expect(useDocumentStore.getState().genericForm?.answers).toEqual({
+    firstName: 'Casey', lastName: 'Example', retirementPointsInitials: 'ABC',
+    medicalReadinessInitials: 'DEF', ucmjInitials: 'GHI',
+  });
 });
 
 it('links required field errors to controls after an export attempt', () => {

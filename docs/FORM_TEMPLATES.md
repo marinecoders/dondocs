@@ -280,9 +280,13 @@ rendered placement review when publishing a form.
 
 The v2 definition supports optional `rotation: 270` on ordinary and repeated-row text placements. This rotates a placement's text, not the template page. Page/source normalization is a separate import step. Regenerate the [schema](form-definition.schema.json) after model changes; `npm run docs:check` detects schema drift.
 
-Date answers use `YYYY-MM-DD` in the editor and saved draft. A placement with
+Saved date answers use `YYYY-MM-DD`. A placement with
 `dateFormat: "yyyymmdd"` prints the date as eight digits, as used in the
 NAVMC 799 certification blocks.
+
+Use `maxLength` on text, identifier, and decimal fields with a source character
+limit. The editor uses the limit for entry and validates saved answers before
+export.
 
 ### Configured-form roster mapping
 

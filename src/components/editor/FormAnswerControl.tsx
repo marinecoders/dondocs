@@ -50,8 +50,8 @@ export function FormAnswerControl({ field, value, onChange, label = field.label,
   } else {
     const text = typeof value === 'string' ? value : '';
     control = field.multiline
-      ? <textarea {...attributes} className={inputClass} rows={4} value={text} onChange={e => onChange(e.target.value)} />
-      : <input {...attributes} className={inputClass} type={field.kind === 'date' ? 'date' : 'text'} inputMode={field.kind === 'decimal' ? 'decimal' : undefined} value={text} onChange={e => onChange(e.target.value)} />;
+      ? <textarea {...attributes} className={inputClass} rows={4} maxLength={field.maxLength} value={text} onChange={e => onChange(e.target.value)} />
+      : <input {...attributes} className={inputClass} type={field.kind === 'date' ? 'date' : 'text'} inputMode={field.kind === 'decimal' ? 'decimal' : undefined} maxLength={field.maxLength} value={text} onChange={e => onChange(e.target.value)} />;
   }
   return <div className="space-y-1">
     {control}

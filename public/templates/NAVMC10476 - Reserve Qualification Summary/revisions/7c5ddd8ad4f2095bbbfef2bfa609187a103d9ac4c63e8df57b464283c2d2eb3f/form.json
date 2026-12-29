@@ -2,9 +2,9 @@
   "schemaVersion": 2,
   "formId": "navmc10476",
   "label": "NAVMC 10476 - Reserve Qualification Summary",
-  "definitionRevision": "8e969457a440a1bccb8d596bba94cb294befc0c3f60a9f618fac7cba2482bedc",
+  "definitionRevision": "7c5ddd8ad4f2095bbbfef2bfa609187a103d9ac4c63e8df57b464283c2d2eb3f",
   "templateRevision": "5606669a40af5c11dc68d0376a8d0880eb34a50e47290b093d8e4afe5f478983",
-  "directory": "NAVMC10476 - Reserve Qualification Summary/revisions/8e969457a440a1bccb8d596bba94cb294befc0c3f60a9f618fac7cba2482bedc",
+  "directory": "NAVMC10476 - Reserve Qualification Summary/revisions/7c5ddd8ad4f2095bbbfef2bfa609187a103d9ac4c63e8df57b464283c2d2eb3f",
   "pages": [
     {
       "file": "page1.pdf",
@@ -37,6 +37,7 @@
       "kind": "identifier",
       "label": "EDIPI (DoD ID number)",
       "requiredAt": "export",
+      "maxLength": 10,
       "sourceIds": [
         "EDIPI"
       ]
@@ -353,6 +354,7 @@
     "pmos": {
       "kind": "identifier",
       "label": "Primary MOS",
+      "maxLength": 4,
       "sourceIds": [
         "PMOS"
       ]
@@ -360,6 +362,7 @@
     "amos": {
       "kind": "identifier",
       "label": "Additional MOS",
+      "maxLength": 4,
       "sourceIds": [
         "AMOS"
       ]
@@ -367,6 +370,7 @@
     "amos2": {
       "kind": "identifier",
       "label": "Second additional MOS",
+      "maxLength": 4,
       "sourceIds": [
         "AMOS2"
       ]
@@ -1160,6 +1164,7 @@
     "bodyFat": {
       "kind": "decimal",
       "label": "Body fat (%)",
+      "maxLength": 2,
       "sourceIds": [
         "BF"
       ]
@@ -1167,6 +1172,7 @@
     "pftScore": {
       "kind": "decimal",
       "label": "PFT score",
+      "maxLength": 3,
       "sourceIds": [
         "PFTSCORE"
       ]
@@ -1181,6 +1187,7 @@
     "cftScore": {
       "kind": "decimal",
       "label": "CFT score",
+      "maxLength": 3,
       "sourceIds": [
         "CFTSCORE"
       ]

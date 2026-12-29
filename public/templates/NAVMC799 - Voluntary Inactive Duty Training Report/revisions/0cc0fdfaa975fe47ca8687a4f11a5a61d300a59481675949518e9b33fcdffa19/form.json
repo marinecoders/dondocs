@@ -2,9 +2,9 @@
   "schemaVersion": 2,
   "formId": "navmc799",
   "label": "NAVMC 799 - Voluntary Inactive Duty Training (IDT) Report",
-  "definitionRevision": "e5e572c9ce85615ec19c84119e1ea6b5508d683cc8e5c36b830aeb5a04114363",
+  "definitionRevision": "0cc0fdfaa975fe47ca8687a4f11a5a61d300a59481675949518e9b33fcdffa19",
   "templateRevision": "73105f4f7c3231ca1140007744643dc57ecbf78c3fc35ccaff86b9533e3cdf18",
-  "directory": "NAVMC799 - Voluntary Inactive Duty Training Report/revisions/e5e572c9ce85615ec19c84119e1ea6b5508d683cc8e5c36b830aeb5a04114363",
+  "directory": "NAVMC799 - Voluntary Inactive Duty Training Report/revisions/0cc0fdfaa975fe47ca8687a4f11a5a61d300a59481675949518e9b33fcdffa19",
   "pages": [
     {
       "file": "page1.pdf",
@@ -175,6 +175,7 @@
     "retirementPointsInitials": {
       "kind": "text",
       "label": "Initials for retirement points and expenses",
+      "maxLength": 3,
       "sourceIds": [
         "intiialackfirst"
       ]
@@ -182,6 +183,7 @@
     "medicalReadinessInitials": {
       "kind": "text",
       "label": "Initials for medical readiness and duty coverage",
+      "maxLength": 3,
       "sourceIds": [
         "intiialack[0]"
       ]
@@ -189,6 +191,7 @@
     "ucmjInitials": {
       "kind": "text",
       "label": "Initials for Uniform Code of Military Justice jurisdiction",
+      "maxLength": 3,
       "sourceIds": [
         "intiialack[1]"
       ]

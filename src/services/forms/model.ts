@@ -12,6 +12,7 @@ const field = z.object({
   initialValue: z.string().optional(),
   label: z.string().min(1), requiredAt: z.enum(['export', 'sign']).optional(),
   options: z.array(option).optional(), multiline: z.boolean().optional(),
+  maxLength: z.number().int().positive().optional(),
   sourceIds: z.array(z.string()).optional(), legacyKeys: z.array(z.string()).optional(),
 }).strict();
 const placement = z.object({
@@ -55,7 +56,7 @@ export function formatPlacedDate(isoDate: string, format: Placement['dateFormat'
   switch (format) {
     case 'mdy': return `${month}/${day}/${year}`;
     case 'dmy': return `${day}/${month}/${year}`;
-    case 'yyyymmdd': return `${year}${month}${day}`;
+    case 'yyyymmdd': return isoDate.replaceAll('-', '');
     default: return isoDate;
   }
 }
@@ -90,6 +91,7 @@ export function compileFormDefinition(input: unknown): FormDefinition {
       if (f.initialValue !== undefined && !f.options?.some(option => option.id === f.initialValue)) fail(path, 'invalid initial choice');
       if (f.options && new Set(f.options.map(o => o.id)).size !== f.options.length) fail(`${path}.${key}`, 'duplicate option IDs');
       if (f.kind === 'signature' && f.requiredAt === 'export') fail(`${path}.${key}`, 'signatures are required at signing');
+      if (f.maxLength !== undefined && !['text', 'identifier', 'decimal'].includes(f.kind)) fail(`${path}.${key}`, 'character limits require a text, identifier or decimal field');
     }
   };
   const checkPlacements = (items: Placement[], fields: Record<string, AnswerField>, path: string) => {
@@ -183,6 +185,9 @@ export function validateAnswers(d: FormDefinition, answers: Answers, rows: Answe
       if (typeof value !== 'string') {
         error(path, 'type', 'Expected text');
         continue;
+      }
+      if (field.maxLength !== undefined && value.length > field.maxLength) {
+        error(path, 'length', `Enter at most ${field.maxLength} characters`);
       }
       if (field.kind === 'singleChoice' && !isOption(value)) {
         error(path, 'option', 'Invalid selection');
