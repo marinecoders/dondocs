@@ -48,6 +48,17 @@
     "sha256": "622110041498078de3ca023f43df5fee213649447618b7a72c2f9c856b70b73d"
   },
   {
+    "id": "navmc10476",
+    "edition": "2016-09",
+    "name": "NAVMC 10476 - Reserve Qualification Summary (RQS).pdf",
+    "directory": "navmc/10476/2016-09",
+    "file": "original.pdf",
+    "sha256": "e69a25f7318e175f7a7227fae32d047248fd24c5c7cf68c3f554e1e9fb271a09",
+    "downloadCategory": "Personnel & Records",
+    "requiresDesktopReader": true,
+    "source": "https://www.sja.marines.mil/Portals/135/4%20JPI/RQS%20Form%20-%2010476.pdf?ver=HHxpGVcXbtKKCn3v3Nu5Dw%3d%3d"
+  },
+  {
     "id": "navmc10922",
     "edition": "2021-07",
     "name": "NAVMC 10922 - Dependency Application.pdf",
